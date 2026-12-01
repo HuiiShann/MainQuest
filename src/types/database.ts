@@ -1,0 +1,92 @@
+export type UserRole = 'child' | 'parent';
+
+export type QuestStatus = 'pending' | 'verified' | 'rejected';
+
+export interface Profile {
+  id: string;
+  child_name: string;
+  parent_pin: string;
+  coins: number;
+  unlocked_playtime_mins: number;
+  streak_days: number;
+  daily_game_limit_mins: number;
+  active_theme: string;
+  created_at: string;
+}
+
+export interface Quest {
+  id: string;
+  profile_id: string;
+  title: string;
+  subject: string;
+  xp_coins: number;
+  reward_mins: number;
+  status: QuestStatus;
+  proof_image_url: string | null;
+  ai_feedback: string | null;
+  due_date: string | null;
+  created_at: string;
+}
+
+export interface NpcQuestion {
+  prompt: string;
+  options: string[];
+  correct_index: number;
+  explanation: string;
+}
+
+export type NpcSubject = 'Math' | 'English';
+
+export interface NpcChapter {
+  id: string;
+  profile_id: string;
+  subject: NpcSubject;
+  chapter_title: string;
+  npc_name: string;
+  npc_intro: string;
+  questions: NpcQuestion[];
+  cleared: boolean;
+  reward_coins: number;
+  created_at: string;
+}
+
+export interface PlaytimeLog {
+  id: string;
+  profile_id: string;
+  app_package: string;
+  app_name: string;
+  minutes_used: number;
+  is_overtime: boolean;
+  logged_date: string;
+  created_at: string;
+}
+
+export type RewardType = 'playtime' | 'real_world';
+
+export interface RewardRule {
+  id: string;
+  profile_id: string;
+  title: string;
+  cost_coins: number;
+  reward_type: RewardType;
+  playtime_mins: number | null;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface ExpertArticle {
+  id: string;
+  title: string;
+  category: string;
+  summary: string;
+  source_org: string;
+  read_time_mins: number;
+}
+
+export interface AppData {
+  profile: Profile;
+  quests: Quest[];
+  chapters: NpcChapter[];
+  rewards: RewardRule[];
+  articles: ExpertArticle[];
+}
