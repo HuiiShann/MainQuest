@@ -7,8 +7,12 @@
  */
 
 import 'react-native-url-polyfill/auto';
+import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { File } from 'expo-file-system';
+import * as Linking from 'expo-linking';
+import * as WebBrowser from 'expo-web-browser';
+import { createClient, Session, SupabaseClient } from '@supabase/supabase-js';
 import {
   AppData,
   ExpertArticle,
@@ -16,9 +20,14 @@ import {
   Profile,
   Quest,
   RewardRule,
+  UserRole,
 } from '../types/database';
 
+WebBrowser.maybeCompleteAuthSession();
+
 const STORAGE_KEY = 'mainquest_app_data_v1';
+const LAST_REMEMBERED_USER_KEY = 'mainquest_last_remembered_user_v1';
+const PENDING_OAUTH_ROLE_KEY = 'mainquest_pending_oauth_role_v1';
 export const DEMO_PROFILE_ID = '00000000-0000-0000-0000-000000000001';
 
 const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL || '';
@@ -29,7 +38,14 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 function initSupabase(): SupabaseClient | null {
   if (SUPABASE_URL && SUPABASE_ANON_KEY) {
     try {
-      return createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+      return createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+        auth: {
+          storage: AsyncStorage,
+          autoRefreshToken: true,
+          persistSession: true,
+          detectSessionInUrl: Platform.OS === 'web',
+        },
+      });
     } catch (err) {
       console.warn(`[supabase:init] client creation failed: ${describeError(err)}`);
       return null;
@@ -528,26 +544,346 @@ export async function logPlaytime(
 }
 
 // ---------------------------------------------------------------------------
+// Auth & Remembered User
+// ---------------------------------------------------------------------------
+
+export interface RememberedUser {
+  name: string;
+  email: string;
+  role: UserRole;
+  provider: 'google' | 'local';
+  updatedAt: string;
+}
+
+export type GoogleSignInResult =
+  | { ok: true; user: RememberedUser; redirecting?: false }
+  | { ok: true; redirecting: true }
+  | { ok: false; reason: string };
+
+export async function loadRememberedUser(): Promise<RememberedUser | null> {
+  try {
+    const raw = await AsyncStorage.getItem(LAST_REMEMBERED_USER_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<RememberedUser>;
+    if (
+      typeof parsed.name === 'string' &&
+      parsed.name.trim() &&
+      typeof parsed.email === 'string' &&
+      (parsed.role === 'child' || parsed.role === 'parent')
+    ) {
+      return {
+        name: parsed.name,
+        email: parsed.email,
+        role: parsed.role,
+        provider: parsed.provider === 'google' ? 'google' : 'local',
+        updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
+      };
+    }
+  } catch {
+    // corrupted record — treat as none
+  }
+  return null;
+}
+
+export async function saveRememberedUser(user: RememberedUser): Promise<void> {
+  try {
+    await AsyncStorage.setItem(LAST_REMEMBERED_USER_KEY, JSON.stringify(user));
+  } catch {
+    // storage unavailable
+  }
+}
+
+export async function clearRememberedUser(): Promise<void> {
+  try {
+    await AsyncStorage.removeItem(LAST_REMEMBERED_USER_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+export async function consumePendingOAuthRole(): Promise<UserRole | null> {
+  try {
+    const raw = await AsyncStorage.getItem(PENDING_OAUTH_ROLE_KEY);
+    if (raw) {
+      await AsyncStorage.removeItem(PENDING_OAUTH_ROLE_KEY);
+      if (raw === 'child' || raw === 'parent') return raw;
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+function extractIdentityFromSession(session: Session): { name: string; email: string } {
+  const email = session.user.email ?? '';
+  const meta = session.user.user_metadata as Record<string, unknown> | undefined;
+  const rawName =
+    (typeof meta?.full_name === 'string' && meta.full_name) ||
+    (typeof meta?.name === 'string' && meta.name) ||
+    (email ? email.split('@')[0] : 'Hero');
+  return { name: rawName.trim() || 'Hero', email };
+}
+
+function parseAuthParams(callbackUrl: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  const [, queryAndHash = ''] = callbackUrl.split('?');
+  const [queryPart, hashFromQuery] = queryAndHash.split('#');
+  const hashPart = hashFromQuery ?? callbackUrl.split('#')[1] ?? '';
+  for (const segment of [queryPart, hashPart]) {
+    if (!segment) continue;
+    for (const pair of segment.split('&')) {
+      const eq = pair.indexOf('=');
+      if (eq <= 0) continue;
+      const key = decodeURIComponent(pair.slice(0, eq));
+      const val = decodeURIComponent(pair.slice(eq + 1));
+      out[key] = val;
+    }
+  }
+  return out;
+}
+
+/**
+ * Check if Supabase holds an active OAuth session (e.g. after Web redirect
+ * or app relaunch) and return the normalized RememberedUser record.
+ */
+export async function getActiveGoogleUser(fallbackRole: UserRole): Promise<RememberedUser | null> {
+  if (!supabase) return null;
+  try {
+    const { data, error } = await supabase.auth.getSession();
+    if (error) {
+      logSupabaseError('auth:getSession', error);
+      return null;
+    }
+    const session = data.session;
+    if (!session) return null;
+    const { name, email } = extractIdentityFromSession(session);
+    const existing = await loadRememberedUser();
+    const role = existing?.role ?? fallbackRole;
+    return {
+      name,
+      email,
+      role,
+      provider: 'google',
+      updatedAt: new Date().toISOString(),
+    };
+  } catch (err) {
+    logSupabaseError('auth:getSession', err);
+    return null;
+  }
+}
+
+/**
+ * Sign in with Google Gmail via Supabase OAuth (`expo-web-browser` +
+ * `expo-linking` on mobile, browser redirect on web). Persists the session
+ * and `last_remembered_user` in AsyncStorage and mirrors profile name.
+ */
+export async function signInWithGoogleOAuth(role: UserRole): Promise<GoogleSignInResult> {
+  if (!supabase) {
+    return {
+      ok: false,
+      reason: 'Supabase is not configured. Add EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY or use manual sign-in below.',
+    };
+  }
+  try {
+    if (Platform.OS === 'web') {
+      await AsyncStorage.setItem(PENDING_OAUTH_ROLE_KEY, role);
+      const redirectTo =
+        typeof window !== 'undefined' ? window.location.origin : Linking.createURL('/auth/callback');
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo },
+      });
+      if (error) {
+        logSupabaseError('auth:googleWeb', error);
+        return { ok: false, reason: error.message };
+      }
+      return { ok: true, redirecting: true };
+    }
+
+    const redirectTo = Linking.createURL('/auth/callback');
+    const { data, error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo,
+        skipBrowserRedirect: true,
+      },
+    });
+    if (error || !data?.url) {
+      if (error) logSupabaseError('auth:googleInit', error);
+      return { ok: false, reason: error?.message ?? 'Could not start Google sign-in.' };
+    }
+
+    const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
+    if (result.type !== 'success' || !result.url) {
+      return {
+        ok: false,
+        reason: result.type === 'cancel' || result.type === 'dismiss'
+          ? 'Google sign-in was canceled.'
+          : 'Google sign-in did not complete.',
+      };
+    }
+
+    const params = parseAuthParams(result.url);
+    if (params.error_description || params.error) {
+      return { ok: false, reason: params.error_description || params.error };
+    }
+
+    let session: Session | null = null;
+    if (params.code) {
+      const { data: exchanged, error: exchangeError } = await supabase.auth.exchangeCodeForSession(params.code);
+      if (exchangeError) {
+        logSupabaseError('auth:exchangeCode', exchangeError);
+        return { ok: false, reason: exchangeError.message };
+      }
+      session = exchanged.session;
+    } else if (params.access_token && params.refresh_token) {
+      const { data: setRes, error: setError } = await supabase.auth.setSession({
+        access_token: params.access_token,
+        refresh_token: params.refresh_token,
+      });
+      if (setError) {
+        logSupabaseError('auth:setSession', setError);
+        return { ok: false, reason: setError.message };
+      }
+      session = setRes.session;
+    } else {
+      const { data: current } = await supabase.auth.getSession();
+      session = current.session;
+    }
+
+    if (!session) {
+      return { ok: false, reason: 'No session returned from Google sign-in.' };
+    }
+
+    const { name, email } = extractIdentityFromSession(session);
+    const remembered: RememberedUser = {
+      name,
+      email,
+      role,
+      provider: 'google',
+      updatedAt: new Date().toISOString(),
+    };
+    await saveRememberedUser(remembered);
+    if (role === 'child') {
+      await updateProfile({ child_name: name });
+    }
+    return { ok: true, user: remembered };
+  } catch (err) {
+    logSupabaseError('auth:googleOAuth', err);
+    return { ok: false, reason: describeError(err) };
+  }
+}
+
+/**
+ * Sign out of the active Supabase Auth session while preserving
+ * `last_remembered_user` for the "Hi, [Name]" quick confirmation screen.
+ */
+export async function signOutSupabaseSession(): Promise<void> {
+  if (!supabase) return;
+  try {
+    const { error } = await supabase.auth.signOut();
+    if (error) logSupabaseError('auth:signOut', error);
+  } catch (err) {
+    logSupabaseError('auth:signOut', err);
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Homework proof uploads
 // ---------------------------------------------------------------------------
+
+const BASE64_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+const MIME_TO_EXT: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/jpg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+  'image/heic': 'heic',
+  'image/heif': 'heif',
+};
+
+const EXT_TO_MIME: Record<string, string> = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  gif: 'image/gif',
+  heic: 'image/heic',
+  heif: 'image/heif',
+};
+
+/** Decode a base64 (or data-URI) string into an ArrayBuffer for binary upload. */
+function base64ToArrayBuffer(input: string): ArrayBuffer {
+  const clean = input
+    .replace(/^data:[^;]+;base64,/, '')
+    .replace(/[\r\n\s]/g, '')
+    .replace(/-/g, '+')
+    .replace(/_/g, '/');
+  const padding = clean.endsWith('==') ? 2 : clean.endsWith('=') ? 1 : 0;
+  const byteLength = Math.max(0, Math.floor((clean.length * 3) / 4) - padding);
+  const bytes = new Uint8Array(byteLength);
+
+  let p = 0;
+  for (let i = 0; i < clean.length; i += 4) {
+    const c1 = BASE64_CHARS.indexOf(clean[i]);
+    const c2 = BASE64_CHARS.indexOf(clean[i + 1]);
+    const c3 = BASE64_CHARS.indexOf(clean[i + 2]);
+    const c4 = BASE64_CHARS.indexOf(clean[i + 3]);
+
+    if (p < byteLength) bytes[p++] = (c1 << 2) | (c2 >> 4);
+    if (p < byteLength && c3 >= 0) bytes[p++] = ((c2 & 15) << 4) | (c3 >> 2);
+    if (p < byteLength && c4 >= 0) bytes[p++] = ((c3 & 3) << 6) | c4;
+  }
+  return bytes.buffer;
+}
+
+function resolveImageMetadata(localUri: string, mimeType?: string): { ext: string; contentType: string } {
+  const normalizedMime = mimeType?.toLowerCase().trim();
+  if (normalizedMime && MIME_TO_EXT[normalizedMime]) {
+    const ext = MIME_TO_EXT[normalizedMime];
+    return {
+      ext,
+      contentType: normalizedMime === 'image/jpg' ? 'image/jpeg' : normalizedMime,
+    };
+  }
+  const cleanUri = localUri.split('?')[0].split('#')[0];
+  const rawExt = cleanUri.split('.').pop()?.toLowerCase() ?? '';
+  const ext = EXT_TO_MIME[rawExt] ? rawExt : 'jpg';
+  return {
+    ext,
+    contentType: EXT_TO_MIME[ext] ?? 'image/jpeg',
+  };
+}
 
 /**
  * Upload a homework proof photo to Supabase Storage (homework-proofs bucket)
  * and persist the resulting public URL to the quests row in the cloud (when
- * the quest has a UUID id). Returns the public URL when Supabase is
- * configured and the upload succeeds; otherwise the local URI so the flow
- * never blocks. Errors are logged, never thrown.
+ * the quest has a UUID id). Prefers an ArrayBuffer decoded from base64 (or
+ * read via expo-file-system) instead of fetch().blob(), because React Native's
+ * Blob implementation often uploads 0-byte files to Supabase Storage.
+ * Returns the public URL when Supabase is configured and the upload succeeds;
+ * otherwise the local URI so the flow never blocks. Errors are logged, never thrown.
  */
-export async function uploadHomeworkProof(localUri: string, questId: string): Promise<string> {
+export async function uploadHomeworkProof(
+  localUri: string,
+  questId: string,
+  base64?: string,
+  mimeType?: string,
+): Promise<string> {
   if (supabase) {
     try {
-      const response = await fetch(localUri);
-      const blob = await response.blob();
-      const ext = localUri.split('.').pop()?.toLowerCase() || 'jpg';
+      const fileBody: ArrayBuffer = base64
+        ? base64ToArrayBuffer(base64)
+        : Platform.OS !== 'web'
+          ? await new File(localUri).arrayBuffer()
+          : await (await fetch(localUri)).arrayBuffer();
+      const { ext, contentType } = resolveImageMetadata(localUri, mimeType);
       const path = `${DEMO_PROFILE_ID}/${questId}-${Date.now()}.${ext}`;
       const { error } = await supabase.storage
         .from('homework-proofs')
-        .upload(path, blob, { contentType: `image/${ext}`, upsert: true });
+        .upload(path, fileBody, { contentType, upsert: true });
       if (error) {
         logSupabaseError('storage:upload', error);
       } else {
