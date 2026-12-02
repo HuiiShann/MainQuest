@@ -6,11 +6,16 @@
  * has a deterministic local fallback so testing never blocks offline.
  */
 
+import { Platform } from 'react-native';
 import * as ImageManipulator from 'expo-image-manipulator';
 
-const BASE_URL = process.env.EXPO_PUBLIC_ILMU_API_BASE_URL || 'https://api.ytlailabs.tech/v1';
+// Direct API base. On web, the ILMU gateway sends no CORS headers, so a
+// same-origin Metro dev-server proxy is used instead (see metro.config.js):
+// browser fetches /v1/* from localhost and Metro forwards to the real host.
+const API_ORIGIN = process.env.EXPO_PUBLIC_ILMU_API_BASE_URL || 'https://api.ilmu.ai/v1';
+const BASE_URL = Platform.OS === 'web' ? '/v1' : API_ORIGIN;
 const API_KEY = process.env.EXPO_PUBLIC_ILMU_API_KEY || '';
-const MODEL = process.env.EXPO_PUBLIC_ILMU_MODEL || 'ilmu-text';
+const MODEL = process.env.EXPO_PUBLIC_ILMU_MODEL || 'ilmu-glm-5.3';
 
 /** How a verification result was produced — surfaced in feedback so kids/parents know. */
 export type VerificationSource = 'ai' | 'ai-text-fallback' | 'offline-fallback';
