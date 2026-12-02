@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { Platform, SafeAreaView, Text, View } from 'react-native';
+import { Platform, Pressable, SafeAreaView, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { RolePinModal } from './src/components/RolePinModal';
 import { ChildQuickActions } from './src/components/ChildQuickActions';
@@ -311,26 +311,24 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
           const activeTab = role === 'child' ? childTab : parentTab;
           const isActive = activeTab === tab.key;
           return (
-            <View
+            <Pressable
               key={tab.key}
+              onPress={() =>
+                role === 'child'
+                  ? setChildTab(tab.key as ChildTab)
+                  : setParentTab(tab.key as ParentTab)
+              }
               style={{
                 flex: 1,
                 borderTopWidth: 2,
                 borderTopColor: isActive ? theme.colors.gold : 'transparent',
                 alignItems: 'center',
+                paddingTop: theme.spacing.xs,
+                paddingBottom: theme.spacing.xs,
               }}
             >
-              <PixelIcon
-                name={tab.icon as PixelIconName}
-                size={18}
-                style={{ marginTop: theme.spacing.xs }}
-              />
+              <PixelIcon name={tab.icon as PixelIconName} size={18} />
               <Text
-                onPress={() =>
-                  role === 'child'
-                    ? setChildTab(tab.key as ChildTab)
-                    : setParentTab(tab.key as ParentTab)
-                }
                 style={{
                   fontFamily: theme.typography.mono,
                   fontSize: theme.typography.hudLabel,
@@ -338,13 +336,12 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
                   letterSpacing: 1,
                   textAlign: 'center',
                   paddingTop: 2,
-                  paddingBottom: theme.spacing.xs,
                   color: isActive ? theme.colors.gold : theme.colors.textSecondary,
                 }}
               >
                 {tab.label}
               </Text>
-            </View>
+            </Pressable>
           );
         })}
       </View>
