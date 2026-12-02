@@ -89,8 +89,8 @@ export function ChildQuickActions({ onOpenTimer }: ChildQuickActionsProps) {
 
   return (
     <>
-      <FloatingButton label="❓ ASK" color={theme.colors.enchanted} position={{ bottom: 90, left: theme.spacing.md }} onPress={() => setChatVisible(true)} />
-      <FloatingButton label="⏱ TIMER" color={theme.colors.gold} position={{ bottom: 90, right: theme.spacing.md }} onPress={onOpenTimer} />
+      <FloatingButton label="❓ ASK" color={theme.colors.enchanted} position={{ bottom: 100, left: theme.spacing.md }} onPress={() => setChatVisible(true)} />
+      <FloatingButton label="⏱ TIMER" color={theme.colors.gold} position={{ bottom: 100, right: theme.spacing.md }} onPress={onOpenTimer} />
 
       <Modal visible={chatVisible} transparent animationType="slide">
         <View style={{ flex: 1, backgroundColor: theme.colors.overlayScrim, paddingTop: 60, paddingBottom: 20, paddingHorizontal: theme.spacing.md }}>

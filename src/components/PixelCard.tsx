@@ -12,7 +12,7 @@ interface PixelCardProps {
   style?: ViewStyle;
 }
 
-/** Dark game-panel container: 2px outer outline + inner bevel (highlight top/left, shadow bottom/right). */
+/** Dark game-panel container: single chunky outline, no nested double frame. */
 export function PixelCard({ title, badge, badgeColor, children, style }: PixelCardProps) {
   const badgeStyle: ViewStyle = {
     backgroundColor: badgeColor ?? theme.colors.emerald,
@@ -26,46 +26,34 @@ export function PixelCard({ title, badge, badgeColor, children, style }: PixelCa
           backgroundColor: theme.colors.cardSurface,
           borderWidth: theme.borders.outline,
           borderColor: theme.colors.outline,
-          padding: theme.borders.outline,
+          padding: theme.spacing.md,
           marginBottom: theme.spacing.md,
         },
         style,
       ]}
     >
-      <View
-        style={{
-          backgroundColor: theme.colors.cardSurface,
-          borderWidth: theme.borders.bevel,
-          borderTopColor: theme.colors.cardHighlightBorder,
-          borderLeftColor: theme.colors.cardHighlightBorder,
-          borderBottomColor: theme.colors.cardShadowBorder,
-          borderRightColor: theme.colors.cardShadowBorder,
-          padding: theme.spacing.md,
-        }}
-      >
-        {(title || badge) && (
-          <View
-            style={{
-              flexDirection: 'row',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              marginBottom: theme.spacing.sm,
-            }}
-          >
-            {title ? (
-              <Text style={hudTitleText}>{title}</Text>
-            ) : (
-              <View />
-            )}
-            {badge ? (
-              <View style={badgeStyle}>
-                <Text style={[hudLabelText, { color: '#0A1428' }]}>{badge}</Text>
-              </View>
-            ) : null}
-          </View>
-        )}
-        {children}
-      </View>
+      {(title || badge) && (
+        <View
+          style={{
+            flexDirection: 'row',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            marginBottom: theme.spacing.sm,
+          }}
+        >
+          {title ? (
+            <Text style={hudTitleText}>{title}</Text>
+          ) : (
+            <View />
+          )}
+          {badge ? (
+            <View style={badgeStyle}>
+              <Text style={[hudLabelText, { color: '#0A1428' }]}>{badge}</Text>
+            </View>
+          ) : null}
+        </View>
+      )}
+      {children}
     </View>
   );
 }

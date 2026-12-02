@@ -236,9 +236,9 @@ export default function App() {
                   letterSpacing: 1,
                   textAlign: 'center',
                   paddingTop: theme.spacing.sm,
-                  paddingBottom: theme.spacing.xs,
+                  paddingBottom: theme.spacing.sm,
                   color: isActive ? theme.colors.gold : theme.colors.textSecondary,
-                  lineHeight: 16,
+                  lineHeight: 18,
                 }}
               >
                 {tab.label}
