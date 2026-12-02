@@ -1,0 +1,136 @@
+import React, { useState } from 'react';
+import { Alert, SafeAreaView, ScrollView, Text, TextInput, View } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import {
+  PixelButton,
+  PixelCard,
+  PixelSlot,
+  bodyText,
+  hudLabelText,
+} from '../components/PixelCard';
+import { PixelDarkTheme } from '../theme/pixelDarkTheme';
+import { UserRole } from '../types/database';
+
+const theme = PixelDarkTheme;
+
+interface SignInFormScreenProps {
+  role: UserRole;
+  onBack: () => void;
+  onSubmit: (name: string) => void;
+}
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const slotInputStyle = {
+  backgroundColor: theme.colors.slotSurface,
+  borderWidth: 2,
+  borderTopColor: theme.colors.slotShadowBorder,
+  borderLeftColor: theme.colors.slotShadowBorder,
+  borderBottomColor: theme.colors.slotHighlightBorder,
+  borderRightColor: theme.colors.slotHighlightBorder,
+  color: theme.colors.textPrimary,
+  padding: theme.spacing.sm,
+  marginBottom: theme.spacing.sm,
+} as const;
+
+/**
+ * Entry step 3: simple profile form (Name, Age for Child, Gmail).
+ * Purely local state — no backend/auth calls yet.
+ */
+export function SignInFormScreen({ role, onBack, onSubmit }: SignInFormScreenProps) {
+  const [name, setName] = useState('');
+  const [age, setAge] = useState('');
+  const [gmail, setGmail] = useState('');
+
+  const isChild = role === 'child';
+
+  const submit = () => {
+    const trimmedName = name.trim();
+    const trimmedGmail = gmail.trim();
+    if (!trimmedName) {
+      Alert.alert('INPUT NEEDED', 'Enter your name to continue.');
+      return;
+    }
+    if (isChild) {
+      const parsedAge = parseInt(age, 10);
+      if (!age.trim() || Number.isNaN(parsedAge) || parsedAge < 3 || parsedAge > 19) {
+        Alert.alert('INVALID AGE', 'Enter an age between 3 and 19.');
+        return;
+      }
+    }
+    if (!EMAIL_RE.test(trimmedGmail)) {
+      Alert.alert('INVALID EMAIL', 'Enter a valid email address (e.g. hero@gmail.com).');
+      return;
+    }
+    onSubmit(trimmedName);
+  };
+
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.canvas }}>
+      <StatusBar style="light" />
+      <ScrollView contentContainerStyle={{ padding: theme.spacing.md, flexGrow: 1, justifyContent: 'center' }}>
+        <PixelCard
+          title={isChild ? '👾 CHILD SIGN-IN' : '🛡️ PARENT SIGN-IN'}
+          badge="PROFILE"
+          badgeColor={isChild ? theme.colors.emerald : theme.colors.enchanted}
+        >
+          <PixelSlot>
+            <Text style={hudLabelText}>
+              {isChild
+                ? 'Tell us about the hero so quests and rewards feel personal.'
+                : 'Tell us who is watching over the quests today.'}
+            </Text>
+          </PixelSlot>
+
+          <Text style={[hudLabelText, { marginBottom: theme.spacing.xs }]}>NAME</Text>
+          <TextInput
+            value={name}
+            onChangeText={setName}
+            placeholder={isChild ? "Hero's name (e.g. Little Bro)" : 'Your name (e.g. Mom / Dad)'}
+            placeholderTextColor={theme.colors.textMuted}
+            autoCapitalize="words"
+            style={[bodyText, slotInputStyle]}
+          />
+
+          {isChild ? (
+            <View>
+              <Text style={[hudLabelText, { marginBottom: theme.spacing.xs }]}>AGE</Text>
+              <TextInput
+                value={age}
+                onChangeText={setAge}
+                placeholder="e.g. 12"
+                placeholderTextColor={theme.colors.textMuted}
+                keyboardType="number-pad"
+                maxLength={2}
+                style={[bodyText, slotInputStyle]}
+              />
+            </View>
+          ) : null}
+
+          <Text style={[hudLabelText, { marginBottom: theme.spacing.xs }]}>GMAIL</Text>
+          <TextInput
+            value={gmail}
+            onChangeText={setGmail}
+            placeholder="e.g. hero@gmail.com"
+            placeholderTextColor={theme.colors.textMuted}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            style={[bodyText, slotInputStyle]}
+          />
+
+          <PixelButton
+            label={isChild ? '⚔️ START QUEST' : '➡️ CONTINUE'}
+            onPress={submit}
+            color={isChild ? theme.colors.emerald : theme.colors.enchanted}
+          />
+          <PixelButton label="◀ BACK" onPress={onBack} color={theme.colors.slotSurface} textStyle={{ color: theme.colors.textSecondary }} style={{ marginBottom: 0 }} />
+        </PixelCard>
+
+        <Text style={[hudLabelText, { textAlign: 'center', letterSpacing: 1, color: theme.colors.textMuted }]}>
+          {isChild ? 'NO REAL ACCOUNT YET — SIGN-IN IS LOCAL FOR NOW' : 'PARENT MODE USES THE PIN GATE (DEFAULT 1234)'}
+        </Text>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
