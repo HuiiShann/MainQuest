@@ -1,5 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, ScrollView, Text, TextInput, View } from 'react-native';
+import * as DocumentPicker from 'expo-document-picker';
+import * as ImagePicker from 'expo-image-picker';
+import { File } from 'expo-file-system';
 import {
   PixelButton,
   PixelCard,
@@ -17,6 +20,17 @@ import { addChapter, loadAppData, markChapterCleared } from '../services/storage
 
 const theme = PixelDarkTheme;
 
+const attachmentChipStyle = {
+  flexDirection: 'row' as const,
+  justifyContent: 'space-between' as const,
+  alignItems: 'center' as const,
+  backgroundColor: theme.colors.slotSurface,
+  borderWidth: 2,
+  borderColor: theme.colors.enchanted,
+  padding: theme.spacing.sm,
+  marginBottom: theme.spacing.sm,
+};
+
 interface BattleState {
   chapter: NpcChapter;
   questionIndex: number;
@@ -30,6 +44,8 @@ export function TextbookNpcScreen() {
   const [chapters, setChapters] = useState<NpcChapter[]>([]);
   const [subject, setSubject] = useState<NpcSubject>('Math');
   const [notesInput, setNotesInput] = useState('');
+  const [photoBase64, setPhotoBase64] = useState<string | null>(null);
+  const [pdfName, setPdfName] = useState<string | null>(null);
   const [forging, setForging] = useState(false);
   const [battle, setBattle] = useState<BattleState | null>(null);
 
@@ -43,13 +59,17 @@ export function TextbookNpcScreen() {
   }, [refresh]);
 
   const forgeStage = async () => {
-    if (!notesInput.trim()) {
-      Alert.alert('INPUT NEEDED', 'Type or paste the textbook chapter notes first.');
+    if (!notesInput.trim() && !photoBase64 && !pdfName) {
+      Alert.alert('INPUT NEEDED', 'Pick a chapter PDF, snap the textbook, or type the notes first.');
       return;
     }
     setForging(true);
     try {
-      const stage: GeneratedNpcStage = await generateNpcStage(subject, notesInput.trim());
+      const stage: GeneratedNpcStage = await generateNpcStage(
+        subject,
+        notesInput.trim(),
+        photoBase64 ?? undefined,
+      );
       await addChapter({
         subject,
         chapter_title: stage.chapter_title,
@@ -59,12 +79,76 @@ export function TextbookNpcScreen() {
         reward_coins: 20,
       });
       setNotesInput('');
+      setPhotoBase64(null);
+      setPdfName(null);
       await refresh();
       Alert.alert('BOSS STAGE FORGED!', `"${stage.npc_name}" now guards this chapter on your world map.`);
     } catch {
       Alert.alert('FORGE FAILED', 'Could not generate the boss stage. Try again.');
     } finally {
       setForging(false);
+    }
+  };
+
+  // ---------------- Pick chapter PDF ----------------
+  const pickChapterPdf = async () => {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ['application/pdf', 'text/*'],
+        multiple: false,
+      });
+      if (result.canceled || !result.assets?.[0]) {
+        return;
+      }
+      const asset = result.assets[0];
+      if (asset.mimeType === 'application/pdf') {
+        // PDFs cannot be OCR'd client-side in this MVP; the AI needs text, so ask
+        // for a plain-text paste and remember the file as context for the child.
+        setPdfName(asset.name);
+        setPhotoBase64(null);
+        Alert.alert(
+          'PDF SELECTED',
+          `"${asset.name}" is set as this chapter's source. PDF text cannot be read on-device yet — also type or paste the key points, or snap the pages so the AI can see them.`,
+        );
+        return;
+      }
+      // Plain-text file: read its content straight into the notes box.
+      const text = await new File(asset.uri).text();
+      if (text && text.trim()) {
+        setNotesInput(text.trim().slice(0, 4000));
+        setPdfName(asset.name);
+      } else {
+        Alert.alert('EMPTY FILE', 'That file has no readable text.');
+      }
+    } catch {
+      Alert.alert('PICK FAILED', 'Could not read that file. Try again.');
+    }
+  };
+
+  // ---------------- Snap textbook page ----------------
+  const snapTextbookPage = async () => {
+    try {
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      let result = await ImagePicker.launchCameraAsync({
+        quality: 0.5,
+        base64: true,
+        exif: false,
+      });
+      if (result.canceled && !permission.granted) {
+        result = await ImagePicker.launchImageLibraryAsync({ quality: 0.5, base64: true });
+      }
+      if (result.canceled || !result.assets?.[0]) {
+        return;
+      }
+      const base64 = result.assets[0].base64;
+      if (!base64) {
+        Alert.alert('SNAP FAILED', 'Could not read image data. Retake the photo.');
+        return;
+      }
+      setPhotoBase64(base64);
+      setPdfName(null);
+    } catch {
+      Alert.alert('SNAP FAILED', 'Something went wrong. Try snapping again.');
     }
   };
 
@@ -161,6 +245,52 @@ export function TextbookNpcScreen() {
             },
           ]}
         />
+        {pdfName ? (
+          <View style={attachmentChipStyle}>
+            <Text style={[captionText, { flex: 1 }]} numberOfLines={1}>
+              📄 {pdfName}
+            </Text>
+            <Text
+              onPress={() => setPdfName(null)}
+              style={[hudLabelText, { color: theme.colors.redstone, marginLeft: theme.spacing.sm }]}
+            >
+              ✕ REMOVE
+            </Text>
+          </View>
+        ) : null}
+        {photoBase64 ? (
+          <View style={attachmentChipStyle}>
+            <Text style={[captionText, { flex: 1 }]} numberOfLines={1}>
+              📸 Textbook page captured — AI will read it when forging.
+            </Text>
+            <Text
+              onPress={() => setPhotoBase64(null)}
+              style={[hudLabelText, { color: theme.colors.redstone, marginLeft: theme.spacing.sm }]}
+            >
+              ✕ REMOVE
+            </Text>
+          </View>
+        ) : null}
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: theme.spacing.sm }}>
+          <View style={{ flex: 1, marginRight: theme.spacing.sm }}>
+            <PixelButton
+              label="📄 PICK PDF"
+              onPress={pickChapterPdf}
+              color={theme.colors.slotSurface}
+              textStyle={{ color: theme.colors.textPrimary }}
+              style={{ marginBottom: 0 }}
+            />
+          </View>
+          <View style={{ flex: 1 }}>
+            <PixelButton
+              label="📷 SNAP TEXTBOOK"
+              onPress={snapTextbookPage}
+              color={theme.colors.slotSurface}
+              textStyle={{ color: theme.colors.textPrimary }}
+              style={{ marginBottom: 0 }}
+            />
+          </View>
+        </View>
         <PixelButton
           label={forging ? '⚙️ FORGING BOSS...' : '🔮 FORGE BOSS STAGE'}
           onPress={forgeStage}

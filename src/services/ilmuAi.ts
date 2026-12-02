@@ -299,20 +299,30 @@ export async function verifyHomeworkPhoto(
   return localVerify(questTitle);
 }
 
-/** Generate a 4-question NPC boss stage from chapter notes. */
+/** Generate a 4-question NPC boss stage from chapter notes (optionally a textbook photo). */
 export async function generateNpcStage(
   subject: 'Math' | 'English',
   chapterNotes: string,
+  base64Image?: string,
 ): Promise<GeneratedNpcStage> {
   const system =
     'You generate RPG boss stages for kids from textbook chapter notes. ' +
     'Reply ONLY with JSON: {"chapter_title":string,"npc_name":string,"npc_intro":string,' +
     '"questions":[{"prompt":string,"options":[string,string,string,string],"correct_index":number,"explanation":string}]}. ' +
     'Exactly 4 multiple-choice questions, each with 4 options. npc_name should be a fantasy character. Keep language kid-friendly.';
+  const userContent: ChatMessage['content'] = [
+    { type: 'text', text: `Subject: ${subject}\nChapter notes:\n${chapterNotes || '(none — read the textbook photo)'}` },
+  ];
+  if (base64Image) {
+    userContent.push({
+      type: 'image_url',
+      image_url: { url: `data:image/jpeg;base64,${base64Image}` },
+    });
+  }
   const raw = await chatCompletion(
     [
       { role: 'system', content: system },
-      { role: 'user', content: `Subject: ${subject}\nChapter notes:\n${chapterNotes}` },
+      { role: 'user', content: userContent },
     ],
     1400,
   );
