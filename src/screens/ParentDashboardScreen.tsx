@@ -21,8 +21,17 @@ import { getTodayGameLogs, getTodayGameMinutes } from '../native/androidMonitor'
 const theme = PixelDarkTheme;
 
 type AnalyticsRange = 7 | 30;
+export type ParentSection = 'dashboard' | 'summary' | 'reward' | 'guides' | 'settings';
 
-export function ParentDashboardScreen({ dailyLimitMins }: { dailyLimitMins: number }) {
+export function ParentDashboardScreen({
+  dailyLimitMins,
+  childName = 'Little Bro',
+  activeSection = 'dashboard',
+}: {
+  dailyLimitMins: number;
+  childName?: string;
+  activeSection?: ParentSection;
+}) {
   const [quests, setQuests] = useState<Quest[]>([]);
   const [articles, setArticles] = useState<ExpertArticle[]>([]);
   const [rewards, setRewards] = useState<RewardRule[]>([]);
@@ -108,6 +117,7 @@ export function ParentDashboardScreen({ dailyLimitMins }: { dailyLimitMins: numb
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={pullToRefresh} tintColor={theme.colors.diamond} />}
     >
       {/* Today's monitor */}
+      {activeSection === 'dashboard' ? (
       <PixelCard title="TODAY'S MONITOR" badge={overtime ? 'OVERTIME ALERT 🚨' : 'WITHIN LIMITS'} badgeColor={overtime ? theme.colors.redstone : theme.colors.emerald}>
         <PixelSlot>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -145,8 +155,10 @@ export function ParentDashboardScreen({ dailyLimitMins }: { dailyLimitMins: numb
           )}
         </PixelSlot>
       </PixelCard>
+      ) : null}
 
       {/* Weekly & monthly summary */}
+      {activeSection === 'summary' ? (
       <PixelCard title="WEEKLY & MONTHLY SUMMARY" badge="ANALYTICS" badgeColor={theme.colors.diamond}>
         <View style={{ flexDirection: 'row', marginBottom: theme.spacing.sm }}>
           <View style={{ flex: 1, marginRight: theme.spacing.sm }}>
@@ -154,7 +166,7 @@ export function ParentDashboardScreen({ dailyLimitMins }: { dailyLimitMins: numb
               label="7-DAY VIEW"
               onPress={() => setAnalyticsRange(7)}
               color={analyticsRange === 7 ? theme.colors.diamond : theme.colors.slotSurface}
-              textStyle={{ color: analyticsRange === 7 ? '#121412' : theme.colors.textSecondary }}
+              textStyle={{ color: analyticsRange === 7 ? '#0A1428' : theme.colors.textSecondary }}
               style={{ marginBottom: 0 }}
             />
           </View>
@@ -163,7 +175,7 @@ export function ParentDashboardScreen({ dailyLimitMins }: { dailyLimitMins: numb
               label="30-DAY VIEW"
               onPress={() => setAnalyticsRange(30)}
               color={analyticsRange === 30 ? theme.colors.diamond : theme.colors.slotSurface}
-              textStyle={{ color: analyticsRange === 30 ? '#121412' : theme.colors.textSecondary }}
+              textStyle={{ color: analyticsRange === 30 ? '#0A1428' : theme.colors.textSecondary }}
               style={{ marginBottom: 0 }}
             />
           </View>
@@ -248,8 +260,10 @@ export function ParentDashboardScreen({ dailyLimitMins }: { dailyLimitMins: numb
         </PixelSlot>
         <Text style={captionText}>Current coin balance: 💰 {coins}</Text>
       </PixelCard>
+      ) : null}
 
       {/* Custom reward rules */}
+      {activeSection === 'reward' ? (
       <PixelCard title="CUSTOM REWARD RULES" badge={`${rewards.length} ACTIVE`} badgeColor={theme.colors.gold}>
         {rewards.map((rule) => (
           <PixelSlot key={rule.id}>
@@ -299,8 +313,10 @@ export function ParentDashboardScreen({ dailyLimitMins }: { dailyLimitMins: numb
         </View>
         <PixelButton label="➕ ADD REWARD RULE" onPress={addRule} color={theme.colors.gold} />
       </PixelCard>
+      ) : null}
 
       {/* Expert research */}
+      {activeSection === 'guides' ? (
       <PixelCard title="EXPERT RESEARCH & GUIDES" badge="CURATED" badgeColor={theme.colors.enchanted}>
         {articles.map((article) => (
           <PixelSlot key={article.id}>
@@ -316,6 +332,27 @@ export function ParentDashboardScreen({ dailyLimitMins }: { dailyLimitMins: numb
           </PixelSlot>
         ))}
       </PixelCard>
+      ) : null}
+
+      {/* Settings */}
+      {activeSection === 'settings' ? (
+      <PixelCard title="PARENT SETTINGS" badge="APP" badgeColor={theme.colors.enchanted}>
+        <PixelSlot>
+          <Text style={hudLabelText}>MANAGED CHILD PROFILE</Text>
+          <Text style={bodyText}>{childName}</Text>
+          <Text style={[captionText, { color: theme.colors.textMuted }]}>
+            Child devices link to this account automatically on the same Supabase project.
+          </Text>
+        </PixelSlot>
+        <PixelSlot>
+          <Text style={hudLabelText}>DAILY GAME LIMIT</Text>
+          <Text style={[hudValueText, { color: theme.colors.gold }]}>{dailyLimitMins} min</Text>
+          <Text style={[captionText, { color: theme.colors.textMuted }]}>
+            Change the limit from the profile settings (coming with multi-child support).
+          </Text>
+        </PixelSlot>
+      </PixelCard>
+      ) : null}
     </ScrollView>
   );
 }

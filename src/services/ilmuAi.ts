@@ -356,3 +356,32 @@ export async function generateNpcStage(
 export function isIlmuConfigured(): boolean {
   return API_KEY.length > 0;
 }
+
+/**
+ * Homework help chatbot: the child asks a question about their homework and
+ * gets a short, friendly, step-by-step hint (not the full answer). Falls back
+ * to a deterministic encouraging reply offline.
+ */
+export async function askHomeworkQuestion(question: string, subjectHint?: string): Promise<string> {
+  const system =
+    'You are a friendly study companion for a school kid stuck on homework. ' +
+    'Give a SHORT answer (3-6 sentences max): guide them with a hint or the first step ' +
+    'instead of doing the whole exercise, unless they ask for a definition. ' +
+    'Be warm, use simple English, and end with one encouraging sentence.';
+  const raw = await chatCompletion(
+    [
+      { role: 'system', content: system },
+      {
+        role: 'user',
+        content: subjectHint
+          ? `Subject: ${subjectHint}\nQuestion: ${question}`
+          : `Question: ${question}`,
+      },
+    ],
+    500,
+  );
+  if (raw && raw.trim()) {
+    return raw.trim();
+  }
+  return "I'm offline right now, but here's my trick: re-read the question, underline the numbers or key words, and solve just the FIRST step. You've got this, hero!";
+}

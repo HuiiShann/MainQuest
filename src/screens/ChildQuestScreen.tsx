@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Alert, Modal, ScrollView, Text, TextInput, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import {
@@ -44,7 +44,15 @@ interface StatCell {
   color: string;
 }
 
-export function ChildQuestScreen({ childName, dailyLimitMins }: { childName: string; dailyLimitMins: number }) {
+export interface ChildQuestHandle {
+  /** Opens the focus/game-time shield chooser (used by the floating TIMER button). */
+  openShieldChooser: () => void;
+}
+
+export const ChildQuestScreen = React.forwardRef(function ChildQuestScreen(
+  { childName, dailyLimitMins }: { childName: string; dailyLimitMins: number },
+  ref: React.Ref<ChildQuestHandle>,
+) {
   const [coins, setCoins] = useState(0);
   const [unlockedSeconds, setUnlockedSeconds] = useState(0);
   const [streakDays, setStreakDays] = useState(0);
@@ -55,6 +63,7 @@ export function ChildQuestScreen({ childName, dailyLimitMins }: { childName: str
   const [homeworkPhotoBase64, setHomeworkPhotoBase64] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
   const [snappingQuestId, setSnappingQuestId] = useState<string | null>(null);
+  const [shieldChooserVisible, setShieldChooserVisible] = useState(false);
 
   const [focusVisible, setFocusVisible] = useState(false);
   const [focusSeconds, setFocusSeconds] = useState(FOCUS_SECONDS);
@@ -141,6 +150,9 @@ export function ChildQuestScreen({ childName, dailyLimitMins }: { childName: str
       void finishGameSession(1);
     }
   };
+
+  // Floating TIMER button entry point: choose focus lock or game time.
+  useImperativeHandle(ref, () => ({ openShieldChooser: () => setShieldChooserVisible(true) }));
 
   /**
    * A game session just burned `minutesSpent` of the balance: report it to the
@@ -270,18 +282,21 @@ export function ChildQuestScreen({ childName, dailyLimitMins }: { childName: str
     { label: 'GOLD COINS', value: `${coins}`, color: theme.colors.gold },
     { label: 'QUESTS DONE', value: `${verifiedCount}/${quests.length}`, color: theme.colors.emerald },
     { label: 'GAME TIME', value: `${Math.floor(unlockedSeconds / 60)}m`, color: theme.colors.diamond },
-    { label: 'STREAK', value: `${streakDays}d 🔥`, color: theme.colors.enchanted },
+    { label: 'STREAK', value: `${streakDays}d`, color: theme.colors.enchanted },
   ];
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: theme.colors.canvas }} contentContainerStyle={{ padding: theme.spacing.md }}>
-      {/* 4-stat HUD grid */}
+      {/* 4-stat HUD grid — fixed-height cards so the grid stays aligned */}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', marginBottom: theme.spacing.md }}>
         {statCells.map((cell) => (
           <View key={cell.label} style={{ width: '49%', marginBottom: theme.spacing.sm }}>
-            <PixelCard style={{ marginBottom: 0, alignItems: 'center' }}>
+            <PixelCard style={{ marginBottom: 0, minHeight: 76, justifyContent: 'center', alignItems: 'center' }}>
               <Text style={[hudLabelText, { color: cell.color }]}>{cell.label}</Text>
               <Text style={[hudValueText, { color: cell.color }]}>{cell.value}</Text>
+              <Text style={{ fontSize: 14, marginTop: 2 }}>
+                {cell.label === 'GOLD COINS' ? '🪙' : cell.label === 'QUESTS DONE' ? '⚔️' : cell.label === 'GAME TIME' ? '🎮' : '🔥'}
+              </Text>
             </PixelCard>
           </View>
         ))}
@@ -453,6 +468,33 @@ export function ChildQuestScreen({ childName, dailyLimitMins }: { childName: str
           </View>
         </View>
       </Modal>
+
+      {/* Floating-timer shield chooser */}
+      <Modal visible={shieldChooserVisible} transparent animationType="fade">
+        <View style={{ flex: 1, backgroundColor: theme.colors.overlayScrim, justifyContent: 'center', alignItems: 'center', padding: theme.spacing.lg }}>
+          <View style={{ width: '100%', maxWidth: 340 }}>
+            <PixelCard title="⏱ FOCUS & PLAYTIME SHIELD" badge="TIMER" badgeColor={theme.colors.gold} style={{ marginBottom: 0 }}>
+              <PixelButton
+                label={`💎 START FOCUS LOCK (25M)`}
+                onPress={() => {
+                  setShieldChooserVisible(false);
+                  startFocusLock();
+                }}
+                color={theme.colors.diamond}
+              />
+              <PixelButton
+                label={`🎮 USE GAME TIME (${formatClock(unlockedSeconds)})`}
+                onPress={() => {
+                  setShieldChooserVisible(false);
+                  startGameTime();
+                }}
+                color={theme.colors.gold}
+              />
+              <PixelButton label="✕ CLOSE" onPress={() => setShieldChooserVisible(false)} color={theme.colors.slotSurface} textStyle={{ color: theme.colors.textPrimary }} style={{ marginBottom: 0 }} />
+            </PixelCard>
+          </View>
+        </View>
+      </Modal>
     </ScrollView>
   );
-}
+});

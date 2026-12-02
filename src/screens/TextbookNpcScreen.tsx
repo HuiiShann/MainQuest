@@ -14,6 +14,7 @@ import {
   hudTitleText,
 } from '../components/PixelCard';
 import { PixelDarkTheme } from '../theme/pixelDarkTheme';
+import { ChapterRoadmap } from '../components/ChapterRoadmap';
 import { NpcChapter, NpcQuestion, NpcSubject } from '../types/database';
 import { GeneratedNpcStage, generateNpcStage } from '../services/ilmuAi';
 import { addChapter, loadAppData, markChapterCleared } from '../services/storageService';
@@ -216,7 +217,7 @@ export function TextbookNpcScreen() {
                 label={s === 'Math' ? '🧮 MATH' : '📖 ENGLISH'}
                 onPress={() => setSubject(s)}
                 color={subject === s ? theme.colors.enchanted : theme.colors.slotSurface}
-                textStyle={{ color: subject === s ? '#121412' : theme.colors.textSecondary }}
+                textStyle={{ color: subject === s ? '#0A1428' : theme.colors.textSecondary }}
                 style={{ marginBottom: 0 }}
               />
             </View>
@@ -299,35 +300,13 @@ export function TextbookNpcScreen() {
         />
       </PixelCard>
 
-      {/* World map */}
-      <PixelCard title="WORLD MAP CHAPTERS" badge={`${chapters.filter((c) => c.cleared).length}/${chapters.length} CLEARED`} badgeColor={theme.colors.emerald}>
-        {chapters.length === 0 ? (
-          <Text style={captionText}>No stages forged yet. Create a boss stage from your textbook notes!</Text>
-        ) : (
-          chapters.map((chapter) => (
-            <PixelSlot key={chapter.id}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 2 }}>
-                <Text style={[hudTitleText, { flex: 1, fontSize: theme.typography.body }]} numberOfLines={2}>
-                  {chapter.cleared ? '🏆 ' : '👾 '}
-                  {chapter.chapter_title}
-                </Text>
-                <View style={{ backgroundColor: theme.colors.enchantedDeep, paddingHorizontal: theme.spacing.xs, marginLeft: theme.spacing.xs }}>
-                  <Text style={[hudLabelText, { color: theme.colors.enchanted }]}>{chapter.subject}</Text>
-                </View>
-              </View>
-              <Text style={captionText}>
-                {chapter.cleared ? 'CLEARED' : `BOSS: ${chapter.npc_name}`} · 💰 {chapter.reward_coins} coins
-              </Text>
-              <PixelButton
-                label={chapter.cleared ? '⚔️ REBATTLE' : '⚔️ ENTER STAGE'}
-                onPress={() => startBattle(chapter)}
-                color={chapter.cleared ? theme.colors.emeraldDeep : theme.colors.enchanted}
-                textStyle={{ color: chapter.cleared ? theme.colors.textSecondary : '#121412' }}
-                style={{ marginTop: theme.spacing.xs, marginBottom: 0 }}
-              />
-            </PixelSlot>
-          ))
-        )}
+      {/* World map — Mario-style horizontal roadmap */}
+      <PixelCard
+        title="🗺️ STORY ROADMAP"
+        badge={`${chapters.filter((c) => c.cleared).length}/${chapters.length} CLEARED`}
+        badgeColor={theme.colors.emerald}
+      >
+        <ChapterRoadmap chapters={chapters} onEnterStage={startBattle} />
       </PixelCard>
 
       {/* Battle modal */}
@@ -351,13 +330,13 @@ export function TextbookNpcScreen() {
             let textColor = theme.colors.textPrimary;
             if (battle.revealed && isCorrect) {
               color = theme.colors.emerald;
-              textColor = '#121412';
+              textColor = '#0A1428';
             } else if (battle.revealed && isSelected) {
               color = theme.colors.redstone;
-              textColor = '#121412';
+              textColor = '#0A1428';
             } else if (isSelected) {
               color = theme.colors.diamond;
-              textColor = '#121412';
+              textColor = '#0A1428';
             }
             return (
               <PixelButton

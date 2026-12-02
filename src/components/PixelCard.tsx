@@ -12,7 +12,7 @@ interface PixelCardProps {
   style?: ViewStyle;
 }
 
-/** Dark beveled container: 2px highlight on top/left, shadow on bottom/right. */
+/** Dark game-panel container: single chunky outline, no nested double frame. */
 export function PixelCard({ title, badge, badgeColor, children, style }: PixelCardProps) {
   const badgeStyle: ViewStyle = {
     backgroundColor: badgeColor ?? theme.colors.emerald,
@@ -24,11 +24,8 @@ export function PixelCard({ title, badge, badgeColor, children, style }: PixelCa
       style={[
         {
           backgroundColor: theme.colors.cardSurface,
-          borderWidth: theme.borders.bevel,
-          borderTopColor: theme.colors.cardHighlightBorder,
-          borderLeftColor: theme.colors.cardHighlightBorder,
-          borderBottomColor: theme.colors.cardShadowBorder,
-          borderRightColor: theme.colors.cardShadowBorder,
+          borderWidth: theme.borders.outline,
+          borderColor: theme.colors.outline,
           padding: theme.spacing.md,
           marginBottom: theme.spacing.md,
         },
@@ -51,7 +48,7 @@ export function PixelCard({ title, badge, badgeColor, children, style }: PixelCa
           )}
           {badge ? (
             <View style={badgeStyle}>
-              <Text style={[hudLabelText, { color: '#121412' }]}>{badge}</Text>
+              <Text style={[hudLabelText, { color: '#0A1428' }]}>{badge}</Text>
             </View>
           ) : null}
         </View>
@@ -148,7 +145,7 @@ export function PixelButton({ label, onPress, color, disabled, style, textStyle 
             fontSize: theme.typography.body,
             fontWeight: '700',
             textAlign: 'center',
-            color: disabled ? theme.colors.textMuted : '#121412',
+            color: disabled ? theme.colors.textMuted : '#0A1428',
             backgroundColor: bg,
             borderTopWidth: 2,
             borderTopColor: 'rgba(255,255,255,0.35)',
