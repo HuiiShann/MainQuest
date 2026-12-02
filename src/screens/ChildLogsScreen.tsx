@@ -13,16 +13,28 @@ import { NpcChapter, Quest } from '../types/database';
 import { loadAppData } from '../services/storageService';
 
 
-function formatDate(iso: string): string {
+function dayLabel(iso: string): string {
   if (!iso) return '—';
-  return iso.slice(0, 10);
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso.slice(0, 10);
+  const now = new Date();
+  const startOfDay = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const dayDiff = Math.round((startOfDay(now) - startOfDay(d)) / 86400000);
+  if (dayDiff === 0) return 'TODAY';
+  if (dayDiff === 1) return 'YESTERDAY';
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return mm + '-' + dd;
 }
 
 export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: () => void }) {
   const theme = useAppTheme();
-  const { hudTitleText, hudLabelText, captionText } = usePixelStyles();
+  const { hudTitleText, hudLabelText, hudValueText, bodyText, captionText } = usePixelStyles();
   const [quests, setQuests] = useState<Quest[]>([]);
   const [chapters, setChapters] = useState<NpcChapter[]>([]);
+  const [showOlder, setShowOlder] = useState(false);
+  /** Per-quest expanded AI feedback (default one line, tap to expand). */
+  const [expandedFeedback, setExpandedFeedback] = useState<Record<string, boolean>>({});
 
   const refresh = useCallback(async () => {
     const data = await loadAppData();
@@ -40,15 +52,30 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: () => void }) 
   const totalCoinsEarned =
     verified.reduce((sum, q) => sum + q.xp_coins, 0) + cleared.reduce((sum, c) => sum + c.reward_coins, 0);
 
+  // Group verified quests by local day, newest first.
+  const grouped = new Map<string, Quest[]>();
+  for (const q of [...verified].sort((a, b) => (a.created_at < b.created_at ? 1 : -1))) {
+    const label = dayLabel(q.created_at);
+    const list = grouped.get(label);
+    if (list) list.push(q);
+    else grouped.set(label, [q]);
+  }
+  const groups = Array.from(grouped.entries());
+  const visibleGroups = showOlder ? groups : groups.slice(0, 7);
+
   return (
     <ScrollView style={{ flex: 1, backgroundColor: theme.colors.canvas }} contentContainerStyle={{ padding: theme.spacing.md, paddingBottom: 96 }}>
       <PixelCard icon="old_script" title="ADVENTURE LOG" badge={`${verified.length} QUESTS DONE`} badgeColor={theme.colors.emerald}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', marginBottom: theme.spacing.sm }}>
-          <Text style={[captionText, { color: theme.colors.textSecondary, marginRight: 5 }]}>Total earned all-time:</Text>
-          <PixelCoin size={13} style={{ marginRight: 4 }} />
-          <Text style={[captionText, { color: theme.colors.gold }]}>
-            {totalCoinsEarned} coins · {cleared.length} NPC stages cleared
-          </Text>
+        {/* Two summary blocks mirroring the DASH stat grid */}
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: theme.spacing.sm }}>
+          <PixelSlot style={{ flex: 1, marginRight: theme.spacing.xs, marginBottom: 0, minHeight: 64, justifyContent: 'center' }}>
+            <Text style={[hudLabelText, { color: theme.colors.gold }]}>COINS EARNED</Text>
+            <Text style={[hudValueText, { color: theme.colors.gold }]}>{totalCoinsEarned}</Text>
+          </PixelSlot>
+          <PixelSlot style={{ flex: 1, marginBottom: 0, minHeight: 64, justifyContent: 'center' }}>
+            <Text style={[hudLabelText, { color: theme.colors.enchanted }]}>BOSSES CLEARED</Text>
+            <Text style={[hudValueText, { color: theme.colors.enchanted }]}>{cleared.length}</Text>
+          </PixelSlot>
         </View>
         {verified.length === 0 ? (
           <PixelSlot>
@@ -56,37 +83,63 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: () => void }) 
             <PixelButton icon="check" label="GO TO QUESTS" onPress={onGoToQuests} color={theme.colors.enchanted} style={{ marginTop: theme.spacing.xs, marginBottom: 0 }} />
           </PixelSlot>
         ) : (
-          verified.map((q) => (
-            <PixelSlot key={q.id}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-                  <PixelIcon name="check" size={14} style={{ marginRight: theme.spacing.xs }} />
-                  <Text style={[hudTitleText, { flex: 1, fontSize: theme.typography.body }]} numberOfLines={1}>
-                    {q.title}
-                  </Text>
-                </View>
-                <Text style={[hudLabelText, { color: theme.colors.textMuted, marginLeft: theme.spacing.sm }]}>
-                  {formatDate(q.created_at)}
-                </Text>
-              </View>
-              <Text style={[captionText, { color: theme.colors.gold }]}>+{q.xp_coins} coins · +{q.reward_mins} mins</Text>
-              {q.ai_feedback ? (
-                <Text style={[captionText, { color: theme.colors.textSecondary }]} numberOfLines={2}>
-                  {q.ai_feedback}
-                </Text>
-              ) : null}
-            </PixelSlot>
+          visibleGroups.map(([label, dayQuests]) => (
+            <View key={label} style={{ marginBottom: theme.spacing.xs }}>
+              <Text style={[hudLabelText, { color: theme.colors.textMuted, marginBottom: theme.spacing.xs, letterSpacing: 1 }]}>
+                {label}
+              </Text>
+              {dayQuests.map((q) => (
+                <PixelSlot key={q.id}>
+                  {/* Row 1: title (two lines) */}
+                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                    <PixelIcon name="check" size={14} style={{ marginRight: theme.spacing.xs }} />
+                    <Text style={[hudTitleText, { flex: 1, fontSize: theme.typography.body }]} numberOfLines={2}>
+                      {q.title}
+                    </Text>
+                  </View>
+                  {/* Row 2: rewards */}
+                  <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
+                    <PixelCoin size={11} style={{ marginRight: 4 }} />
+                    <Text style={[captionText, { color: theme.colors.gold }]}>
+                      +{q.xp_coins} coins · +{q.reward_mins} mins
+                    </Text>
+                  </View>
+                  {/* Row 3: AI feedback, one line, tap to expand */}
+                  {q.ai_feedback ? (
+                    <Text
+                      onPress={() => setExpandedFeedback((prev) => ({ ...prev, [q.id]: !prev[q.id] }))}
+                      style={[captionText, { color: theme.colors.textSecondary, marginTop: 2 }]}
+                      numberOfLines={expandedFeedback[q.id] ? undefined : 1}
+                    >
+                      {q.ai_feedback}
+                    </Text>
+                  ) : null}
+                </PixelSlot>
+              ))}
+            </View>
           ))
         )}
+        {!showOlder && groups.length > 7 ? (
+          <PixelButton
+            label={`SHOW OLDER (${groups.length - 7} DAYS)`}
+            onPress={() => setShowOlder(true)}
+            color={theme.colors.slotSurface}
+            textStyle={{ color: theme.colors.textPrimary }}
+            style={{ marginTop: theme.spacing.xs, marginBottom: 0 }}
+          />
+        ) : null}
       </PixelCard>
 
       {rejected.length > 0 ? (
         <PixelCard icon="cross" title="FAILED QUESTS" badge={`${rejected.length}`} badgeColor={theme.colors.redstone}>
           {rejected.map((q) => (
             <PixelSlot key={q.id}>
-              <Text style={[{ fontSize: theme.typography.body }]} numberOfLines={1}>
-                {q.title}
-              </Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <PixelIcon name="cross" size={14} style={{ marginRight: theme.spacing.xs }} />
+                <Text style={[bodyText, { flex: 1, color: theme.colors.textPrimary }]} numberOfLines={2}>
+                  {q.title}
+                </Text>
+              </View>
               {q.ai_feedback ? (
                 <Text style={[captionText, { color: theme.colors.textSecondary }]} numberOfLines={2}>
                   {q.ai_feedback}
@@ -101,15 +154,10 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: () => void }) 
         <PixelCard icon="pixel_monster" title="CLEARED NPC STAGES" badge={`${cleared.length} CLEARED`} badgeColor={theme.colors.gold}>
           {cleared.map((c) => (
             <PixelSlot key={c.id}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-                  <PixelIcon name="pixel_monster" size={14} style={{ marginRight: theme.spacing.xs }} />
-                  <Text style={[hudTitleText, { flex: 1, fontSize: theme.typography.body }]} numberOfLines={1}>
-                    {c.chapter_title}
-                  </Text>
-                </View>
-                <Text style={[hudLabelText, { color: theme.colors.textMuted, marginLeft: theme.spacing.sm }]}>
-                  {formatDate(c.created_at)}
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <PixelIcon name="pixel_monster" size={14} style={{ marginRight: theme.spacing.xs }} />
+                <Text style={[hudTitleText, { flex: 1, fontSize: theme.typography.body }]} numberOfLines={2}>
+                  {c.chapter_title}
                 </Text>
               </View>
               <Text style={[captionText, { color: theme.colors.gold }]}>
