@@ -52,6 +52,7 @@ export function ChildQuestScreen({ childName, dailyLimitMins }: { childName: str
   const [gameMinutes, setGameMinutes] = useState(0);
 
   const [homeworkInput, setHomeworkInput] = useState('');
+  const [homeworkPhotoBase64, setHomeworkPhotoBase64] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
   const [snappingQuestId, setSnappingQuestId] = useState<string | null>(null);
 
@@ -157,13 +158,16 @@ export function ChildQuestScreen({ childName, dailyLimitMins }: { childName: str
 
   // ---------------- Homework quests ----------------
   const generateQuests = async () => {
-    if (!homeworkInput.trim()) {
-      Alert.alert('INPUT NEEDED', 'Paste or type the homework list first.');
+    if (!homeworkInput.trim() && !homeworkPhotoBase64) {
+      Alert.alert('INPUT NEEDED', 'Type the homework list or snap a photo of it first.');
       return;
     }
     setGenerating(true);
     try {
-      const generated: GeneratedQuest[] = await breakdownHomework(homeworkInput.trim());
+      const generated: GeneratedQuest[] = await breakdownHomework(
+        homeworkInput.trim(),
+        homeworkPhotoBase64 ?? undefined,
+      );
       await addQuests(
         generated.map((g) => ({
           title: g.title,
@@ -174,12 +178,40 @@ export function ChildQuestScreen({ childName, dailyLimitMins }: { childName: str
         })),
       );
       setHomeworkInput('');
+      setHomeworkPhotoBase64(null);
       await refresh();
       Alert.alert('QUESTS FORGED!', `${generated.length} new homework quests added to your log.`);
     } catch {
       Alert.alert('FORGE FAILED', 'Could not generate quests. Try again.');
     } finally {
       setGenerating(false);
+    }
+  };
+
+  // ---------------- Snap homework list ----------------
+  const snapHomeworkList = async () => {
+    try {
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      let result = await ImagePicker.launchCameraAsync({
+        quality: 0.5,
+        base64: true,
+        exif: false,
+      });
+      if (result.canceled && !permission.granted) {
+        // No camera permission (e.g. web) — pick from the library instead.
+        result = await ImagePicker.launchImageLibraryAsync({ quality: 0.5, base64: true });
+      }
+      if (result.canceled || !result.assets?.[0]) {
+        return;
+      }
+      const base64 = result.assets[0].base64;
+      if (!base64) {
+        Alert.alert('SNAP FAILED', 'Could not read image data. Retake the photo.');
+        return;
+      }
+      setHomeworkPhotoBase64(base64);
+    } catch {
+      Alert.alert('SNAP FAILED', 'Something went wrong. Try snapping again.');
     }
   };
 
@@ -305,12 +337,50 @@ export function ChildQuestScreen({ childName, dailyLimitMins }: { childName: str
             },
           ]}
         />
-        <PixelButton
-          label={generating ? '⚙️ FORGING QUESTS...' : '⚔️ FORGE QUESTS'}
-          onPress={generateQuests}
-          color={theme.colors.enchanted}
-          disabled={generating}
-        />
+        {homeworkPhotoBase64 ? (
+          <View
+            style={{
+              flexDirection: 'row',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              backgroundColor: theme.colors.slotSurface,
+              borderWidth: 2,
+              borderColor: theme.colors.enchanted,
+              padding: theme.spacing.sm,
+              marginBottom: theme.spacing.sm,
+            }}
+          >
+            <Text style={[captionText, { flex: 1 }]} numberOfLines={1}>
+              📸 Homework photo captured — AI will read it when forging.
+            </Text>
+            <Text
+              onPress={() => setHomeworkPhotoBase64(null)}
+              style={[hudLabelText, { color: theme.colors.redstone, marginLeft: theme.spacing.sm }]}
+            >
+              ✕ REMOVE
+            </Text>
+          </View>
+        ) : null}
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+          <View style={{ flex: 1, marginRight: theme.spacing.sm }}>
+            <PixelButton
+              label="📷 SNAP HOMEWORK"
+              onPress={snapHomeworkList}
+              color={theme.colors.slotSurface}
+              textStyle={{ color: theme.colors.textPrimary }}
+              style={{ marginBottom: 0 }}
+            />
+          </View>
+          <View style={{ flex: 1 }}>
+            <PixelButton
+              label={generating ? '⚙️ FORGING...' : '⚔️ FORGE QUESTS'}
+              onPress={generateQuests}
+              color={theme.colors.enchanted}
+              disabled={generating}
+              style={{ marginBottom: 0 }}
+            />
+          </View>
+        </View>
       </PixelCard>
 
       {/* Quest log */}

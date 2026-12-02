@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
+import { PixelBarChart } from '../components/PixelBarChart';
 import {
   PixelButton,
   PixelCard,
@@ -208,6 +209,20 @@ export function ParentDashboardScreen({ dailyLimitMins }: { dailyLimitMins: numb
             </PixelSlot>
             <PixelSlot>
               <Text style={hudLabelText}>DAILY PLAYTIME (LAST {Math.min(analyticsRange, 14)} DAYS)</Text>
+              <PixelBarChart
+                items={analytics.days.slice(-Math.min(analyticsRange, 14)).map((d) => ({
+                  label: d.day.slice(5),
+                  value: d.playtime_mins,
+                  valueLabel: `${d.playtime_mins}m`,
+                  alert: d.overtime_alerts > 0,
+                }))}
+              />
+              <Text style={[captionText, { marginTop: theme.spacing.xs }]}>
+                🚨 red bars = overtime days · limit {dailyLimitMins} min/day
+              </Text>
+            </PixelSlot>
+            <PixelSlot>
+              <Text style={hudLabelText}>DAILY DETAIL</Text>
               {analytics.days.slice(-Math.min(analyticsRange, 14)).map((d) => (
                 <View key={d.day} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                   <Text style={captionText}>
