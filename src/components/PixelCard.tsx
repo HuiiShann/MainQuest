@@ -56,7 +56,7 @@ export function PixelCard({ title, badge, badgeColor, icon, children, style }: P
           )}
           {badge ? (
             <View style={badgeStyle}>
-              <Text style={[hudLabelStyle(theme), { color: theme.colors.slotSurface }]}>{badge}</Text>
+              <Text style={[hudLabelStyle(theme), { color: theme.colors.onAccent }]}>{badge}</Text>
             </View>
           ) : null}
         </View>

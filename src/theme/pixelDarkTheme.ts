@@ -20,6 +20,8 @@ export interface AppTheme {
     textPrimary: string;
     textSecondary: string;
     textMuted: string;
+    /** Text color placed ON bright accent fills (buttons, badges). */
+    onAccent: string;
     emerald: string;
     emeraldDeep: string;
     gold: string;
@@ -72,6 +74,7 @@ export const PixelDarkTheme: AppTheme = {
     textPrimary: '#EAF0FA',
     textSecondary: '#9FB2D6',
     textMuted: '#5D6E96',
+    onAccent: '#0A1428',
     // Game accents, high-chroma on navy.
     emerald: '#3FE07C',
     emeraldDeep: '#1D6B3C',
@@ -130,6 +133,7 @@ export const PixelPinkTheme: AppTheme = {
     textPrimary: '#4A2338',
     textSecondary: '#8A5A70',
     textMuted: '#B88CA0',
+    onAccent: '#4A2338',
     // Game accents, candy-bright on rose.
     emerald: '#2EC48A',
     emeraldDeep: '#1A8A5E',

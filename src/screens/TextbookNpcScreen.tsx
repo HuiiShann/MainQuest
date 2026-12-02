@@ -214,7 +214,7 @@ export function TextbookNpcScreen() {
                 label={s === 'Math' ? '🧮 MATH' : '📖 ENGLISH'}
                 onPress={() => setSubject(s)}
                 color={subject === s ? theme.colors.enchanted : theme.colors.slotSurface}
-                textStyle={{ color: subject === s ? '#0A1428' : theme.colors.textSecondary }}
+                textStyle={{ color: subject === s ? theme.colors.onAccent : theme.colors.textSecondary }}
                 style={{ marginBottom: 0 }}
               />
             </View>
@@ -334,13 +334,13 @@ export function TextbookNpcScreen() {
             let textColor = theme.colors.textPrimary;
             if (battle.revealed && isCorrect) {
               color = theme.colors.emerald;
-              textColor = '#0A1428';
+              textColor = theme.colors.onAccent;
             } else if (battle.revealed && isSelected) {
               color = theme.colors.redstone;
-              textColor = '#0A1428';
+              textColor = theme.colors.onAccent;
             } else if (isSelected) {
               color = theme.colors.diamond;
-              textColor = '#0A1428';
+              textColor = theme.colors.onAccent;
             }
             return (
               <PixelButton

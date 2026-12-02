@@ -127,7 +127,7 @@ export function ChapterRoadmap({ chapters, onEnterStage }: ChapterRoadmapProps) 
                               fontFamily: theme.typography.mono,
                               fontSize: 8,
                               fontWeight: '700',
-                              color: locked ? theme.colors.textMuted : '#0A1428',
+                              color: locked ? theme.colors.textMuted : theme.colors.onAccent,
                               backgroundColor: locked ? theme.colors.slotSurface : isCleared ? theme.colors.emerald : theme.colors.gold,
                               paddingHorizontal: 5,
                               paddingVertical: 3,

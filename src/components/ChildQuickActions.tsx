@@ -47,7 +47,7 @@ function FloatingButton({ icon, label, color, onPress }: FloatingButtonProps) {
             fontFamily: theme.typography.mono,
             fontSize: theme.typography.body,
             fontWeight: '700',
-            color: '#0A1428',
+            color: theme.colors.onAccent,
           }}
         >
           {label}

@@ -86,7 +86,7 @@ export function ChildRewardStoreScreen() {
                   label={affordable ? 'REDEEM' : `NEED ${rule.cost_coins - coins} MORE`}
                   onPress={() => redeem(rule)}
                   color={affordable ? theme.colors.gold : theme.colors.slotSurface}
-                  textStyle={{ color: affordable ? '#0A1428' : theme.colors.textMuted }}
+                  textStyle={{ color: affordable ? theme.colors.onAccent : theme.colors.textMuted }}
                   disabled={!affordable}
                   style={{ marginTop: theme.spacing.xs, marginBottom: 0 }}
                 />

@@ -16,7 +16,7 @@ function formatDate(iso: string): string {
 
 export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: () => void }) {
   const theme = useAppTheme();
-  const { hudLabelText, captionText } = usePixelStyles();
+  const { hudTitleText, hudLabelText, captionText } = usePixelStyles();
   const [quests, setQuests] = useState<Quest[]>([]);
   const [chapters, setChapters] = useState<NpcChapter[]>([]);
 
@@ -56,7 +56,7 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: () => void }) 
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
                   <PixelIcon name="check" size={14} style={{ marginRight: theme.spacing.xs }} />
-                  <Text style={[{ flex: 1, fontSize: theme.typography.body }]} numberOfLines={1}>
+                  <Text style={[hudTitleText, { flex: 1, fontSize: theme.typography.body }]} numberOfLines={1}>
                     {q.title}
                   </Text>
                 </View>
@@ -99,7 +99,7 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: () => void }) 
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
                   <PixelIcon name="pixel_monster" size={14} style={{ marginRight: theme.spacing.xs }} />
-                  <Text style={[{ flex: 1, fontSize: theme.typography.body }]} numberOfLines={1}>
+                  <Text style={[hudTitleText, { flex: 1, fontSize: theme.typography.body }]} numberOfLines={1}>
                     {c.chapter_title}
                   </Text>
                 </View>
