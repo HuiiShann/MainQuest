@@ -9,12 +9,18 @@ import { loadAppData, syncFromSupabase } from './src/services/storageService';
 import { ChildQuestScreen } from './src/screens/ChildQuestScreen';
 import { TextbookNpcScreen } from './src/screens/TextbookNpcScreen';
 import { ParentDashboardScreen } from './src/screens/ParentDashboardScreen';
+import { LogoSplashScreen } from './src/screens/LogoSplashScreen';
+import { RoleSelectionScreen } from './src/screens/RoleSelectionScreen';
+import { SignInFormScreen } from './src/screens/SignInFormScreen';
 
 const theme = PixelDarkTheme;
 
 type ChildTab = 'quests' | 'npc';
+type EntryStage = 'splash' | 'roleSelection' | 'signInForm' | 'mainApp';
 
 export default function App() {
+  const [entryStage, setEntryStage] = useState<EntryStage>('splash');
+  const [pendingRole, setPendingRole] = useState<UserRole>('child');
   const [role, setRole] = useState<UserRole>('child');
   const [childName, setChildName] = useState('Little Bro');
   const [parentPin, setParentPin] = useState('1234');
@@ -34,6 +40,26 @@ export default function App() {
   useEffect(() => {
     init();
   }, [init]);
+
+  const completeSignIn = (name: string) => {
+    // Local-only for now — real auth comes later.
+    if (pendingRole === 'child') {
+      setChildName(name);
+    }
+    setRole(pendingRole);
+    setEntryStage('mainApp');
+  };
+
+  // Stable callbacks so re-renders (e.g. init finishing mid-splash) never
+  // restart the splash timer or retrigger the entry screens' effects.
+  const handleSplashFinished = useCallback(() => setEntryStage('roleSelection'), []);
+
+  const handleSelectRole = useCallback((selectedRole: UserRole) => {
+    setPendingRole(selectedRole);
+    setEntryStage('signInForm');
+  }, []);
+
+  const handleSignInBack = useCallback(() => setEntryStage('roleSelection'), []);
 
   const enterParentMode = useCallback(async () => {
     // Pull the latest cloud state (Child Mode may have run on another device).
@@ -65,6 +91,23 @@ export default function App() {
         <StatusBar style="light" />
         <Text style={[hudTitleText, { color: theme.colors.emerald }]}>LOADING MAINQUEST...</Text>
       </SafeAreaView>
+    );
+  }
+
+  // ---- 3-step entry flow (splash → role selection → sign-in form) ----
+  if (entryStage === 'splash') {
+    return <LogoSplashScreen onFinished={handleSplashFinished} />;
+  }
+  if (entryStage === 'roleSelection') {
+    return <RoleSelectionScreen onSelectRole={handleSelectRole} />;
+  }
+  if (entryStage === 'signInForm') {
+    return (
+      <SignInFormScreen
+        role={pendingRole}
+        onBack={handleSignInBack}
+        onSubmit={completeSignIn}
+      />
     );
   }
 
