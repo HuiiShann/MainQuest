@@ -154,7 +154,7 @@ export function ParentDashboardScreen({ dailyLimitMins }: { dailyLimitMins: numb
               label="7-DAY VIEW"
               onPress={() => setAnalyticsRange(7)}
               color={analyticsRange === 7 ? theme.colors.diamond : theme.colors.slotSurface}
-              textStyle={{ color: analyticsRange === 7 ? '#121412' : theme.colors.textSecondary }}
+              textStyle={{ color: analyticsRange === 7 ? '#0A1428' : theme.colors.textSecondary }}
               style={{ marginBottom: 0 }}
             />
           </View>
@@ -163,7 +163,7 @@ export function ParentDashboardScreen({ dailyLimitMins }: { dailyLimitMins: numb
               label="30-DAY VIEW"
               onPress={() => setAnalyticsRange(30)}
               color={analyticsRange === 30 ? theme.colors.diamond : theme.colors.slotSurface}
-              textStyle={{ color: analyticsRange === 30 ? '#121412' : theme.colors.textSecondary }}
+              textStyle={{ color: analyticsRange === 30 ? '#0A1428' : theme.colors.textSecondary }}
               style={{ marginBottom: 0 }}
             />
           </View>

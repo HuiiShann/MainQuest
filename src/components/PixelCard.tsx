@@ -12,7 +12,7 @@ interface PixelCardProps {
   style?: ViewStyle;
 }
 
-/** Dark beveled container: 2px highlight on top/left, shadow on bottom/right. */
+/** Dark game-panel container: 2px outer outline + inner bevel (highlight top/left, shadow bottom/right). */
 export function PixelCard({ title, badge, badgeColor, children, style }: PixelCardProps) {
   const badgeStyle: ViewStyle = {
     backgroundColor: badgeColor ?? theme.colors.emerald,
@@ -24,39 +24,48 @@ export function PixelCard({ title, badge, badgeColor, children, style }: PixelCa
       style={[
         {
           backgroundColor: theme.colors.cardSurface,
+          borderWidth: theme.borders.outline,
+          borderColor: theme.colors.outline,
+          padding: theme.borders.outline,
+          marginBottom: theme.spacing.md,
+        },
+        style,
+      ]}
+    >
+      <View
+        style={{
+          backgroundColor: theme.colors.cardSurface,
           borderWidth: theme.borders.bevel,
           borderTopColor: theme.colors.cardHighlightBorder,
           borderLeftColor: theme.colors.cardHighlightBorder,
           borderBottomColor: theme.colors.cardShadowBorder,
           borderRightColor: theme.colors.cardShadowBorder,
           padding: theme.spacing.md,
-          marginBottom: theme.spacing.md,
-        },
-        style,
-      ]}
-    >
-      {(title || badge) && (
-        <View
-          style={{
-            flexDirection: 'row',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            marginBottom: theme.spacing.sm,
-          }}
-        >
-          {title ? (
-            <Text style={hudTitleText}>{title}</Text>
-          ) : (
-            <View />
-          )}
-          {badge ? (
-            <View style={badgeStyle}>
-              <Text style={[hudLabelText, { color: '#121412' }]}>{badge}</Text>
-            </View>
-          ) : null}
-        </View>
-      )}
-      {children}
+        }}
+      >
+        {(title || badge) && (
+          <View
+            style={{
+              flexDirection: 'row',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: theme.spacing.sm,
+            }}
+          >
+            {title ? (
+              <Text style={hudTitleText}>{title}</Text>
+            ) : (
+              <View />
+            )}
+            {badge ? (
+              <View style={badgeStyle}>
+                <Text style={[hudLabelText, { color: '#0A1428' }]}>{badge}</Text>
+              </View>
+            ) : null}
+          </View>
+        )}
+        {children}
+      </View>
     </View>
   );
 }
@@ -148,7 +157,7 @@ export function PixelButton({ label, onPress, color, disabled, style, textStyle 
             fontSize: theme.typography.body,
             fontWeight: '700',
             textAlign: 'center',
-            color: disabled ? theme.colors.textMuted : '#121412',
+            color: disabled ? theme.colors.textMuted : '#0A1428',
             backgroundColor: bg,
             borderTopWidth: 2,
             borderTopColor: 'rgba(255,255,255,0.35)',

@@ -1,6 +1,8 @@
 /**
- * PixelDarkTheme — retro dark pixel/voxel HUD aesthetic.
- * All visual tokens live here so additional themes (e.g. 'candy_light')
+ * PixelDarkTheme — handheld-console dark blue game aesthetic.
+ * Deep navy canvas with bright game accents: gold for action/coins,
+ * red for HP/overtime, blue for MP/time, green for XP/success.
+ * All visual tokens live here so additional themes (e.g. 'pixel_pink')
  * can be added later by exporting another AppTheme object.
  */
 
@@ -14,6 +16,7 @@ export interface AppTheme {
     cardShadowBorder: string;
     slotHighlightBorder: string;
     slotShadowBorder: string;
+    outline: string;
     textPrimary: string;
     textSecondary: string;
     textMuted: string;
@@ -32,6 +35,7 @@ export interface AppTheme {
   borders: {
     bevel: number;
     slotBevel: number;
+    outline: number;
     radius: number;
   };
   typography: {
@@ -55,31 +59,36 @@ export interface AppTheme {
 export const PixelDarkTheme: AppTheme = {
   name: 'pixel_dark',
   colors: {
-    canvas: '#121412',
-    cardSurface: '#1B1F1B',
-    slotSurface: '#262C26',
-    cardHighlightBorder: '#333B33',
-    cardShadowBorder: '#0B0D0B',
-    slotHighlightBorder: '#3C453C',
-    slotShadowBorder: '#171B17',
-    textPrimary: '#E8EDE8',
-    textSecondary: '#A8B3A8',
-    textMuted: '#6E7A6E',
-    emerald: '#58B947',
-    emeraldDeep: '#2E6B25',
-    gold: '#E8A838',
+    // Deep navy console base — reads as a game screen, not a dashboard.
+    canvas: '#0A1428',
+    cardSurface: '#13223F',
+    slotSurface: '#1B2D4F',
+    cardHighlightBorder: '#2A4068',
+    cardShadowBorder: '#050A18',
+    slotHighlightBorder: '#32497A',
+    slotShadowBorder: '#0C1526',
+    // Strong outer outline for the chunky game-panel look.
+    outline: '#3D5A96',
+    textPrimary: '#EAF0FA',
+    textSecondary: '#9FB2D6',
+    textMuted: '#5D6E96',
+    // Game accents, high-chroma on navy.
+    emerald: '#3FE07C',
+    emeraldDeep: '#1D6B3C',
+    gold: '#FFC94A',
     goldDeep: '#8A5F14',
-    redstone: '#D94E3B',
+    redstone: '#F05A50',
     redstoneDeep: '#7A2A1E',
-    diamond: '#47A8BD',
-    diamondDeep: '#22596A',
+    diamond: '#4FC3F7',
+    diamondDeep: '#1E5C82',
     enchanted: '#9B6EF3',
-    enchantedDeep: '#4D3279',
-    overlayScrim: 'rgba(10, 12, 10, 0.96)',
+    enchantedDeep: '#3A2A6B',
+    overlayScrim: 'rgba(6, 10, 22, 0.96)',
   },
   borders: {
     bevel: 2,
     slotBevel: 2,
+    outline: 2,
     radius: 0,
   },
   typography: {

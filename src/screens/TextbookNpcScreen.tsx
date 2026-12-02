@@ -216,7 +216,7 @@ export function TextbookNpcScreen() {
                 label={s === 'Math' ? '🧮 MATH' : '📖 ENGLISH'}
                 onPress={() => setSubject(s)}
                 color={subject === s ? theme.colors.enchanted : theme.colors.slotSurface}
-                textStyle={{ color: subject === s ? '#121412' : theme.colors.textSecondary }}
+                textStyle={{ color: subject === s ? '#0A1428' : theme.colors.textSecondary }}
                 style={{ marginBottom: 0 }}
               />
             </View>
@@ -322,7 +322,7 @@ export function TextbookNpcScreen() {
                 label={chapter.cleared ? '⚔️ REBATTLE' : '⚔️ ENTER STAGE'}
                 onPress={() => startBattle(chapter)}
                 color={chapter.cleared ? theme.colors.emeraldDeep : theme.colors.enchanted}
-                textStyle={{ color: chapter.cleared ? theme.colors.textSecondary : '#121412' }}
+                textStyle={{ color: chapter.cleared ? theme.colors.textSecondary : '#0A1428' }}
                 style={{ marginTop: theme.spacing.xs, marginBottom: 0 }}
               />
             </PixelSlot>
@@ -351,13 +351,13 @@ export function TextbookNpcScreen() {
             let textColor = theme.colors.textPrimary;
             if (battle.revealed && isCorrect) {
               color = theme.colors.emerald;
-              textColor = '#121412';
+              textColor = '#0A1428';
             } else if (battle.revealed && isSelected) {
               color = theme.colors.redstone;
-              textColor = '#121412';
+              textColor = '#0A1428';
             } else if (isSelected) {
               color = theme.colors.diamond;
-              textColor = '#121412';
+              textColor = '#0A1428';
             }
             return (
               <PixelButton
