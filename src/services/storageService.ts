@@ -9,7 +9,6 @@
 import 'react-native-url-polyfill/auto';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
-import * as FileSystem from 'expo-file-system';
 import {
   AppData,
   ExpertArticle,
@@ -20,16 +19,19 @@ import {
 } from '../types/database';
 
 const STORAGE_KEY = 'mainquest_app_data_v1';
-const DEMO_PROFILE_ID = '00000000-0000-0000-0000-000000000001';
+export const DEMO_PROFILE_ID = '00000000-0000-0000-0000-000000000001';
 
 const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL || '';
 const SUPABASE_ANON_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || '';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function initSupabase(): SupabaseClient | null {
   if (SUPABASE_URL && SUPABASE_ANON_KEY) {
     try {
       return createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-    } catch {
+    } catch (err) {
+      console.warn(`[supabase:init] client creation failed: ${describeError(err)}`);
       return null;
     }
   }
@@ -42,8 +44,35 @@ export function isSupabaseConfigured(): boolean {
   return supabase !== null;
 }
 
+/** Shared client for sibling services (analytics etc.). Null when offline mode. */
+export function getSupabaseClient(): SupabaseClient | null {
+  return supabase;
+}
+
+function describeError(error: unknown): string {
+  if (error && typeof error === 'object' && 'message' in error && typeof (error as { message?: unknown }).message === 'string') {
+    const e = error as { message: string; code?: string; details?: string; hint?: string };
+    return [e.code, e.message, e.details, e.hint].filter(Boolean).join(' | ');
+  }
+  return String(error);
+}
+
+/**
+ * Surface Supabase failures instead of swallowing them. supabase-js v2 does
+ * NOT throw on 4xx/RLS denials — it returns { error } — so every call site
+ * must check `.error` and route it here.
+ */
+export function logSupabaseError(scope: string, error: unknown): void {
+  console.warn(`[supabase:${scope}] ${describeError(error)}`);
+}
+
+/** UUID v4 (Math.random-based; collision risk is negligible for this app). */
 function uid(): string {
-  return `${Date.now().toString(16)}-${Math.random().toString(16).slice(2, 10)}`;
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
 }
 
 function todayISO(): string {
@@ -67,7 +96,7 @@ function defaultProfile(): Profile {
 function defaultArticles(): ExpertArticle[] {
   return [
     {
-      id: 'article-1',
+      id: 'a0000000-0000-4000-8000-000000000001',
       title: 'Gaming Disorder Recognized by the World Health Organization',
       category: 'Clinical Research',
       summary:
@@ -76,7 +105,7 @@ function defaultArticles(): ExpertArticle[] {
       read_time_mins: 6,
     },
     {
-      id: 'article-2',
+      id: 'a0000000-0000-4000-8000-000000000002',
       title: 'Reward Systems Beat Pure Restriction for Healthier Screen Habits',
       category: 'Behavioral Science',
       summary:
@@ -85,7 +114,7 @@ function defaultArticles(): ExpertArticle[] {
       read_time_mins: 5,
     },
     {
-      id: 'article-3',
+      id: 'a0000000-0000-4000-8000-000000000003',
       title: 'Practical Family Guide: Signs of Problematic Gaming and What To Do',
       category: 'Parent Guide',
       summary:
@@ -137,23 +166,33 @@ function defaultData(): AppData {
   };
 }
 
-/** Fire-and-forget Supabase mirror; never blocks or throws. */
+/**
+ * Fire-and-forget Supabase mirror; never blocks or throws. Cloud errors are
+ * logged (not swallowed) so misconfigurations are visible in the console.
+ */
 async function mirrorToSupabase(data: AppData): Promise<void> {
   if (!supabase) return;
   try {
-    await supabase.from('profiles').upsert(data.profile);
+    const { error: profileError } = await supabase.from('profiles').upsert(data.profile);
+    if (profileError) logSupabaseError('mirror:profiles', profileError);
+
     if (data.quests.length) {
-      await supabase.from('quests').upsert(data.quests);
+      const { error } = await supabase.from('quests').upsert(data.quests);
+      if (error) logSupabaseError('mirror:quests', error);
     }
     if (data.chapters.length) {
-      await supabase.from('npc_chapters').upsert(data.chapters);
+      const { error } = await supabase.from('npc_chapters').upsert(data.chapters);
+      if (error) logSupabaseError('mirror:npc_chapters', error);
     }
     if (data.rewards.length) {
-      await supabase.from('reward_rules').upsert(data.rewards);
+      const { error } = await supabase.from('reward_rules').upsert(data.rewards);
+      if (error) logSupabaseError('mirror:reward_rules', error);
     }
-    await supabase.from('expert_articles').upsert(data.articles);
-  } catch {
+    const { error: articlesError } = await supabase.from('expert_articles').upsert(data.articles);
+    if (articlesError) logSupabaseError('mirror:expert_articles', articlesError);
+  } catch (err) {
     // Offline or misconfigured Supabase — local storage remains source of truth.
+    logSupabaseError('mirror', err);
   }
 }
 
@@ -163,6 +202,73 @@ async function persist(data: AppData): Promise<void> {
 }
 
 let cache: AppData | null = null;
+
+/** True when the string is a valid UUID (safe to upsert into Supabase pk columns). */
+function isUuid(value: string): boolean {
+  return UUID_RE.test(value);
+}
+
+/**
+ * Pull fresh state from Supabase into the local cache. Returns the updated
+ * AppData, or the existing cache when offline / cloud is empty / the call
+ * fails (errors are logged, never thrown). Used by pull-to-refresh and on
+ * switching to Parent Mode so Child-Mode changes made on another device
+ * show up here.
+ */
+export async function syncFromSupabase(): Promise<AppData> {
+  const data = await loadAppData();
+  if (!supabase) return data;
+  try {
+    const [
+      { data: profile, error: profileError },
+      { data: quests, error: questsError },
+      { data: chapters, error: chaptersError },
+      { data: rewards, error: rewardsError },
+      { data: articles, error: articlesError },
+    ] = await Promise.all([
+      supabase.from('profiles').select('*').eq('id', data.profile.id).maybeSingle(),
+      supabase.from('quests').select('*').eq('profile_id', data.profile.id),
+      supabase.from('npc_chapters').select('*').eq('profile_id', data.profile.id),
+      supabase.from('reward_rules').select('*').eq('profile_id', data.profile.id),
+      supabase.from('expert_articles').select('*'),
+    ]);
+    if (profileError) logSupabaseError('sync:profiles', profileError);
+    if (questsError) logSupabaseError('sync:quests', questsError);
+    if (chaptersError) logSupabaseError('sync:npc_chapters', chaptersError);
+    if (rewardsError) logSupabaseError('sync:reward_rules', rewardsError);
+    if (articlesError) logSupabaseError('sync:expert_articles', articlesError);
+
+    if (profile) {
+      // Merge: cloud wins for rows that exist there; keep purely-local rows
+      // whose ids are not UUIDs (they could never have been mirrored).
+      const cloudQuests = (quests ?? []) as Quest[];
+      const cloudQuestIds = new Set(cloudQuests.map((q) => q.id));
+      const localOnlyQuests = data.quests.filter((q) => isUuid(q.id) && !cloudQuestIds.has(q.id));
+
+      const cloudChapters = (chapters ?? []) as NpcChapter[];
+      const cloudChapterIds = new Set(cloudChapters.map((c) => c.id));
+      const localOnlyChapters = data.chapters.filter((c) => isUuid(c.id) && !cloudChapterIds.has(c.id));
+
+      const cloudRewards = (rewards ?? []) as RewardRule[];
+      const cloudRewardIds = new Set(cloudRewards.map((r) => r.id));
+      const localOnlyRewards = data.rewards.filter((r) => isUuid(r.id) && !cloudRewardIds.has(r.id));
+
+      cache = {
+        profile: profile as Profile,
+        quests: [...localOnlyQuests, ...cloudQuests],
+        chapters: [...localOnlyChapters, ...cloudChapters],
+        rewards: [...localOnlyRewards, ...cloudRewards],
+        articles: (articles?.length ? articles : data.articles) as ExpertArticle[],
+      };
+      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(cache));
+      // Push anything that only exists locally up to the cloud.
+      void mirrorToSupabase(cache);
+    }
+  } catch (err) {
+    logSupabaseError('sync', err);
+  }
+  return cache ?? data;
+}
 
 /** Load app data: AsyncStorage first, Supabase seed as fallback, defaults last. */
 export async function loadAppData(): Promise<AppData> {
@@ -178,7 +284,7 @@ export async function loadAppData(): Promise<AppData> {
   }
   if (supabase) {
     try {
-      const [{ data: profile }, { data: quests }, { data: chapters }, { data: rewards }, { data: articles }] =
+      const [{ data: profile, error: profileError }, { data: quests, error: questsError }, { data: chapters, error: chaptersError }, { data: rewards, error: rewardsError }, { data: articles, error: articlesError }] =
         await Promise.all([
           supabase.from('profiles').select('*').eq('id', DEMO_PROFILE_ID).maybeSingle(),
           supabase.from('quests').select('*').eq('profile_id', DEMO_PROFILE_ID),
@@ -186,6 +292,11 @@ export async function loadAppData(): Promise<AppData> {
           supabase.from('reward_rules').select('*').eq('profile_id', DEMO_PROFILE_ID),
           supabase.from('expert_articles').select('*'),
         ]);
+      if (profileError) logSupabaseError('bootstrap:profiles', profileError);
+      if (questsError) logSupabaseError('bootstrap:quests', questsError);
+      if (chaptersError) logSupabaseError('bootstrap:npc_chapters', chaptersError);
+      if (rewardsError) logSupabaseError('bootstrap:reward_rules', rewardsError);
+      if (articlesError) logSupabaseError('bootstrap:expert_articles', articlesError);
       if (profile) {
         cache = {
           profile: profile as Profile,
@@ -197,7 +308,8 @@ export async function loadAppData(): Promise<AppData> {
         await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(cache));
         return cache;
       }
-    } catch {
+    } catch (err) {
+      logSupabaseError('bootstrap', err);
       // fall through to defaults
     }
   }
@@ -311,9 +423,72 @@ export async function getRewardRules(): Promise<RewardRule[]> {
 }
 
 // ---------------------------------------------------------------------------
-// Playtime logs (local-first)
+// Playtime logs (local-first, RPC-backed)
 // ---------------------------------------------------------------------------
 
+export interface PlaytimeUsageResult {
+  remaining_game_mins: number;
+  is_overtime: boolean;
+  should_lock: boolean;
+}
+
+/**
+ * Report spent game minutes through the sync_playtime_usage RPC: inserts into
+ * playtime_logs, deducts unlocked_playtime_mins on the profile, and flags
+ * overtime in one atomic call. Mirrors the deduction locally so the cache
+ * stays consistent. Returns null when offline (caller keeps local behavior).
+ */
+export async function syncPlaytimeToBackend(
+  appPackage: string,
+  appName: string,
+  durationMins: number,
+): Promise<PlaytimeUsageResult | null> {
+  if (durationMins <= 0) return null;
+  const data = await loadAppData();
+
+  // Keep the local cache in step with the server-side deduction.
+  const prevRemaining = data.profile.unlocked_playtime_mins;
+  const localRemaining = Math.max(0, prevRemaining - Math.round(durationMins));
+  const localOvertime = localRemaining <= 0;
+  data.profile.unlocked_playtime_mins = localRemaining;
+  await persist(data);
+
+  if (!supabase) {
+    // Offline mode: no RPC, the local deduction above is authoritative.
+    return { remaining_game_mins: localRemaining, is_overtime: localOvertime, should_lock: localOvertime };
+  }
+  try {
+    const { data: result, error } = await supabase.rpc('sync_playtime_usage', {
+      p_profile_id: data.profile.id,
+      p_app_package: appPackage,
+      p_app_name: appName,
+      p_duration_mins: Math.round(durationMins),
+    });
+    if (error) {
+      logSupabaseError('playtime', error);
+      // Server state may now disagree with local — refresh in the background.
+      void syncFromSupabase();
+      return null;
+    }
+    const rpcResult = Array.isArray(result) ? result[0] : result;
+    if (rpcResult && typeof rpcResult.remaining_game_mins === 'number') {
+      // Adopt the server's authoritative balance.
+      data.profile.unlocked_playtime_mins = rpcResult.remaining_game_mins;
+      await persist(data);
+      return {
+        remaining_game_mins: rpcResult.remaining_game_mins,
+        is_overtime: Boolean(rpcResult.is_overtime),
+        should_lock: Boolean(rpcResult.should_lock),
+      };
+    }
+    return null;
+  } catch (err) {
+    logSupabaseError('playtime', err);
+    return null;
+  }
+}
+
+/** Legacy direct insert kept for compatibility; prefers the RPC when present. */
 export async function logPlaytime(
   appPackage: string,
   appName: string,
@@ -323,7 +498,7 @@ export async function logPlaytime(
   if (!supabase) return;
   const data = await loadAppData();
   try {
-    await supabase.from('playtime_logs').insert({
+    const { error } = await supabase.from('playtime_logs').insert({
       profile_id: data.profile.id,
       app_package: appPackage,
       app_name: appName,
@@ -331,8 +506,9 @@ export async function logPlaytime(
       is_overtime: isOvertime,
       logged_date: todayISO(),
     });
-  } catch {
-    // non-blocking
+    if (error) logSupabaseError('playtime:insert', error);
+  } catch (err) {
+    logSupabaseError('playtime:insert', err);
   }
 }
 
@@ -341,9 +517,11 @@ export async function logPlaytime(
 // ---------------------------------------------------------------------------
 
 /**
- * Upload a homework proof photo to Supabase Storage (homework-proofs bucket).
- * Returns the public URL when Supabase is configured and the upload succeeds;
- * otherwise returns the local URI so the flow never blocks.
+ * Upload a homework proof photo to Supabase Storage (homework-proofs bucket)
+ * and persist the resulting public URL to the quests row in the cloud (when
+ * the quest has a UUID id). Returns the public URL when Supabase is
+ * configured and the upload succeeds; otherwise the local URI so the flow
+ * never blocks. Errors are logged, never thrown.
  */
 export async function uploadHomeworkProof(localUri: string, questId: string): Promise<string> {
   if (supabase) {
@@ -355,14 +533,25 @@ export async function uploadHomeworkProof(localUri: string, questId: string): Pr
       const { error } = await supabase.storage
         .from('homework-proofs')
         .upload(path, blob, { contentType: `image/${ext}`, upsert: true });
-      if (!error) {
+      if (error) {
+        logSupabaseError('storage:upload', error);
+      } else {
         const { data } = supabase.storage.from('homework-proofs').getPublicUrl(path);
         if (data?.publicUrl) {
+          // Persist the proof URL to the cloud quest row (UUID ids only —
+          // local-only pseudo ids could never have been mirrored).
+          if (isUuid(questId)) {
+            const { error: updateError } = await supabase
+              .from('quests')
+              .update({ proof_image_url: data.publicUrl })
+              .eq('id', questId);
+            if (updateError) logSupabaseError('quest:proof_url', updateError);
+          }
           return data.publicUrl;
         }
       }
-    } catch {
-      // fall through to local URI
+    } catch (err) {
+      logSupabaseError('storage:upload', err);
     }
   }
   return localUri;

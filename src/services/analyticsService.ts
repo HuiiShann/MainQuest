@@ -1,0 +1,114 @@
+/**
+ * analyticsService — DB-backed weekly (7-day) and monthly (30-day) summaries
+ * for the Parent Dashboard, served by the get_parent_analytics Postgres RPC.
+ * Returns null when Supabase is not configured or the call fails, so the UI
+ * can fall back to its local all-time computation.
+ */
+
+import { DEMO_PROFILE_ID, getSupabaseClient, logSupabaseError } from './storageService';
+
+export interface DailyAnalytics {
+  day: string;
+  quests_total: number;
+  quests_verified: number;
+  completion_rate: number;
+  playtime_mins: number;
+  overtime_alerts: number;
+}
+
+export interface AnalyticsSummary {
+  days: DailyAnalytics[];
+  quests_total: number;
+  quests_verified: number;
+  completion_rate: number;
+  total_playtime_mins: number;
+  avg_daily_playtime_mins: number;
+  total_overtime_alerts: number;
+  worst_day: DailyAnalytics | null;
+  best_day: DailyAnalytics | null;
+}
+
+function toDaily(row: Record<string, unknown>): DailyAnalytics {
+  return {
+    day: String(row.day).slice(0, 10),
+    quests_total: Number(row.quests_total ?? 0),
+    quests_verified: Number(row.quests_verified ?? 0),
+    completion_rate: Number(row.completion_rate ?? 0),
+    playtime_mins: Number(row.playtime_mins ?? 0),
+    overtime_alerts: Number(row.overtime_alerts ?? 0),
+  };
+}
+
+function summarize(days: DailyAnalytics[]): AnalyticsSummary {
+  const questsTotal = days.reduce((sum, d) => sum + d.quests_total, 0);
+  const questsVerified = days.reduce((sum, d) => sum + d.quests_verified, 0);
+  const playtime = days.reduce((sum, d) => sum + d.playtime_mins, 0);
+  const overtime = days.reduce((sum, d) => sum + d.overtime_alerts, 0);
+  const active = days.filter((d) => d.quests_total > 0);
+  return {
+    days,
+    quests_total: questsTotal,
+    quests_verified: questsVerified,
+    completion_rate: questsTotal ? questsVerified / questsTotal : 0,
+    total_playtime_mins: playtime,
+    avg_daily_playtime_mins: days.length ? Math.round(playtime / days.length) : 0,
+    total_overtime_alerts: overtime,
+    worst_day: active.length
+      ? active.reduce((worst, d) => (d.completion_rate < worst.completion_rate ? d : worst), active[0])
+      : null,
+    best_day: active.length
+      ? active.reduce((best, d) => (d.completion_rate > best.completion_rate ? d : best), active[0])
+      : null,
+  };
+}
+
+/**
+ * Fetch the daily analytics series for the last 7 (weekly) or 30 (monthly)
+ * days. p_days is clamped server-side to 1..90.
+ */
+export async function fetchParentAnalytics(
+  profileId: string = DEMO_PROFILE_ID,
+  days: 7 | 30 = 7,
+): Promise<AnalyticsSummary | null> {
+  const supabase = getSupabaseClient();
+  if (!supabase) return null;
+  try {
+    const { data, error } = await supabase.rpc('get_parent_analytics', {
+      p_profile_id: profileId,
+      p_days: days,
+    });
+    if (error) {
+      logSupabaseError('analytics', error);
+      return null;
+    }
+    const rows = (Array.isArray(data) ? data : [data]) as Record<string, unknown>[];
+    if (!Array.isArray(rows) || rows.length === 0) return null;
+    return summarize(rows.map(toDaily));
+  } catch (err) {
+    logSupabaseError('analytics', err);
+    return null;
+  }
+}
+
+/** Verify a parent PIN against the profile row via the verify_parent_pin RPC. */
+export async function verifyParentPinRemote(
+  profileId: string,
+  pin: string,
+): Promise<boolean | null> {
+  const supabase = getSupabaseClient();
+  if (!supabase) return null;
+  try {
+    const { data, error } = await supabase.rpc('verify_parent_pin', {
+      p_profile_id: profileId,
+      p_pin: pin,
+    });
+    if (error) {
+      logSupabaseError('pin', error);
+      return null;
+    }
+    return Boolean(Array.isArray(data) ? data[0] : data);
+  } catch (err) {
+    logSupabaseError('pin', err);
+    return null;
+  }
+}
