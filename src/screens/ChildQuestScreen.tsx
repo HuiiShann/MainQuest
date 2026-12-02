@@ -282,18 +282,21 @@ export const ChildQuestScreen = React.forwardRef(function ChildQuestScreen(
     { label: 'GOLD COINS', value: `${coins}`, color: theme.colors.gold },
     { label: 'QUESTS DONE', value: `${verifiedCount}/${quests.length}`, color: theme.colors.emerald },
     { label: 'GAME TIME', value: `${Math.floor(unlockedSeconds / 60)}m`, color: theme.colors.diamond },
-    { label: 'STREAK', value: `${streakDays}d 🔥`, color: theme.colors.enchanted },
+    { label: 'STREAK', value: `${streakDays}d`, color: theme.colors.enchanted },
   ];
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: theme.colors.canvas }} contentContainerStyle={{ padding: theme.spacing.md }}>
-      {/* 4-stat HUD grid */}
+      {/* 4-stat HUD grid — fixed-height cards so the grid stays aligned */}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', marginBottom: theme.spacing.md }}>
         {statCells.map((cell) => (
           <View key={cell.label} style={{ width: '49%', marginBottom: theme.spacing.sm }}>
-            <PixelCard style={{ marginBottom: 0, alignItems: 'center' }}>
+            <PixelCard style={{ marginBottom: 0, minHeight: 76, justifyContent: 'center', alignItems: 'center' }}>
               <Text style={[hudLabelText, { color: cell.color }]}>{cell.label}</Text>
               <Text style={[hudValueText, { color: cell.color }]}>{cell.value}</Text>
+              <Text style={{ fontSize: 14, marginTop: 2 }}>
+                {cell.label === 'GOLD COINS' ? '🪙' : cell.label === 'QUESTS DONE' ? '⚔️' : cell.label === 'GAME TIME' ? '🎮' : '🔥'}
+              </Text>
             </PixelCard>
           </View>
         ))}

@@ -15,32 +15,41 @@ interface FloatingButtonProps {
 
 function FloatingButton({ label, color, onPress, position }: FloatingButtonProps) {
   return (
-    <View
-      style={{
-        position: 'absolute',
-        bottom: position.bottom,
-        left: position.left,
-        right: position.right,
-        backgroundColor: color,
-        borderWidth: 2,
-        borderColor: theme.colors.outline,
-        paddingHorizontal: theme.spacing.lg,
-        paddingVertical: theme.spacing.md,
-        minWidth: 72,
-        alignItems: 'center',
-      }}
-    >
-      <Text
-        onPress={onPress}
+    // Hard-offset shadow block: the pixel-art way to make a button float.
+    <View style={{ position: 'absolute', bottom: position.bottom, left: position.left, right: position.right }}>
+      <View
         style={{
-          fontFamily: theme.typography.mono,
-          fontSize: theme.typography.hudTitle,
-          fontWeight: '700',
-          color: '#0A1428',
+          position: 'absolute',
+          top: 4,
+          left: 4,
+          right: -4,
+          bottom: -4,
+          backgroundColor: theme.colors.slotShadowBorder,
+        }}
+      />
+      <View
+        style={{
+          backgroundColor: color,
+          borderWidth: 2,
+          borderColor: theme.colors.outline,
+          paddingHorizontal: theme.spacing.lg,
+          paddingVertical: theme.spacing.md,
+          minWidth: 84,
+          alignItems: 'center',
         }}
       >
-        {label}
-      </Text>
+        <Text
+          onPress={onPress}
+          style={{
+            fontFamily: theme.typography.mono,
+            fontSize: theme.typography.body,
+            fontWeight: '700',
+            color: '#0A1428',
+          }}
+        >
+          {label}
+        </Text>
+      </View>
     </View>
   );
 }
