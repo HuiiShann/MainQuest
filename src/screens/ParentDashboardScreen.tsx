@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Image,
@@ -8,6 +8,7 @@ import {
   Pressable,
   RefreshControl,
   ScrollView,
+  ScrollViewInstance,
   Text,
   TextInput,
   View,
@@ -62,6 +63,7 @@ export function ParentDashboardScreen({
   const [refreshing, setRefreshing] = useState(false);
   /** Dashboard quest list: first 8, expandable. */
   const [showAllQuests, setShowAllQuests] = useState(false);
+  const scrollRef = useRef<ScrollViewInstance | null>(null);
   const [selectedQuest, setSelectedQuest] = useState<Quest | null>(null);
   const [proofLoadError, setProofLoadError] = useState(false);
   const [selectedArticle, setSelectedArticle] = useState<ExpertArticle | null>(null);
@@ -83,6 +85,11 @@ export function ParentDashboardScreen({
   useEffect(() => {
     void Promise.resolve().then(refresh);
   }, [refresh]);
+
+  // Tab switch should land at the top, not inherit the old scroll offset.
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+  }, [activeSection]);
 
   useEffect(() => {
     // Re-query when the user toggles 7-day / 30-day.
@@ -108,7 +115,19 @@ export function ParentDashboardScreen({
   const overtime = gameMinutes > dailyLimitMins;
   const verified = quests.filter((q) => q.status === 'verified');
   const homeworkRate = quests.length ? verified.length / quests.length : 0;
-  const disciplineScore = Math.max(0, Math.min(1, 1 - Math.max(0, gameMinutes - dailyLimitMins) / Math.max(dailyLimitMins, 1)));
+  // Discipline from the SELECTED RANGE's analytics, not today's local tally:
+  // penalty for share of overtime days and for exceeding the daily average.
+  const disciplineScore: number | null = analytics
+    ? Math.max(
+        0,
+        Math.min(
+          1,
+          1 -
+            (analytics.days.filter((d) => d.overtime_alerts > 0).length / Math.max(analytics.days.length, 1)) * 0.5 -
+            Math.max(0, analytics.avg_daily_playtime_mins - dailyLimitMins) / Math.max(dailyLimitMins, 1) * 0.5,
+        ),
+      )
+    : null;
 
   const openQuestDetail = (quest: Quest) => {
     setProofLoadError(false);
@@ -151,6 +170,9 @@ export function ParentDashboardScreen({
 
   return (
     <ScrollView
+      ref={(r: ScrollViewInstance | null) => {
+        scrollRef.current = r;
+      }}
       style={{ flex: 1, backgroundColor: theme.colors.canvas }}
       contentContainerStyle={{ padding: theme.spacing.md }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={pullToRefresh} tintColor={theme.colors.diamond} />}
@@ -308,25 +330,39 @@ export function ParentDashboardScreen({
       {/* Weekly & monthly summary */}
       {activeSection === 'summary' ? (
       <PixelCard title="WEEKLY & MONTHLY SUMMARY" badge="ANALYTICS" badgeColor={theme.colors.diamond}>
-        <View style={{ flexDirection: 'row', marginBottom: theme.spacing.sm }}>
-          <View style={{ flex: 1, marginRight: theme.spacing.sm }}>
-            <PixelButton
-              label="7-DAY VIEW"
-              onPress={() => setAnalyticsRange(7)}
-              color={analyticsRange === 7 ? theme.colors.diamond : theme.colors.slotSurface}
-              textStyle={{ color: analyticsRange === 7 ? theme.colors.onAccent : theme.colors.textSecondary }}
-              style={{ marginBottom: 0 }}
-            />
-          </View>
-          <View style={{ flex: 1 }}>
-            <PixelButton
-              label="30-DAY VIEW"
-              onPress={() => setAnalyticsRange(30)}
-              color={analyticsRange === 30 ? theme.colors.diamond : theme.colors.slotSurface}
-              textStyle={{ color: analyticsRange === 30 ? theme.colors.onAccent : theme.colors.textSecondary }}
-              style={{ marginBottom: 0 }}
-            />
-          </View>
+        {/* Segmented range control: two joined segments in one outline */}
+        <View style={{ flexDirection: 'row', borderWidth: 2, borderColor: theme.colors.outline, marginBottom: theme.spacing.sm }}>
+          {([7, 30] as const).map((range, i) => {
+            const active = analyticsRange === range;
+            return (
+              <Pressable
+                key={range}
+                onPress={() => setAnalyticsRange(range)}
+                accessibilityRole="tab"
+                accessibilityLabel={range === 7 ? '7-day view' : '30-day view'}
+                accessibilityState={{ selected: active }}
+                style={{
+                  flex: 1,
+                  paddingVertical: theme.spacing.sm,
+                  alignItems: 'center',
+                  backgroundColor: active ? theme.colors.diamond : theme.colors.slotSurface,
+                  borderLeftWidth: i > 0 ? 2 : 0,
+                  borderLeftColor: theme.colors.outline,
+                }}
+              >
+                <Text
+                  style={{
+                    fontFamily: theme.typography.mono,
+                    fontSize: theme.typography.body,
+                    fontWeight: '700',
+                    color: active ? theme.colors.onAccent : theme.colors.textSecondary,
+                  }}
+                >
+                  {range === 7 ? '7-DAY VIEW' : '30-DAY VIEW'}
+                </Text>
+              </Pressable>
+            );
+          })}
         </View>
         <PixelSlot>
           <Text style={hudLabelText}>HOMEWORK COMPLETION RATE</Text>
@@ -383,17 +419,31 @@ export function ParentDashboardScreen({
             </PixelSlot>
             <PixelSlot>
               <Text style={hudLabelText}>DAILY DETAIL</Text>
-              {analytics.days.slice(-Math.min(analyticsRange, 14)).map((d) => (
-                <View key={d.day} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                  <Text style={captionText}>
-                    {d.overtime_alerts > 0 ? '! ' : ''}
-                    {d.day.slice(5)}
-                  </Text>
-                  <Text style={[captionText, { color: d.overtime_alerts > 0 ? theme.colors.redstone : theme.colors.textSecondary }]}>
-                    {d.playtime_mins}m · {d.quests_verified}/{d.quests_total} quests
-                  </Text>
-                </View>
-              ))}
+              {analytics.days.slice(-Math.min(analyticsRange, 14)).map((d) => {
+                const isOver = d.overtime_alerts > 0;
+                return (
+                  <View
+                    key={d.day}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      backgroundColor: isOver ? theme.colors.redstoneDeep : undefined,
+                      paddingHorizontal: isOver ? theme.spacing.xs : 0,
+                      paddingVertical: isOver ? 3 : 2,
+                      marginTop: 2,
+                    }}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                      {isOver ? <PixelIcon name="cross" size={11} style={{ marginRight: theme.spacing.xs }} /> : null}
+                      <Text style={captionText}>{d.day.slice(5)}</Text>
+                    </View>
+                    <Text style={[captionText, { color: isOver ? theme.colors.textPrimary : theme.colors.textSecondary }]}>
+                      {d.playtime_mins}m · {d.quests_verified}/{d.quests_total} quests
+                    </Text>
+                  </View>
+                );
+              })}
             </PixelSlot>
           </>
         ) : (
@@ -403,8 +453,14 @@ export function ParentDashboardScreen({
         )}
         <PixelSlot>
           <Text style={hudLabelText}>SCREEN-TIME DISCIPLINE SCORE</Text>
-          <Text style={[hudValueText, { color: theme.colors.diamond }]}>{Math.round(disciplineScore * 100)}/100</Text>
-          <PixelProgressBar value={disciplineScore * 100} max={100} color={theme.colors.diamond} />
+          {disciplineScore === null ? (
+            <Text style={[captionText, { color: theme.colors.textMuted }]}>— (needs cloud data)</Text>
+          ) : (
+            <>
+              <Text style={[hudValueText, { color: theme.colors.diamond }]}>{Math.round(disciplineScore * 100)}/100</Text>
+              <PixelProgressBar value={disciplineScore * 100} max={100} color={theme.colors.diamond} />
+            </>
+          )}
         </PixelSlot>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           <Text style={[captionText, { marginRight: 5 }]}>Current coin balance:</Text>
