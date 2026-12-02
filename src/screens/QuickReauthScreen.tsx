@@ -4,17 +4,13 @@ import { StatusBar } from 'expo-status-bar';
 import {
   PixelButton,
   PixelCard,
+  PixelIcon,
   PixelSlot,
-  captionText,
-  hudLabelText,
-  hudTitleText,
-  hudValueText,
+  usePixelStyles,
 } from '../components/PixelCard';
-import { PixelDarkTheme } from '../theme/pixelDarkTheme';
+import { useAppTheme } from '../theme/ThemeContext';
 import { RememberedUser } from '../services/storageService';
 import { UserRole } from '../types/database';
-
-const theme = PixelDarkTheme;
 
 interface QuickReauthScreenProps {
   role: UserRole;
@@ -35,6 +31,8 @@ export function QuickReauthScreen({
   onSwitchAccount,
   onBack,
 }: QuickReauthScreenProps) {
+  const theme = useAppTheme();
+  const { hudLabelText, hudTitleText, hudValueText, captionText } = usePixelStyles();
   const isChild = role === 'child';
   const accent = isChild ? theme.colors.emerald : theme.colors.enchanted;
 
@@ -43,8 +41,9 @@ export function QuickReauthScreen({
       <StatusBar style="light" />
       <ScrollView contentContainerStyle={{ padding: theme.spacing.md, flexGrow: 1, justifyContent: 'center' }}>
         <PixelCard
+          icon={isChild ? 'pixel_monster' : 'shield'}
           title="WELCOME BACK"
-          badge={isChild ? '👾 CHILD' : '🛡️ PARENT'}
+          badge={isChild ? 'CHILD' : 'PARENT'}
           badgeColor={accent}
         >
           <PixelSlot>
@@ -68,18 +67,20 @@ export function QuickReauthScreen({
           </Text>
 
           <PixelButton
-            label="✅ YES, IT'S ME"
+            icon="check"
+            label="YES, IT'S ME"
             onPress={onConfirm}
             color={accent}
           />
           <PixelButton
-            label="🔄 NOT ME / CHANGE ACCOUNT"
+            icon="question_mark"
+            label="NOT ME / CHANGE ACCOUNT"
             onPress={onSwitchAccount}
             color={theme.colors.slotSurface}
             textStyle={{ color: theme.colors.textPrimary }}
           />
           <PixelButton
-            label="◀ BACK"
+            label="BACK"
             onPress={onBack}
             color={theme.colors.cardSurface}
             textStyle={{ color: theme.colors.textSecondary }}

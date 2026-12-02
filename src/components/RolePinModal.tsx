@@ -1,9 +1,8 @@
 import React, { useState } from 'react';
 import { Modal, Text, View } from 'react-native';
-import { PixelButton, PixelSlot, hudLabelText, hudTitleText } from './PixelCard';
-import { PixelDarkTheme } from '../theme/pixelDarkTheme';
+import { PixelButton, PixelSlot, usePixelStyles } from './PixelCard';
+import { useAppTheme } from '../theme/ThemeContext';
 
-const theme = PixelDarkTheme;
 
 interface RolePinModalProps {
   visible: boolean;
@@ -14,6 +13,8 @@ interface RolePinModalProps {
 
 /** PIN gate for entering Parent Mode from Child Mode. Default PIN: 1234. */
 export function RolePinModal({ visible, expectedPin, onCancel, onSuccess }: RolePinModalProps) {
+  const theme = useAppTheme();
+  const { hudLabelText, hudTitleText } = usePixelStyles();
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
 

@@ -20,6 +20,8 @@ export interface AppTheme {
     textPrimary: string;
     textSecondary: string;
     textMuted: string;
+    /** Text color placed ON bright accent fills (buttons, badges). */
+    onAccent: string;
     emerald: string;
     emeraldDeep: string;
     gold: string;
@@ -72,6 +74,7 @@ export const PixelDarkTheme: AppTheme = {
     textPrimary: '#EAF0FA',
     textSecondary: '#9FB2D6',
     textMuted: '#5D6E96',
+    onAccent: '#0A1428',
     // Game accents, high-chroma on navy.
     emerald: '#3FE07C',
     emeraldDeep: '#1D6B3C',
@@ -84,6 +87,65 @@ export const PixelDarkTheme: AppTheme = {
     enchanted: '#9B6EF3',
     enchantedDeep: '#3A2A6B',
     overlayScrim: 'rgba(6, 10, 22, 0.96)',
+  },
+  borders: {
+    bevel: 2,
+    slotBevel: 2,
+    outline: 2,
+    radius: 0,
+  },
+  typography: {
+    mono: 'monospace',
+    monoBold: 'monospace',
+    hudTitle: 14,
+    hudLabel: 11,
+    hudValue: 20,
+    body: 14,
+    caption: 12,
+  },
+  spacing: {
+    xs: 5,
+    sm: 10,
+    md: 14,
+    lg: 18,
+    xl: 28,
+  },
+};
+
+/**
+ * PixelPinkTheme — pastel candy-console aesthetic.
+ * Same token structure as the dark theme so every component swaps cleanly:
+ * cream-rose canvas, bubblegum accents, mint success, lemon gold.
+ */
+export const PixelPinkTheme: AppTheme = {
+  name: 'pixel_pink',
+  colors: {
+    // Soft cream-rose base — bright but easy on the eyes.
+    canvas: '#FFF0F5',
+    cardSurface: '#FFD9E8',
+    slotSurface: '#FFC2DA',
+    cardHighlightBorder: '#F8A8C8',
+    cardShadowBorder: '#D988AC',
+    slotHighlightBorder: '#F5B0CE',
+    slotShadowBorder: '#E598B8',
+    // Strong outer outline for the chunky game-panel look.
+    outline: '#C96A94',
+    textPrimary: '#4A2338',
+    textSecondary: '#8A5A70',
+    textMuted: '#B88CA0',
+    onAccent: '#4A2338',
+    // Game accents, candy-bright on rose.
+    emerald: '#2EC48A',
+    emeraldDeep: '#1A8A5E',
+    gold: '#F5A623',
+    goldDeep: '#B0730E',
+    redstone: '#E8566F',
+    redstoneDeep: '#A03048',
+    diamond: '#3FB8D8',
+    diamondDeep: '#1E7898',
+    enchanted: '#B36BE0',
+    enchantedDeep: '#7A3FA8',
+    overlayScrim: 'rgba(255, 240, 245, 0.94)',
   },
   borders: {
     bevel: 2,

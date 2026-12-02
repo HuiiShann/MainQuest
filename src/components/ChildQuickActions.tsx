@@ -11,11 +11,10 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { PixelButton, PixelCard, bodyText, captionText, hudLabelText } from './PixelCard';
-import { PixelDarkTheme } from '../theme/pixelDarkTheme';
+import { PixelButton, PixelCard, usePixelStyles } from './PixelCard';
+import { useAppTheme } from '../theme/ThemeContext';
 import { askHomeworkQuestion } from '../services/ilmuAi';
 
-const theme = PixelDarkTheme;
 const BUTTON_SIZE = 62;
 
 /**
@@ -23,6 +22,7 @@ const BUTTON_SIZE = 62;
  * rendered purely with crisp Views so it looks identical on iOS, Android, and Web.
  */
 function MentorAvatarIcon() {
+  const theme = useAppTheme();
   return (
     <View style={{ width: 34, height: 34, alignItems: 'center', justifyContent: 'center' }}>
       {/* Hat tip */}
@@ -56,6 +56,7 @@ function MentorAvatarIcon() {
 }
 
 function MentorFloatingButton({ onPress }: { onPress: () => void }) {
+  const theme = useAppTheme();
   const [hovered, setHovered] = useState(false);
   const [pressed, setPressed] = useState(false);
   const [scale] = useState(() => new Animated.Value(1));
@@ -151,12 +152,14 @@ interface ChatMessageItem {
  * bottom navigation bar) that opens the homework-help AI Mentor chat.
  */
 export function ChildQuickActions() {
+  const theme = useAppTheme();
+  const { bodyText, captionText, hudLabelText } = usePixelStyles();
   const [chatVisible, setChatVisible] = useState(false);
   const [question, setQuestion] = useState('');
   const [messages, setMessages] = useState<ChatMessageItem[]>([
     {
       role: 'mentor',
-      text: "Hey hero! Stuck on homework? Ask me anything about it — I'll give you a hint, not the answer. 🧙",
+      text: "Hey hero! Stuck on homework? Ask me anything about it — I'll give you a hint, not the answer.",
     },
   ]);
   const [thinking, setThinking] = useState(false);
@@ -185,7 +188,7 @@ export function ChildQuickActions() {
       <Modal visible={chatVisible} transparent animationType="slide">
         <View style={{ flex: 1, backgroundColor: theme.colors.overlayScrim, paddingTop: 60, paddingBottom: 20, paddingHorizontal: theme.spacing.md }}>
           <View style={{ flex: 1 }}>
-            <PixelCard title="🧙 HOMEWORK MENTOR" badge="AI TUTOR" badgeColor={theme.colors.enchanted} style={{ flex: 1, marginBottom: 0 }}>
+            <PixelCard icon="wizard" title="HOMEWORK MENTOR" badge="AI TUTOR" badgeColor={theme.colors.enchanted} style={{ flex: 1, marginBottom: 0 }}>
               <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: theme.spacing.sm }}>
                 {messages.map((msg, i) => (
                   <View
@@ -235,7 +238,7 @@ export function ChildQuickActions() {
                   <PixelButton label="✕ CLOSE" onPress={() => setChatVisible(false)} color={theme.colors.redstone} style={{ marginBottom: 0 }} />
                 </View>
                 <View style={{ flex: 2 }}>
-                  <PixelButton label="📨 SEND" onPress={sendQuestion} color={theme.colors.enchanted} disabled={thinking} style={{ marginBottom: 0 }} />
+                  <PixelButton label="SEND" onPress={sendQuestion} color={theme.colors.enchanted} disabled={thinking} style={{ marginBottom: 0 }} />
                 </View>
               </View>
             </PixelCard>
