@@ -2,6 +2,13 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { usePixelStyles, PixelButton,
   PixelCard,
+  PixelSlot,
+  captionText,
+  hudLabelText,
+  hudTitleText,
+} from '../components/PixelCard';
+import { PixelCoin } from '../components/PixelCoin';
+import { PixelDarkTheme } from '../theme/pixelDarkTheme';
   PixelIcon,
   PixelSlot } from '../components/PixelCard';
 import { useAppTheme } from '../theme/ThemeContext';
@@ -38,6 +45,12 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: () => void }) 
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: theme.colors.canvas }} contentContainerStyle={{ padding: theme.spacing.md }}>
+      <PixelCard title="📜 ADVENTURE LOG" badge={`${verified.length} QUESTS DONE`} badgeColor={theme.colors.emerald}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', marginBottom: theme.spacing.sm }}>
+          <Text style={[captionText, { color: theme.colors.textSecondary, marginRight: 5 }]}>Total earned all-time:</Text>
+          <PixelCoin size={13} style={{ marginRight: 4 }} />
+          <Text style={[captionText, { color: theme.colors.gold }]}>
+            {totalCoinsEarned} coins · {cleared.length} NPC stages cleared
       <PixelCard icon="old_script" title="ADVENTURE LOG" badge={`${verified.length} QUESTS DONE`} badgeColor={theme.colors.emerald}>
         <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: theme.spacing.sm }}>
           <PixelIcon name="coins" size={12} style={{ marginRight: 4 }} />

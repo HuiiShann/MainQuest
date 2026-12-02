@@ -22,6 +22,7 @@ import {
   RewardRule,
   UserRole,
 } from '../types/database';
+import { EXPERT_ARTICLES } from '../data/expertResearch';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -110,35 +111,18 @@ function defaultProfile(): Profile {
 }
 
 function defaultArticles(): ExpertArticle[] {
-  return [
-    {
-      id: 'a0000000-0000-4000-8000-000000000001',
-      title: 'Gaming Disorder Recognized by the World Health Organization',
-      category: 'Clinical Research',
-      summary:
-        'In 2019 the WHO officially added "gaming disorder" to the ICD-11: impaired control over gaming, rising priority over daily activities, and continued play despite harm. Only a small minority of players are affected; structured family routines and clear screen-time boundaries are first-line prevention.',
-      source_org: 'World Health Organization (WHO)',
-      read_time_mins: 6,
-    },
-    {
-      id: 'a0000000-0000-4000-8000-000000000002',
-      title: 'Reward Systems Beat Pure Restriction for Healthier Screen Habits',
-      category: 'Behavioral Science',
-      summary:
-        'Research on parental mediation shows that tying game time to completed responsibilities produces better self-regulation than outright bans. Earned playtime turns gaming from a point of conflict into a motivational reward.',
-      source_org: 'Journal of Children and Media',
-      read_time_mins: 5,
-    },
-    {
-      id: 'a0000000-0000-4000-8000-000000000003',
-      title: 'Practical Family Guide: Signs of Problematic Gaming and What To Do',
-      category: 'Parent Guide',
-      summary:
-        'Warning signs: dropping grades, sleep loss, irritability when not gaming, hiding sessions. Set agreed daily limits, keep devices out of bedrooms at night, offer offline alternatives, and use structured reward contracts. Seek professional help when play displaces school, sleep, and friendships for months.',
-      source_org: 'Common Sense Media',
-      read_time_mins: 7,
-    },
-  ];
+  return EXPERT_ARTICLES.map((a) => ({ ...a }));
+}
+
+function mergeCuratedArticles(existing: ExpertArticle[]): ExpertArticle[] {
+  const curatedById = new Map(EXPERT_ARTICLES.map((a) => [a.id, a]));
+  const merged = EXPERT_ARTICLES.map((a) => ({ ...a }));
+  for (const item of existing) {
+    if (!curatedById.has(item.id)) {
+      merged.push(item);
+    }
+  }
+  return merged;
 }
 
 function defaultData(): AppData {
@@ -274,7 +258,7 @@ export async function syncFromSupabase(): Promise<AppData> {
         quests: [...localOnlyQuests, ...cloudQuests],
         chapters: [...localOnlyChapters, ...cloudChapters],
         rewards: [...localOnlyRewards, ...cloudRewards],
-        articles: (articles?.length ? articles : data.articles) as ExpertArticle[],
+        articles: mergeCuratedArticles((articles ?? data.articles) as ExpertArticle[]),
       };
       await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(cache));
       // Push anything that only exists locally up to the cloud.
@@ -292,7 +276,11 @@ export async function loadAppData(): Promise<AppData> {
   try {
     const raw = await AsyncStorage.getItem(STORAGE_KEY);
     if (raw) {
-      cache = JSON.parse(raw) as AppData;
+      const parsed = JSON.parse(raw) as AppData;
+      cache = {
+        ...parsed,
+        articles: mergeCuratedArticles(parsed.articles ?? []),
+      };
       return cache;
     }
   } catch {

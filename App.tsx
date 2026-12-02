@@ -369,6 +369,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
           />
         )}
 
+        {/* Floating Mentor quick action (Child Mode) */}
         {/* Floating quick action (Child Mode): homework mentor chatbot.
             Timer lives in the nav bar's TIMER tab, so no floating timer. */}
         {role === 'child' ? <ChildQuickActions /> : null}

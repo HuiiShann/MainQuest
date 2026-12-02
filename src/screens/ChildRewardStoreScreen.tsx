@@ -2,6 +2,15 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, ScrollView, Text, View } from 'react-native';
 import { usePixelStyles, PixelButton,
   PixelCard,
+  PixelSlot,
+  bodyText,
+  captionText,
+  hudLabelText,
+  hudTitleText,
+  hudValueText,
+} from '../components/PixelCard';
+import { PixelCoin } from '../components/PixelCoin';
+import { PixelDarkTheme } from '../theme/pixelDarkTheme';
   PixelIcon,
   PixelSlot } from '../components/PixelCard';
 import { useAppTheme } from '../theme/ThemeContext';
@@ -49,6 +58,11 @@ export function ChildRewardStoreScreen() {
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: theme.colors.canvas }} contentContainerStyle={{ padding: theme.spacing.md }}>
+      <PixelCard title="COIN PURSE" badge={`${coins} COINS`} badgeColor={theme.colors.gold}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: theme.spacing.xs }}>
+          <PixelCoin size={24} style={{ marginRight: theme.spacing.sm }} />
+          <Text style={[hudValueText, { color: theme.colors.gold }]}>{coins} COINS</Text>
+        </View>
       <PixelCard icon="coins" title="COIN PURSE" badge={`${coins} COINS`} badgeColor={theme.colors.gold}>
         <Text style={[captionText, { color: theme.colors.textSecondary }]}>
           Earn coins by completing homework quests and clearing NPC stages, then trade them for rewards here.
@@ -64,6 +78,15 @@ export function ChildRewardStoreScreen() {
             return (
               <PixelSlot key={rule.id}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Text style={[hudTitleText, { flex: 1, fontSize: theme.typography.body }]}>
+                    {rule.reward_type === 'playtime' ? '⏱ ' : '🎁 '}
+                    {rule.title}
+                  </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', marginLeft: theme.spacing.sm }}>
+                    <Text style={[hudValueText, { color: theme.colors.gold, marginRight: 5 }]}>
+                      {rule.cost_coins}
+                    </Text>
+                    <PixelCoin size={16} />
                   <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
                     <PixelIcon name={rule.reward_type === 'playtime' ? 'timer' : 'present'} size={14} style={{ marginRight: theme.spacing.xs }} />
                     <Text style={[hudTitleText, { flex: 1, fontSize: theme.typography.body }]} numberOfLines={2}>

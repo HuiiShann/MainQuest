@@ -1,59 +1,144 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Alert, Modal, ScrollView, Text, TextInput, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  Animated,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { PixelButton, PixelCard, usePixelStyles } from './PixelCard';
-import { PixelIcon } from './PixelIcon';
 import { useAppTheme } from '../theme/ThemeContext';
 import { askHomeworkQuestion } from '../services/ilmuAi';
 
+const BUTTON_SIZE = 62;
 
-interface FloatingButtonProps {
-  icon: Parameters<typeof PixelIcon>[0]['name'];
-  label: string;
-  color: string;
-  onPress: () => void;
-}
-
-function FloatingButton({ icon, label, color, onPress }: FloatingButtonProps) {
+/**
+ * Pixel-art Mentor wizard character badge (hat, face, glowing eyes, beard)
+ * rendered purely with crisp Views so it looks identical on iOS, Android, and Web.
+ */
+function MentorAvatarIcon() {
   const theme = useAppTheme();
   return (
-    // Hard-offset shadow block: the pixel-art way to make a button float.
-    <View style={{ position: 'absolute', bottom: 100, right: theme.spacing.md }}>
+    <View style={{ width: 34, height: 34, alignItems: 'center', justifyContent: 'center' }}>
+      {/* Hat tip */}
+      <View style={{ width: 6, height: 4, backgroundColor: '#C4A7FF' }} />
+      {/* Hat cone */}
+      <View style={{ width: 14, height: 5, backgroundColor: theme.colors.enchanted }} />
+      {/* Gold hat band */}
+      <View style={{ width: 18, height: 3, backgroundColor: theme.colors.gold }} />
+      {/* Hat brim */}
+      <View style={{ width: 26, height: 3, backgroundColor: theme.colors.enchantedDeep }} />
+      {/* Face with glowing eyes */}
+      <View
+        style={{
+          width: 18,
+          height: 8,
+          backgroundColor: '#F7D7B5',
+          flexDirection: 'row',
+          justifyContent: 'space-around',
+          alignItems: 'center',
+          paddingHorizontal: 3,
+        }}
+      >
+        <View style={{ width: 3, height: 3, backgroundColor: theme.colors.diamond }} />
+        <View style={{ width: 3, height: 3, backgroundColor: theme.colors.diamond }} />
+      </View>
+      {/* White mentor beard */}
+      <View style={{ width: 16, height: 5, backgroundColor: '#EAF0FA' }} />
+      <View style={{ width: 10, height: 3, backgroundColor: '#CBD8EE' }} />
+    </View>
+  );
+}
+
+function MentorFloatingButton({ onPress }: { onPress: () => void }) {
+  const theme = useAppTheme();
+  const [hovered, setHovered] = useState(false);
+  const [pressed, setPressed] = useState(false);
+  const [scale] = useState(() => new Animated.Value(1));
+
+  const animateTo = (target: number) => {
+    Animated.spring(scale, {
+      toValue: target,
+      useNativeDriver: true,
+      speed: 28,
+      bounciness: 8,
+    }).start();
+  };
+
+  const handleHoverIn = () => {
+    setHovered(true);
+    if (!pressed) animateTo(1.1);
+  };
+
+  const handleHoverOut = () => {
+    setHovered(false);
+    if (!pressed) animateTo(1);
+  };
+
+  const handlePressIn = () => {
+    setPressed(true);
+    animateTo(0.94);
+  };
+
+  const handlePressOut = () => {
+    setPressed(false);
+    animateTo(hovered ? 1.1 : 1);
+  };
+
+  return (
+    <Animated.View
+      style={{
+        position: 'absolute',
+        bottom: theme.spacing.md,
+        right: theme.spacing.md,
+        transform: [{ scale }],
+      }}
+    >
+      {/* Circular drop shadow */}
       <View
         style={{
           position: 'absolute',
-          top: 4,
-          left: 4,
-          right: -4,
-          bottom: -4,
+          top: hovered ? 5 : 4,
+          left: hovered ? 4 : 3,
+          width: BUTTON_SIZE,
+          height: BUTTON_SIZE,
+          borderRadius: BUTTON_SIZE / 2,
           backgroundColor: theme.colors.slotShadowBorder,
         }}
       />
-      <View
+      <Pressable
+        onPress={onPress}
+        onHoverIn={handleHoverIn}
+        onHoverOut={handleHoverOut}
+        onPressIn={handlePressIn}
+        onPressOut={handlePressOut}
+        accessibilityLabel="Ask Homework Mentor"
+        accessibilityRole="button"
         style={{
-          backgroundColor: color,
-          borderWidth: 2,
-          borderColor: theme.colors.outline,
-          paddingHorizontal: theme.spacing.lg,
-          paddingVertical: theme.spacing.md,
-          minWidth: 84,
-          flexDirection: 'row',
+          width: BUTTON_SIZE,
+          height: BUTTON_SIZE,
+          borderRadius: BUTTON_SIZE / 2,
+          backgroundColor: hovered ? '#4C368A' : theme.colors.enchantedDeep,
+          borderWidth: 3,
+          borderColor: hovered ? theme.colors.gold : theme.colors.enchanted,
           alignItems: 'center',
+          justifyContent: 'center',
+          shadowColor: hovered ? theme.colors.gold : theme.colors.enchanted,
+          shadowOffset: { width: 0, height: 0 },
+          shadowOpacity: hovered ? 0.65 : 0.3,
+          shadowRadius: hovered ? 10 : 4,
+          elevation: hovered ? 10 : 6,
+          ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null),
         }}
       >
-        <PixelIcon name={icon} size={16} style={{ marginRight: theme.spacing.sm }} />
-        <Text
-          onPress={onPress}
-          style={{
-            fontFamily: theme.typography.mono,
-            fontSize: theme.typography.body,
-            fontWeight: '700',
-            color: theme.colors.onAccent,
-          }}
-        >
-          {label}
-        </Text>
-      </View>
-    </View>
+        <MentorAvatarIcon />
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -63,8 +148,8 @@ interface ChatMessageItem {
 }
 
 /**
- * Floating quick-action button for Child Mode: opens the homework-help
- * chatbot. (The timer moved to the nav bar's TIMER tab.)
+ * Floating circular Mentor button for Child Mode (bottom-right, just above the
+ * bottom navigation bar) that opens the homework-help AI Mentor chat.
  */
 export function ChildQuickActions() {
   const theme = useAppTheme();
@@ -98,7 +183,7 @@ export function ChildQuickActions() {
 
   return (
     <>
-      <FloatingButton icon="question_mark" label="ASK" color={theme.colors.enchanted} onPress={() => setChatVisible(true)} />
+      <MentorFloatingButton onPress={() => setChatVisible(true)} />
 
       <Modal visible={chatVisible} transparent animationType="slide">
         <View style={{ flex: 1, backgroundColor: theme.colors.overlayScrim, paddingTop: 60, paddingBottom: 20, paddingHorizontal: theme.spacing.md }}>

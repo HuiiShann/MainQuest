@@ -9,6 +9,8 @@ import {
   PixelSlot,
   usePixelStyles,
 } from '../components/PixelCard';
+import { PixelCoin } from '../components/PixelCoin';
+import { PixelDarkTheme } from '../theme/pixelDarkTheme';
 import { useAppTheme } from '../theme/ThemeContext';
 import { Quest } from '../types/database';
 import { GeneratedQuest, breakdownHomework, normalizeSubject, verifyHomeworkPhoto } from '../services/ilmuAi';
@@ -572,9 +574,15 @@ export const ChildQuestScreen = function ChildQuestScreen(
             <PixelCard style={{ marginBottom: 0, minHeight: 76, justifyContent: 'center', alignItems: 'center' }}>
               <Text style={[hudLabelText, { color: cell.color }]}>{cell.label}</Text>
               <Text style={[hudValueText, { color: cell.color }]}>{cell.value}</Text>
-              <Text style={{ fontSize: 14, marginTop: 2 }}>
-                {cell.label === 'GOLD COINS' ? '🪙' : cell.label === 'QUESTS DONE' ? '⚔️' : cell.label === 'GAME TIME' ? '🎮' : '🔥'}
-              </Text>
+              {cell.label === 'GOLD COINS' ? (
+                <View style={{ marginTop: 3 }}>
+                  <PixelCoin size={18} />
+                </View>
+              ) : (
+                <Text style={{ fontSize: 14, marginTop: 2 }}>
+                  {cell.label === 'QUESTS DONE' ? '⚔️' : cell.label === 'GAME TIME' ? '🎮' : '🔥'}
+                </Text>
+              )}
             </PixelCard>
           </View>
         ))}
@@ -864,6 +872,10 @@ export const ChildQuestScreen = function ChildQuestScreen(
                                 <Text style={[hudLabelText, { color: theme.colors.enchanted }]}>{subj}</Text>
                               </View>
                             </View>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 3 }}>
+                              <PixelCoin size={13} style={{ marginRight: 5 }} />
+                              <Text style={captionText}>
+                                {quest.xp_coins} coins · ⏱ +{quest.reward_mins} mins
                             <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: theme.spacing.sm }}>
                               <PixelIcon name="coins" size={12} style={{ marginRight: 4 }} />
                               <Text style={[captionText, { flex: 1 }]}>

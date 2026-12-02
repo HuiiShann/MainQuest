@@ -1,5 +1,17 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
+import {
+  Alert,
+  Image,
+  Linking,
+  Modal,
+  Platform,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { PixelBarChart } from '../components/PixelBarChart';
 import { usePixelStyles, PixelButton,
   PixelCard,
@@ -9,6 +21,7 @@ import { usePixelStyles, PixelButton,
 import { AppTheme } from '../theme/pixelDarkTheme';
 import { useAppTheme } from '../theme/ThemeContext';
 import { ExpertArticle, Quest, RewardRule } from '../types/database';
+import { RESEARCH_DETAILS } from '../data/expertResearch';
 import { addRewardRule, loadAppData, syncFromSupabase } from '../services/storageService';
 import { AnalyticsSummary, fetchParentAnalytics } from '../services/analyticsService';
 import { getTodayGameLogs, getTodayGameMinutes } from '../native/androidMonitor';
@@ -42,6 +55,9 @@ export function ParentDashboardScreen({
   const [analyticsRange, setAnalyticsRange] = useState<AnalyticsRange>(7);
   const [analytics, setAnalytics] = useState<AnalyticsSummary | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [selectedQuest, setSelectedQuest] = useState<Quest | null>(null);
+  const [proofLoadError, setProofLoadError] = useState(false);
+  const [selectedArticle, setSelectedArticle] = useState<ExpertArticle | null>(null);
 
   const refresh = useCallback(async () => {
     // Pull live state from Supabase first (no-op when offline) so Parent Mode
@@ -83,9 +99,26 @@ export function ParentDashboardScreen({
 
   const overtime = gameMinutes > dailyLimitMins;
   const verified = quests.filter((q) => q.status === 'verified');
-  const pending = quests.filter((q) => q.status === 'pending');
   const homeworkRate = quests.length ? verified.length / quests.length : 0;
   const disciplineScore = Math.max(0, Math.min(1, 1 - Math.max(0, gameMinutes - dailyLimitMins) / Math.max(dailyLimitMins, 1)));
+
+  const openQuestDetail = (quest: Quest) => {
+    setProofLoadError(false);
+    setSelectedQuest(quest);
+  };
+
+  const openArticleUrl = async (url: string) => {
+    try {
+      const supported = await Linking.canOpenURL(url);
+      if (supported) {
+        await Linking.openURL(url);
+      } else {
+        Alert.alert('CANNOT OPEN LINK', url);
+      }
+    } catch {
+      Alert.alert('CANNOT OPEN LINK', 'Unable to open this reference link right now.');
+    }
+  };
 
   const addRule = async () => {
     const cost = parseInt(ruleCost, 10);
@@ -144,10 +177,69 @@ export function ParentDashboardScreen({
           </PixelSlot>
         ))}
         <PixelSlot>
-          <Text style={hudLabelText}>UNFINISHED HOMEWORK ({pending.length})</Text>
-          {pending.length === 0 ? (
-            <Text style={captionText}>All quests handled. Great day!</Text>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: theme.spacing.xs }}>
+            <Text style={hudLabelText}>DAILY QUESTS ({verified.length}/{quests.length} VERIFIED)</Text>
+            <Text style={[hudLabelText, { color: theme.colors.diamond }]}>TAP TO VIEW PROOF</Text>
+          </View>
+          {quests.length === 0 ? (
+            <Text style={captionText}>No quests logged today yet.</Text>
           ) : (
+            quests.slice(0, 12).map((q) => {
+              const statusIcon = q.status === 'verified' ? '✅' : q.status === 'rejected' ? '❌' : '⬜';
+              const hasProof = Boolean(q.proof_image_url);
+              return (
+                <Pressable
+                  key={q.id}
+                  onPress={() => openQuestDetail(q)}
+                  style={({ pressed }) => ({
+                    flexDirection: 'row',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    backgroundColor: pressed ? theme.colors.cardSurface : theme.colors.canvas,
+                    borderWidth: 1,
+                    borderColor: hasProof ? theme.colors.diamondDeep : theme.colors.outline,
+                    paddingHorizontal: theme.spacing.sm,
+                    paddingVertical: theme.spacing.xs,
+                    marginTop: theme.spacing.xs,
+                    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null),
+                  })}
+                >
+                  <View style={{ flex: 1, marginRight: theme.spacing.sm }}>
+                    <Text
+                      style={[
+                        captionText,
+                        { color: q.status === 'verified' ? theme.colors.emerald : q.status === 'rejected' ? theme.colors.redstone : theme.colors.gold },
+                      ]}
+                      numberOfLines={2}
+                    >
+                      {statusIcon} {q.title}
+                    </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 3 }}>
+                      <Text style={[hudLabelText, { color: theme.colors.textMuted, marginRight: 5 }]}>
+                        {q.subject} ·
+                      </Text>
+                      <PixelCoin size={11} style={{ marginRight: 3 }} />
+                      <Text style={[hudLabelText, { color: theme.colors.textMuted }]}>
+                        {q.xp_coins} · ⏱ +{q.reward_mins}m
+                      </Text>
+                    </View>
+                  </View>
+                  <View
+                    style={{
+                      backgroundColor: hasProof ? theme.colors.diamondDeep : theme.colors.slotSurface,
+                      borderWidth: 1,
+                      borderColor: hasProof ? theme.colors.diamond : theme.colors.outline,
+                      paddingHorizontal: theme.spacing.xs,
+                      paddingVertical: 2,
+                    }}
+                  >
+                    <Text style={[hudLabelText, { color: hasProof ? theme.colors.diamond : theme.colors.textMuted }]}>
+                      {hasProof ? '📸 PROOF ▸' : 'NO PHOTO ▸'}
+                    </Text>
+                  </View>
+                </Pressable>
+              );
+            })
             pending.slice(0, 5).map((q) => (
               <Text key={q.id} style={[captionText, { color: theme.colors.gold }]}>
                 {q.title}
@@ -260,6 +352,9 @@ export function ParentDashboardScreen({
           <PixelProgressBar value={disciplineScore * 100} max={100} color={theme.colors.diamond} />
         </PixelSlot>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <Text style={[captionText, { marginRight: 5 }]}>Current coin balance:</Text>
+          <PixelCoin size={14} style={{ marginRight: 4 }} />
+          <Text style={[captionText, { color: theme.colors.gold }]}>{coins}</Text>
           <PixelIcon name="coins" size={12} style={{ marginRight: 4 }} />
           <Text style={captionText}>Current coin balance: {coins}</Text>
         </View>
@@ -272,6 +367,13 @@ export function ParentDashboardScreen({
         {rewards.map((rule) => (
           <PixelSlot key={rule.id}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Text style={[bodyText, { flex: 1, color: theme.colors.textPrimary }]} numberOfLines={2}>
+                {rule.reward_type === 'playtime' ? '⏱ ' : '🎁 '}
+                {rule.title}
+              </Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', marginLeft: theme.spacing.sm }}>
+                <Text style={[hudValueText, { fontSize: 14, marginRight: 4 }]}>{rule.cost_coins}</Text>
+                <PixelCoin size={14} />
               <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
                 <PixelIcon name={rule.reward_type === 'playtime' ? 'timer' : 'present'} size={14} style={{ marginRight: theme.spacing.xs }} />
                 <Text style={[bodyText, { flex: 1, color: theme.colors.textPrimary }]} numberOfLines={2}>
@@ -326,19 +428,40 @@ export function ParentDashboardScreen({
 
       {/* Expert research */}
       {activeSection === 'guides' ? (
-      <PixelCard title="EXPERT RESEARCH & GUIDES" badge="CURATED" badgeColor={theme.colors.enchanted}>
+      <PixelCard title="EXPERT RESEARCH & GUIDES" badge={`${articles.length} STUDIES`} badgeColor={theme.colors.enchanted}>
+        <Text style={[captionText, { color: theme.colors.textMuted, marginBottom: theme.spacing.sm }]}>
+          Peer-reviewed studies and clinical guidance. Tap any card to read the full findings and parent action steps.
+        </Text>
         {articles.map((article) => (
-          <PixelSlot key={article.id}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 2 }}>
-              <View style={{ backgroundColor: theme.colors.enchantedDeep, paddingHorizontal: theme.spacing.xs }}>
-                <Text style={[hudLabelText, { color: theme.colors.enchanted }]}>{article.category}</Text>
+          <Pressable
+            key={article.id}
+            onPress={() => setSelectedArticle(article)}
+            style={({ pressed }) => ({
+              opacity: pressed ? 0.85 : 1,
+              ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null),
+            })}
+          >
+            <PixelSlot>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
+                <View style={{ backgroundColor: theme.colors.enchantedDeep, paddingHorizontal: theme.spacing.xs }}>
+                  <Text style={[hudLabelText, { color: theme.colors.enchanted }]}>{article.category}</Text>
+                </View>
+                <Text style={captionText}>{article.read_time_mins} min read</Text>
               </View>
-              <Text style={captionText}>{article.read_time_mins} min read</Text>
-            </View>
-            <Text style={[hudTitleText, { fontSize: theme.typography.body, lineHeight: 17, marginBottom: 2 }]}>{article.title}</Text>
-            <Text style={[captionText, { color: theme.colors.textSecondary, marginBottom: 2 }]}>{article.summary}</Text>
-            <Text style={captionText}>— {article.source_org}</Text>
-          </PixelSlot>
+              <Text style={[hudTitleText, { fontSize: theme.typography.body, lineHeight: 19, marginBottom: 4 }]}>{article.title}</Text>
+              <Text style={[captionText, { color: theme.colors.textSecondary, marginBottom: 4 }]} numberOfLines={3}>
+                {article.summary}
+              </Text>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                <Text style={[captionText, { flex: 1, color: theme.colors.textMuted }]} numberOfLines={1}>
+                  — {article.source_org}
+                </Text>
+                <Text style={[hudLabelText, { color: theme.colors.diamond, marginLeft: theme.spacing.sm }]}>
+                  📖 READ DETAIL ▸
+                </Text>
+              </View>
+            </PixelSlot>
+          </Pressable>
         ))}
       </PixelCard>
       ) : null}
@@ -365,6 +488,179 @@ export function ParentDashboardScreen({
         ) : null}
       </PixelCard>
       ) : null}
+
+      {/* Quest proof photo detail modal */}
+      <Modal
+        visible={selectedQuest !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSelectedQuest(null)}
+      >
+        <View style={{ flex: 1, backgroundColor: theme.colors.overlayScrim, justifyContent: 'center', padding: theme.spacing.md }}>
+          {selectedQuest ? (
+            <PixelCard
+              title="📸 HOMEWORK PROOF"
+              badge={selectedQuest.status.toUpperCase()}
+              badgeColor={
+                selectedQuest.status === 'verified'
+                  ? theme.colors.emerald
+                  : selectedQuest.status === 'rejected'
+                    ? theme.colors.redstone
+                    : theme.colors.gold
+              }
+              style={{ marginBottom: 0, maxHeight: '88%' }}
+            >
+              <ScrollView>
+                <PixelSlot>
+                  <Text style={[hudTitleText, { fontSize: theme.typography.body }]}>{selectedQuest.title}</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4 }}>
+                    <Text style={[captionText, { color: theme.colors.textSecondary, marginRight: 5 }]}>
+                      {selectedQuest.subject} ·
+                    </Text>
+                    <PixelCoin size={13} style={{ marginRight: 4 }} />
+                    <Text style={[captionText, { color: theme.colors.textSecondary }]}>
+                      {selectedQuest.xp_coins} coins · ⏱ +{selectedQuest.reward_mins} mins
+                    </Text>
+                  </View>
+                </PixelSlot>
+
+                <PixelSlot>
+                  <Text style={[hudLabelText, { marginBottom: theme.spacing.xs }]}>CHILD SNAPSHOT</Text>
+                  {selectedQuest.proof_image_url && !proofLoadError ? (
+                    <Image
+                      source={{ uri: selectedQuest.proof_image_url }}
+                      resizeMode="contain"
+                      onError={() => setProofLoadError(true)}
+                      style={{
+                        width: '100%',
+                        height: 260,
+                        backgroundColor: theme.colors.canvas,
+                        borderWidth: 2,
+                        borderColor: theme.colors.outline,
+                      }}
+                    />
+                  ) : (
+                    <View
+                      style={{
+                        height: 140,
+                        backgroundColor: theme.colors.canvas,
+                        borderWidth: 2,
+                        borderColor: theme.colors.outline,
+                        justifyContent: 'center',
+                        alignItems: 'center',
+                        padding: theme.spacing.md,
+                      }}
+                    >
+                      <Text style={[captionText, { textAlign: 'center', color: theme.colors.textMuted }]}>
+                        {proofLoadError
+                          ? 'Photo could not load on this device (saved locally on the child device or offline).'
+                          : 'No homework photo snapped for this quest yet.'}
+                      </Text>
+                    </View>
+                  )}
+                </PixelSlot>
+
+                {selectedQuest.ai_feedback ? (
+                  <PixelSlot>
+                    <Text style={[hudLabelText, { color: theme.colors.enchanted, marginBottom: 2 }]}>AI VERIFICATION NOTE</Text>
+                    <Text style={captionText}>{selectedQuest.ai_feedback}</Text>
+                  </PixelSlot>
+                ) : null}
+              </ScrollView>
+
+              <PixelButton
+                label="✕ CLOSE"
+                onPress={() => setSelectedQuest(null)}
+                color={theme.colors.slotSurface}
+                textStyle={{ color: theme.colors.textPrimary }}
+                style={{ marginTop: theme.spacing.sm, marginBottom: 0 }}
+              />
+            </PixelCard>
+          ) : null}
+        </View>
+      </Modal>
+
+      {/* Research article detail modal */}
+      <Modal
+        visible={selectedArticle !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSelectedArticle(null)}
+      >
+        <View style={{ flex: 1, backgroundColor: theme.colors.overlayScrim, justifyContent: 'center', padding: theme.spacing.md }}>
+          {selectedArticle ? (() => {
+            const detail = RESEARCH_DETAILS[selectedArticle.id];
+            return (
+              <PixelCard
+                title={selectedArticle.category.toUpperCase()}
+                badge={`${selectedArticle.read_time_mins} MIN READ`}
+                badgeColor={theme.colors.enchanted}
+                style={{ marginBottom: 0, maxHeight: '88%' }}
+              >
+                <ScrollView>
+                  <PixelSlot>
+                    <Text style={[hudTitleText, { fontSize: 16, lineHeight: 22, color: theme.colors.gold }]}>
+                      {selectedArticle.title}
+                    </Text>
+                    <Text style={[captionText, { color: theme.colors.diamond, marginTop: theme.spacing.xs }]}>
+                      {detail?.citation ?? selectedArticle.source_org}
+                    </Text>
+                  </PixelSlot>
+
+                  <PixelSlot>
+                    <Text style={[hudLabelText, { color: theme.colors.textSecondary, marginBottom: 4 }]}>OVERVIEW</Text>
+                    <Text style={[bodyText, { lineHeight: 20 }]}>{selectedArticle.summary}</Text>
+                  </PixelSlot>
+
+                  {detail?.keyFindings?.length ? (
+                    <PixelSlot>
+                      <Text style={[hudLabelText, { color: theme.colors.emerald, marginBottom: 4 }]}>KEY RESEARCH FINDINGS</Text>
+                      {detail.keyFindings.map((finding, idx) => (
+                        <Text key={idx} style={[captionText, { color: theme.colors.textPrimary, lineHeight: 18, marginBottom: 4 }]}>
+                          • {finding}
+                        </Text>
+                      ))}
+                    </PixelSlot>
+                  ) : null}
+
+                  {detail?.parentTakeaways?.length ? (
+                    <PixelSlot>
+                      <Text style={[hudLabelText, { color: theme.colors.gold, marginBottom: 4 }]}>WHAT PARENTS CAN DO</Text>
+                      {detail.parentTakeaways.map((tip, idx) => (
+                        <Text key={idx} style={[captionText, { color: theme.colors.textSecondary, lineHeight: 18, marginBottom: 4 }]}>
+                          ✓ {tip}
+                        </Text>
+                      ))}
+                    </PixelSlot>
+                  ) : null}
+                </ScrollView>
+
+                <View style={{ flexDirection: 'row', marginTop: theme.spacing.sm }}>
+                  {detail?.sourceUrl ? (
+                    <View style={{ flex: 1, marginRight: theme.spacing.sm }}>
+                      <PixelButton
+                        label="🔗 SOURCE"
+                        onPress={() => void openArticleUrl(detail.sourceUrl)}
+                        color={theme.colors.diamond}
+                        style={{ marginBottom: 0 }}
+                      />
+                    </View>
+                  ) : null}
+                  <View style={{ flex: 1 }}>
+                    <PixelButton
+                      label="✕ CLOSE"
+                      onPress={() => setSelectedArticle(null)}
+                      color={theme.colors.slotSurface}
+                      textStyle={{ color: theme.colors.textPrimary }}
+                      style={{ marginBottom: 0 }}
+                    />
+                  </View>
+                </View>
+              </PixelCard>
+            );
+          })() : null}
+        </View>
+      </Modal>
     </ScrollView>
   );
 }
