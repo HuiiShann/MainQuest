@@ -705,157 +705,46 @@ export const ChildQuestScreen = React.forwardRef(function ChildQuestScreen(
               : 'All quests verified — check the LOGS tab for your trophies!'}
           </Text>
         ) : (
-          activeQuests.map((quest) => {
-            const staged = stagedProofs[quest.id] ?? [];
-            const busy = snappingQuestId !== null || pickingQuestId !== null || verifyingQuestId !== null;
-            const isVerifying = verifyingQuestId === quest.id;
-            const isEditing = editingQuestId === quest.id;
-            if (isEditing) {
-              return (
-                <PixelSlot key={quest.id}>
-                  <Text style={[hudLabelText, { color: theme.colors.enchanted }]}>✏️ EDIT QUEST</Text>
-                  <TextInput
-                    value={editTitle}
-                    onChangeText={setEditTitle}
-                    multiline
-                    placeholder="Quest title"
-                    placeholderTextColor={theme.colors.textMuted}
-                    style={[
-                      bodyText,
-                      {
-                        backgroundColor: theme.colors.slotSurface,
-                        borderWidth: 2,
-                        borderTopColor: theme.colors.slotShadowBorder,
-                        borderLeftColor: theme.colors.slotShadowBorder,
-                        borderBottomColor: theme.colors.slotHighlightBorder,
-                        borderRightColor: theme.colors.slotHighlightBorder,
-                        color: theme.colors.textPrimary,
-                        padding: theme.spacing.sm,
-                        marginTop: theme.spacing.xs,
-                      },
-                    ]}
-                  />
-                  <TextInput
-                    value={editSubject}
-                    onChangeText={setEditSubject}
-                    placeholder="Subject (Math, English, Science, General)"
-                    placeholderTextColor={theme.colors.textMuted}
-                    style={[
-                      bodyText,
-                      {
-                        backgroundColor: theme.colors.slotSurface,
-                        borderWidth: 2,
-                        borderTopColor: theme.colors.slotShadowBorder,
-                        borderLeftColor: theme.colors.slotShadowBorder,
-                        borderBottomColor: theme.colors.slotHighlightBorder,
-                        borderRightColor: theme.colors.slotHighlightBorder,
-                        color: theme.colors.textPrimary,
-                        padding: theme.spacing.sm,
-                        marginTop: theme.spacing.xs,
-                      },
-                    ]}
-                  />
-                  <View style={{ flexDirection: 'row', marginTop: theme.spacing.xs }}>
-                    <View style={{ flex: 1, marginRight: theme.spacing.xs }}>
-                      <TextInput
-                        value={editCoins}
-                        onChangeText={setEditCoins}
-                        keyboardType="number-pad"
-                        placeholder="Coins"
-                        placeholderTextColor={theme.colors.textMuted}
-                        style={[
-                          bodyText,
-                          {
-                            backgroundColor: theme.colors.slotSurface,
-                            borderWidth: 2,
-                            borderTopColor: theme.colors.slotShadowBorder,
-                            borderLeftColor: theme.colors.slotShadowBorder,
-                            borderBottomColor: theme.colors.slotHighlightBorder,
-                            borderRightColor: theme.colors.slotHighlightBorder,
-                            color: theme.colors.textPrimary,
-                            padding: theme.spacing.sm,
-                          },
-                        ]}
-                      />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <TextInput
-                        value={editMins}
-                        onChangeText={setEditMins}
-                        keyboardType="number-pad"
-                        placeholder="Game mins"
-                        placeholderTextColor={theme.colors.textMuted}
-                        style={[
-                          bodyText,
-                          {
-                            backgroundColor: theme.colors.slotSurface,
-                            borderWidth: 2,
-                            borderTopColor: theme.colors.slotShadowBorder,
-                            borderLeftColor: theme.colors.slotShadowBorder,
-                            borderBottomColor: theme.colors.slotHighlightBorder,
-                            borderRightColor: theme.colors.slotHighlightBorder,
-                            color: theme.colors.textPrimary,
-                            padding: theme.spacing.sm,
-                          },
-                        ]}
-                      />
-                    </View>
-                  </View>
-                  <View style={{ flexDirection: 'row', marginTop: theme.spacing.xs }}>
-                    <View style={{ flex: 1, marginRight: theme.spacing.xs }}>
-                      <PixelButton
-                        label="✕ CANCEL"
-                        onPress={() => setEditingQuestId(null)}
-                        color={theme.colors.slotSurface}
-                        textStyle={{ color: theme.colors.textPrimary }}
-                        style={{ marginBottom: 0 }}
-                      />
-                    </View>
-                    <View style={{ flex: 2 }}>
-                      <PixelButton
-                        label="💾 SAVE QUEST"
-                        onPress={saveEditedQuest}
-                        color={theme.colors.emerald}
-                        style={{ marginBottom: 0 }}
-                      />
-                    </View>
-                  </View>
-                </PixelSlot>
-              );
+          (() => {
+            const grouped = new Map<string, Quest[]>();
+            for (const q of activeQuests) {
+              const subj = normalizeSubject(q.subject, q.title);
+              const list = grouped.get(subj);
+              if (list) list.push(q);
+              else grouped.set(subj, [q]);
             }
-            return (
-              <PixelSlot key={quest.id}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <Text style={[hudTitleText, { flex: 1, fontSize: theme.typography.body }]} numberOfLines={2}>
-                    {quest.status === 'rejected' ? '❌ ' : '⬜ '}
-                    {quest.title}
-                  </Text>
-                  <View style={{ backgroundColor: theme.colors.enchantedDeep, paddingHorizontal: theme.spacing.xs, marginLeft: theme.spacing.xs }}>
-                    <Text style={[hudLabelText, { color: theme.colors.enchanted }]}>{normalizeSubject(quest.subject, quest.title)}</Text>
-                  </View>
-                </View>
-                <Text style={[captionText, { marginTop: 2 }]}>
-                  💰 {quest.xp_coins} coins · ⏱ +{quest.reward_mins} mins
-                </Text>
-                {quest.ai_feedback ? <Text style={[captionText, { color: theme.colors.textSecondary, marginTop: 2 }]}>{quest.ai_feedback}</Text> : null}
-                {quest.status === 'rejected' ? (
-                  <Text style={[captionText, { color: theme.colors.redstone, marginTop: 2 }]}>
-                    Add or retake photos, then submit proof again.
-                  </Text>
-                ) : null}
-
-                {/* Pixelated verification progress — shown only while checking */}
-                {isVerifying ? (
-                  <PixelProgressBlocks percent={verifyProgress} color={theme.colors.enchanted} />
-                ) : null}
-
-                {/* Staged proof photos — removable before submission */}
-                {staged.length > 0 ? (
-                  <View style={{ marginTop: theme.spacing.xs }}>
-                    <Text style={[hudLabelText, { color: theme.colors.emerald }]}>
-                      📎 {staged.length} PHOTO{staged.length === 1 ? '' : 'S'} STAGED
-                    </Text>
-                    {staged.map((photo, i) => (
+            const orderedSubjects = [
+              ...SUBJECT_ORDER.filter((s) => grouped.has(s)),
+              ...Array.from(grouped.keys()).filter(
+                (s) => !(SUBJECT_ORDER as readonly string[]).includes(s),
+              ),
+            ];
+            return orderedSubjects.map((subj) => {
+              const subjectQuests = grouped.get(subj) ?? [];
+              const collapsed = Boolean(collapsedFolders[subj]);
+              const meta = SUBJECT_META[subj] ?? { icon: '📘', color: theme.colors.gold };
+              return (
+                <View key={subj} style={{ marginTop: theme.spacing.sm }}>
+                  <Pressable
+                    onPress={() => toggleFolder(subj)}
+                    style={{
+                      flexDirection: 'row',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      backgroundColor: theme.colors.slotSurface,
+                      borderWidth: 2,
+                      borderColor: meta.color,
+                      paddingHorizontal: theme.spacing.sm,
+                      paddingVertical: theme.spacing.xs,
+                      marginBottom: collapsed ? 0 : theme.spacing.xs,
+                    }}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                      <Text style={[hudTitleText, { color: meta.color }]}>
+                        {collapsed ? '📁' : '📂'} {meta.icon} {subj.toUpperCase()}
+                      </Text>
+                    </View>
+                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                       <View
                         style={{
                           backgroundColor: theme.colors.cardSurface,
@@ -879,6 +768,121 @@ export const ChildQuestScreen = React.forwardRef(function ChildQuestScreen(
                     ? subjectQuests.map((quest) => {
                         const staged = stagedProofs[quest.id] ?? [];
                         const busy = snappingQuestId !== null || pickingQuestId !== null || verifyingQuestId !== null;
+                        const isVerifying = verifyingQuestId === quest.id;
+                        const isEditing = editingQuestId === quest.id;
+                        if (isEditing) {
+                          return (
+                            <PixelSlot key={quest.id}>
+                              <Text style={[hudLabelText, { color: theme.colors.enchanted }]}>✏️ EDIT QUEST</Text>
+                              <TextInput
+                                value={editTitle}
+                                onChangeText={setEditTitle}
+                                multiline
+                                placeholder="Quest title"
+                                placeholderTextColor={theme.colors.textMuted}
+                                style={[
+                                  bodyText,
+                                  {
+                                    backgroundColor: theme.colors.slotSurface,
+                                    borderWidth: 2,
+                                    borderTopColor: theme.colors.slotShadowBorder,
+                                    borderLeftColor: theme.colors.slotShadowBorder,
+                                    borderBottomColor: theme.colors.slotHighlightBorder,
+                                    borderRightColor: theme.colors.slotHighlightBorder,
+                                    color: theme.colors.textPrimary,
+                                    padding: theme.spacing.sm,
+                                    marginTop: theme.spacing.xs,
+                                  },
+                                ]}
+                              />
+                              <TextInput
+                                value={editSubject}
+                                onChangeText={setEditSubject}
+                                placeholder="Subject (Math, English, Science, General)"
+                                placeholderTextColor={theme.colors.textMuted}
+                                style={[
+                                  bodyText,
+                                  {
+                                    backgroundColor: theme.colors.slotSurface,
+                                    borderWidth: 2,
+                                    borderTopColor: theme.colors.slotShadowBorder,
+                                    borderLeftColor: theme.colors.slotShadowBorder,
+                                    borderBottomColor: theme.colors.slotHighlightBorder,
+                                    borderRightColor: theme.colors.slotHighlightBorder,
+                                    color: theme.colors.textPrimary,
+                                    padding: theme.spacing.sm,
+                                    marginTop: theme.spacing.xs,
+                                  },
+                                ]}
+                              />
+                              <View style={{ flexDirection: 'row', marginTop: theme.spacing.xs }}>
+                                <View style={{ flex: 1, marginRight: theme.spacing.xs }}>
+                                  <TextInput
+                                    value={editCoins}
+                                    onChangeText={setEditCoins}
+                                    keyboardType="number-pad"
+                                    placeholder="Coins"
+                                    placeholderTextColor={theme.colors.textMuted}
+                                    style={[
+                                      bodyText,
+                                      {
+                                        backgroundColor: theme.colors.slotSurface,
+                                        borderWidth: 2,
+                                        borderTopColor: theme.colors.slotShadowBorder,
+                                        borderLeftColor: theme.colors.slotShadowBorder,
+                                        borderBottomColor: theme.colors.slotHighlightBorder,
+                                        borderRightColor: theme.colors.slotHighlightBorder,
+                                        color: theme.colors.textPrimary,
+                                        padding: theme.spacing.sm,
+                                      },
+                                    ]}
+                                  />
+                                </View>
+                                <View style={{ flex: 1 }}>
+                                  <TextInput
+                                    value={editMins}
+                                    onChangeText={setEditMins}
+                                    keyboardType="number-pad"
+                                    placeholder="Game mins"
+                                    placeholderTextColor={theme.colors.textMuted}
+                                    style={[
+                                      bodyText,
+                                      {
+                                        backgroundColor: theme.colors.slotSurface,
+                                        borderWidth: 2,
+                                        borderTopColor: theme.colors.slotShadowBorder,
+                                        borderLeftColor: theme.colors.slotShadowBorder,
+                                        borderBottomColor: theme.colors.slotHighlightBorder,
+                                        borderRightColor: theme.colors.slotHighlightBorder,
+                                        color: theme.colors.textPrimary,
+                                        padding: theme.spacing.sm,
+                                      },
+                                    ]}
+                                  />
+                                </View>
+                              </View>
+                              <View style={{ flexDirection: 'row', marginTop: theme.spacing.xs }}>
+                                <View style={{ flex: 1, marginRight: theme.spacing.xs }}>
+                                  <PixelButton
+                                    label="✕ CANCEL"
+                                    onPress={() => setEditingQuestId(null)}
+                                    color={theme.colors.slotSurface}
+                                    textStyle={{ color: theme.colors.textPrimary }}
+                                    style={{ marginBottom: 0 }}
+                                  />
+                                </View>
+                                <View style={{ flex: 2 }}>
+                                  <PixelButton
+                                    label="💾 SAVE QUEST"
+                                    onPress={saveEditedQuest}
+                                    color={theme.colors.emerald}
+                                    style={{ marginBottom: 0 }}
+                                  />
+                                </View>
+                              </View>
+                            </PixelSlot>
+                          );
+                        }
                         return (
                           <PixelSlot key={quest.id}>
                             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -898,6 +902,11 @@ export const ChildQuestScreen = React.forwardRef(function ChildQuestScreen(
                               <Text style={[captionText, { color: theme.colors.redstone, marginTop: 2 }]}>
                                 Add or retake photos, then submit proof again.
                               </Text>
+                            ) : null}
+
+                            {/* Pixelated verification progress — shown only while checking */}
+                            {isVerifying ? (
+                              <PixelProgressBlocks percent={verifyProgress} color={theme.colors.enchanted} />
                             ) : null}
 
                             {/* Staged proof photos — removable before submission */}
@@ -958,12 +967,36 @@ export const ChildQuestScreen = React.forwardRef(function ChildQuestScreen(
                               </View>
                             </View>
                             <PixelButton
-                              label={verifyingQuestId === quest.id ? '⚙️ VERIFYING...' : `✅ VERIFY PROOF${staged.length > 0 ? ` (${staged.length})` : ''}`}
+                              label={isVerifying ? '⚙️ VERIFYING...' : `✅ VERIFY PROOF${staged.length > 0 ? ` (${staged.length})` : ''}`}
                               onPress={() => verifyProof(quest)}
                               color={theme.colors.emerald}
                               disabled={busy || staged.length === 0}
                               style={{ marginTop: theme.spacing.xs, marginBottom: 0 }}
                             />
+
+                            {/* Fix typos or remove accidental quests */}
+                            <View style={{ flexDirection: 'row', marginTop: theme.spacing.xs }}>
+                              <View style={{ flex: 1, marginRight: theme.spacing.xs }}>
+                                <PixelButton
+                                  label="✏️ EDIT"
+                                  onPress={() => startEditQuest(quest)}
+                                  color={theme.colors.slotSurface}
+                                  textStyle={{ color: theme.colors.textPrimary }}
+                                  disabled={busy}
+                                  style={{ marginBottom: 0 }}
+                                />
+                              </View>
+                              <View style={{ flex: 1 }}>
+                                <PixelButton
+                                  label="🗑 DELETE"
+                                  onPress={() => confirmDeleteQuest(quest)}
+                                  color={theme.colors.slotSurface}
+                                  textStyle={{ color: theme.colors.redstone }}
+                                  disabled={busy}
+                                  style={{ marginBottom: 0 }}
+                                />
+                              </View>
+                            </View>
                           </PixelSlot>
                         );
                       })
