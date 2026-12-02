@@ -209,7 +209,12 @@ export function ChildQuestScreen({ childName, dailyLimitMins }: { childName: str
         return;
       }
       const verdict = await verifyHomeworkPhoto(quest.title, base64);
-      const proofUrl = await uploadHomeworkProof(asset.uri, quest.id);
+      const proofUrl = await uploadHomeworkProof(
+        asset.uri,
+        quest.id,
+        base64,
+        asset.mimeType ?? undefined,
+      );
       await updateQuest(quest.id, {
         status: verdict.verified ? 'verified' : 'rejected',
         proof_image_url: proofUrl,

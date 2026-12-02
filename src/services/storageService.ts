@@ -7,7 +7,9 @@
  */
 
 import 'react-native-url-polyfill/auto';
+import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { File } from 'expo-file-system';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import {
   AppData,
@@ -516,23 +518,98 @@ export async function logPlaytime(
 // Homework proof uploads
 // ---------------------------------------------------------------------------
 
+const BASE64_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+const MIME_TO_EXT: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/jpg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+  'image/heic': 'heic',
+  'image/heif': 'heif',
+};
+
+const EXT_TO_MIME: Record<string, string> = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  gif: 'image/gif',
+  heic: 'image/heic',
+  heif: 'image/heif',
+};
+
+/** Decode a base64 (or data-URI) string into an ArrayBuffer for binary upload. */
+function base64ToArrayBuffer(input: string): ArrayBuffer {
+  const clean = input
+    .replace(/^data:[^;]+;base64,/, '')
+    .replace(/[\r\n\s]/g, '')
+    .replace(/-/g, '+')
+    .replace(/_/g, '/');
+  const padding = clean.endsWith('==') ? 2 : clean.endsWith('=') ? 1 : 0;
+  const byteLength = Math.max(0, Math.floor((clean.length * 3) / 4) - padding);
+  const bytes = new Uint8Array(byteLength);
+
+  let p = 0;
+  for (let i = 0; i < clean.length; i += 4) {
+    const c1 = BASE64_CHARS.indexOf(clean[i]);
+    const c2 = BASE64_CHARS.indexOf(clean[i + 1]);
+    const c3 = BASE64_CHARS.indexOf(clean[i + 2]);
+    const c4 = BASE64_CHARS.indexOf(clean[i + 3]);
+
+    if (p < byteLength) bytes[p++] = (c1 << 2) | (c2 >> 4);
+    if (p < byteLength && c3 >= 0) bytes[p++] = ((c2 & 15) << 4) | (c3 >> 2);
+    if (p < byteLength && c4 >= 0) bytes[p++] = ((c3 & 3) << 6) | c4;
+  }
+  return bytes.buffer;
+}
+
+function resolveImageMetadata(localUri: string, mimeType?: string): { ext: string; contentType: string } {
+  const normalizedMime = mimeType?.toLowerCase().trim();
+  if (normalizedMime && MIME_TO_EXT[normalizedMime]) {
+    const ext = MIME_TO_EXT[normalizedMime];
+    return {
+      ext,
+      contentType: normalizedMime === 'image/jpg' ? 'image/jpeg' : normalizedMime,
+    };
+  }
+  const cleanUri = localUri.split('?')[0].split('#')[0];
+  const rawExt = cleanUri.split('.').pop()?.toLowerCase() ?? '';
+  const ext = EXT_TO_MIME[rawExt] ? rawExt : 'jpg';
+  return {
+    ext,
+    contentType: EXT_TO_MIME[ext] ?? 'image/jpeg',
+  };
+}
+
 /**
  * Upload a homework proof photo to Supabase Storage (homework-proofs bucket)
  * and persist the resulting public URL to the quests row in the cloud (when
- * the quest has a UUID id). Returns the public URL when Supabase is
- * configured and the upload succeeds; otherwise the local URI so the flow
- * never blocks. Errors are logged, never thrown.
+ * the quest has a UUID id). Prefers an ArrayBuffer decoded from base64 (or
+ * read via expo-file-system) instead of fetch().blob(), because React Native's
+ * Blob implementation often uploads 0-byte files to Supabase Storage.
+ * Returns the public URL when Supabase is configured and the upload succeeds;
+ * otherwise the local URI so the flow never blocks. Errors are logged, never thrown.
  */
-export async function uploadHomeworkProof(localUri: string, questId: string): Promise<string> {
+export async function uploadHomeworkProof(
+  localUri: string,
+  questId: string,
+  base64?: string,
+  mimeType?: string,
+): Promise<string> {
   if (supabase) {
     try {
-      const response = await fetch(localUri);
-      const blob = await response.blob();
-      const ext = localUri.split('.').pop()?.toLowerCase() || 'jpg';
+      const fileBody: ArrayBuffer = base64
+        ? base64ToArrayBuffer(base64)
+        : Platform.OS !== 'web'
+          ? await new File(localUri).arrayBuffer()
+          : await (await fetch(localUri)).arrayBuffer();
+      const { ext, contentType } = resolveImageMetadata(localUri, mimeType);
       const path = `${DEMO_PROFILE_ID}/${questId}-${Date.now()}.${ext}`;
       const { error } = await supabase.storage
         .from('homework-proofs')
-        .upload(path, blob, { contentType: `image/${ext}`, upsert: true });
+        .upload(path, fileBody, { contentType, upsert: true });
       if (error) {
         logSupabaseError('storage:upload', error);
       } else {
