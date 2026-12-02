@@ -1,11 +1,12 @@
-import React from 'react';
-import { ScrollView, Text, View } from 'react-native';
-import { usePixelStyles } from '../components/PixelCard';
+import React, { useEffect, useRef, useState } from 'react';
+import { NativeScrollEvent, NativeSyntheticEvent, ScrollView, ScrollViewInstance, Text, View } from 'react-native';
+import { PixelIcon, usePixelStyles } from '../components/PixelCard';
 import { useAppTheme } from '../theme/ThemeContext';
 import { NpcChapter, NpcSubject } from '../types/database';
 
 const NODE_SIZE = 96;
 const NODE_GAP = 26;
+const NODE_SPACING = NODE_SIZE + NODE_GAP;
 
 interface ChapterRoadmapProps {
   chapters: NpcChapter[];
@@ -20,6 +21,9 @@ interface ChapterRoadmapProps {
 export function ChapterRoadmap({ chapters, onEnterStage }: ChapterRoadmapProps) {
   const theme = useAppTheme();
   const { hudLabelText, captionText } = usePixelStyles();
+  const laneRefs = useRef<Record<string, ScrollViewInstance | null>>({});
+  // Per lane: has the far edge been scrolled to (fade hidden)?
+  const [edgeReached, setEdgeReached] = useState<Record<string, boolean>>({});
   const bySubject: { subject: NpcSubject; items: NpcChapter[] }[] = [];
   for (const subject of ['Math', 'English'] as NpcSubject[]) {
     const items = chapters.filter((c) => c.subject === subject);
@@ -46,11 +50,31 @@ export function ChapterRoadmap({ chapters, onEnterStage }: ChapterRoadmapProps) 
         ? 'ENGLISH REALM'
         : `${subject.toUpperCase()} REALM`;
 
+  // Auto-scroll each lane to the first uncleared node so the next fight is
+  // immediately visible without manual swiping.
+  useEffect(() => {
+    for (const { subject, items } of bySubject) {
+      const lane = laneRefs.current[subject];
+      if (!lane) continue;
+      const firstOpen = items.findIndex((c) => !c.cleared);
+      const target = firstOpen <= 0 ? 0 : Math.max(0, (firstOpen - 1) * NODE_SPACING);
+      lane.scrollTo({ x: target, animated: false });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chapters]);
+
+  const onLaneScroll = (subject: string) =>
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent;
+      const atEdge = contentOffset.x + layoutMeasurement.width >= contentSize.width - 4;
+      setEdgeReached((prev) => (prev[subject] === atEdge ? prev : { ...prev, [subject]: atEdge }));
+    };
+
   return (
     <ScrollView
       horizontal={false}
       style={{ flex: 1, backgroundColor: theme.colors.canvas }}
-      contentContainerStyle={{ padding: theme.spacing.md }}
+      contentContainerStyle={{ padding: theme.spacing.md, paddingBottom: 96 }}
     >
       {bySubject.length === 0 ? (
         <Text style={captionText}>
@@ -74,6 +98,11 @@ export function ChapterRoadmap({ chapters, onEnterStage }: ChapterRoadmapProps) 
                 horizontal
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={{ paddingRight: theme.spacing.xl }}
+                ref={(r) => {
+                  laneRefs.current[subject] = r;
+                }}
+                onScroll={onLaneScroll(subject)}
+                scrollEventThrottle={64}
               >
                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                   {items.map((chapter, index) => {
@@ -106,7 +135,11 @@ export function ChapterRoadmap({ chapters, onEnterStage }: ChapterRoadmapProps) 
                             padding: theme.spacing.xs,
                           }}
                         >
-                          <Text style={{ fontSize: 24 }}></Text>
+                          <PixelIcon
+                            name={isCleared ? 'check' : locked ? 'question_mark' : 'pixel_monster'}
+                            size={22}
+                            style={{ marginTop: 2 }}
+                          />
                           <Text
                             style={{
                               fontFamily: theme.typography.mono,
@@ -142,6 +175,15 @@ export function ChapterRoadmap({ chapters, onEnterStage }: ChapterRoadmapProps) 
                   })}
                 </View>
               </ScrollView>
+              {/* Edge fade: four steps of increasing opacity hint the lane
+                  continues; hidden once the far end is reached. */}
+              {edgeReached[subject] ? null : (
+                <View style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: 24, flexDirection: 'row', pointerEvents: 'none' }}>
+                  {[0.12, 0.3, 0.55, 0.85].map((opacity, i) => (
+                    <View key={i} style={{ flex: 1, backgroundColor: theme.colors.cardSurface, opacity }} />
+                  ))}
+                </View>
+              )}
             </View>
           </View>
         ))

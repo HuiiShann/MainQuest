@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, ScrollView, Text, TextInput, View } from 'react-native';
+import { Alert, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { File } from 'expo-file-system';
 import { usePixelStyles, PixelButton,
   PixelCard,
   PixelIcon,
+  PixelIconName,
   PixelProgressBar,
   PixelSlot } from '../components/PixelCard';
 import { AppTheme } from '../theme/pixelDarkTheme';
@@ -201,6 +202,15 @@ export function TextbookNpcScreen() {
     }
   };
 
+  // Leaving mid-battle discards progress — confirm before closing.
+  const confirmExitBattle = () => {
+    if (!battle) return;
+    Alert.alert('LEAVE BATTLE?', 'Progress in this battle will not be saved.', [
+      { text: 'KEEP FIGHTING', style: 'cancel' },
+      { text: 'LEAVE', style: 'destructive', onPress: () => setBattle(null) },
+    ]);
+  };
+
   const currentQuestion = battle ? battle.chapter.questions[battle.questionIndex] : null;
 
   return (
@@ -313,59 +323,81 @@ export function TextbookNpcScreen() {
         <ChapterRoadmap chapters={chapters} onEnterStage={startBattle} />
       </PixelCard>
 
-      {/* Battle modal */}
+      {/* Battle — full-screen modal so the fight is immediately visible
+          after tapping a roadmap node (the old inline card sat below the
+          fold). */}
       {battle && currentQuestion ? (
-        <PixelCard
-          icon="pixel_monster" title={battle.chapter.npc_name}
-          badge={`Q${battle.questionIndex + 1}/${battle.chapter.questions.length}`}
-          badgeColor={theme.colors.redstone}
-        >
-          <Text style={[bodyText, { color: theme.colors.enchanted, marginBottom: theme.spacing.sm }]}>
-            {battle.questionIndex === 0 ? battle.chapter.npc_intro : 'The boss awaits your answer...'}
-          </Text>
-          <PixelProgressBar value={battle.correctCount} max={battle.chapter.questions.length} color={theme.colors.emerald} />
-          <PixelSlot style={{ marginTop: theme.spacing.sm }}>
-            <Text style={[hudTitleText, { fontSize: theme.typography.body, lineHeight: 18 }]}>{currentQuestion.prompt}</Text>
-          </PixelSlot>
-          {currentQuestion.options.map((option, i) => {
-            const isSelected = battle.selected === i;
-            const isCorrect = i === currentQuestion.correct_index;
-            let color = theme.colors.slotSurface;
-            let textColor = theme.colors.textPrimary;
-            if (battle.revealed && isCorrect) {
-              color = theme.colors.emerald;
-              textColor = theme.colors.onAccent;
-            } else if (battle.revealed && isSelected) {
-              color = theme.colors.redstone;
-              textColor = theme.colors.onAccent;
-            } else if (isSelected) {
-              color = theme.colors.diamond;
-              textColor = theme.colors.onAccent;
-            }
-            return (
-              <PixelButton
-                key={i}
-                label={option}
-                onPress={() => answer(i)}
-                color={color}
-                textStyle={{ color: textColor, textAlign: 'left' }}
-                disabled={battle.revealed}
-              />
-            );
-          })}
-          {battle.revealed && currentQuestion.explanation ? (
-            <Text style={[captionText, { color: theme.colors.textSecondary, marginBottom: theme.spacing.sm }]}>
-              💡 {currentQuestion.explanation}
-            </Text>
-          ) : null}
-          {battle.revealed ? (
-            <PixelButton
-              icon={battle.finished ? 'check' : 'question_mark'} label={battle.finished ? 'FINISH BATTLE' : 'NEXT QUESTION'}
-              onPress={nextQuestion}
-              color={theme.colors.gold}
-            />
-          ) : null}
-        </PixelCard>
+        <Modal visible transparent animationType="fade" onRequestClose={confirmExitBattle}>
+          <View style={{ flex: 1, backgroundColor: theme.colors.overlayScrim, justifyContent: 'center', padding: theme.spacing.md }}>
+            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingTop: theme.spacing.xl }}>
+              <View style={{ position: 'relative' }}>
+                <Pressable
+                  onPress={confirmExitBattle}
+                  accessibilityRole="button"
+                  accessibilityLabel="Close battle"
+                  style={{ position: 'absolute', right: 0, top: 0, zIndex: 1, padding: theme.spacing.sm }}
+                >
+                  <Text style={[hudLabelText, { color: theme.colors.redstone }]}>✕ CLOSE</Text>
+                </Pressable>
+                <PixelCard
+                  icon="pixel_monster" title={battle.chapter.npc_name}
+                  badge={`Q${battle.questionIndex + 1}/${battle.chapter.questions.length}`}
+                  badgeColor={theme.colors.redstone}
+                >
+                  <Text style={[bodyText, { color: theme.colors.enchanted, marginBottom: theme.spacing.sm }]}>
+                    {battle.questionIndex === 0 ? battle.chapter.npc_intro : 'The boss awaits your answer...'}
+                  </Text>
+                  <PixelProgressBar value={battle.correctCount} max={battle.chapter.questions.length} color={theme.colors.emerald} />
+                  <PixelSlot style={{ marginTop: theme.spacing.sm }}>
+                    <Text style={[hudTitleText, { fontSize: theme.typography.body, lineHeight: 18 }]}>{currentQuestion.prompt}</Text>
+                  </PixelSlot>
+                  {currentQuestion.options.map((option, i) => {
+                    const isSelected = battle.selected === i;
+                    const isCorrect = i === currentQuestion.correct_index;
+                    let color = theme.colors.slotSurface;
+                    let textColor = theme.colors.textPrimary;
+                    let optionIcon: PixelIconName | undefined;
+                    if (battle.revealed && isCorrect) {
+                      color = theme.colors.emerald;
+                      textColor = theme.colors.onAccent;
+                      optionIcon = 'check';
+                    } else if (battle.revealed && isSelected) {
+                      color = theme.colors.redstone;
+                      textColor = theme.colors.onAccent;
+                      optionIcon = 'cross';
+                    } else if (isSelected) {
+                      color = theme.colors.diamond;
+                      textColor = theme.colors.onAccent;
+                    }
+                    return (
+                      <PixelButton
+                        key={i}
+                        icon={optionIcon}
+                        label={option}
+                        onPress={() => answer(i)}
+                        color={color}
+                        textStyle={{ color: textColor, textAlign: 'left' }}
+                        disabled={battle.revealed}
+                      />
+                    );
+                  })}
+                  {battle.revealed && currentQuestion.explanation ? (
+                    <Text style={[captionText, { color: theme.colors.textSecondary, marginBottom: theme.spacing.sm }]}>
+                      {currentQuestion.explanation}
+                    </Text>
+                  ) : null}
+                  {battle.revealed ? (
+                    <PixelButton
+                      icon={battle.finished ? 'check' : 'question_mark'} label={battle.finished ? 'FINISH BATTLE' : 'NEXT QUESTION'}
+                      onPress={nextQuestion}
+                      color={theme.colors.gold}
+                    />
+                  ) : null}
+                </PixelCard>
+              </View>
+            </ScrollView>
+          </View>
+        </Modal>
       ) : null}
     </ScrollView>
   );
