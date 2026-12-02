@@ -1,13 +1,17 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { Platform, SafeAreaView, Text, View } from 'react-native';
 import { RolePinModal } from './src/components/RolePinModal';
+import { ChildQuickActions } from './src/components/ChildQuickActions';
 import { PixelButton, hudLabelText, hudTitleText } from './src/components/PixelCard';
 import { PixelDarkTheme } from './src/theme/pixelDarkTheme';
 import { UserRole } from './src/types/database';
 import { loadAppData, syncFromSupabase } from './src/services/storageService';
-import { ChildQuestScreen } from './src/screens/ChildQuestScreen';
+import { ChildQuestScreen, ChildQuestHandle } from './src/screens/ChildQuestScreen';
 import { TextbookNpcScreen } from './src/screens/TextbookNpcScreen';
+import { ChildRewardStoreScreen } from './src/screens/ChildRewardStoreScreen';
+import { ChildLogsScreen } from './src/screens/ChildLogsScreen';
+import { ChildSettingsScreen } from './src/screens/ChildSettingsScreen';
 import { ParentDashboardScreen } from './src/screens/ParentDashboardScreen';
 import { LogoSplashScreen } from './src/screens/LogoSplashScreen';
 import { RoleSelectionScreen } from './src/screens/RoleSelectionScreen';
@@ -15,7 +19,8 @@ import { SignInFormScreen } from './src/screens/SignInFormScreen';
 
 const theme = PixelDarkTheme;
 
-type ChildTab = 'quests' | 'npc';
+type ChildTab = 'dashboard' | 'story' | 'reward' | 'logs' | 'settings';
+type ParentTab = 'dashboard' | 'summary' | 'reward' | 'guides' | 'settings';
 type EntryStage = 'splash' | 'roleSelection' | 'signInForm' | 'mainApp';
 
 export default function App() {
@@ -26,7 +31,9 @@ export default function App() {
   const [parentPin, setParentPin] = useState('1234');
   const [dailyLimitMins, setDailyLimitMins] = useState(60);
   const [pinModalVisible, setPinModalVisible] = useState(false);
-  const [childTab, setChildTab] = useState<ChildTab>('quests');
+  const [childTab, setChildTab] = useState<ChildTab>('dashboard');
+  const [parentTab, setParentTab] = useState<ParentTab>('dashboard');
+  const questRef = useRef<ChildQuestHandle>(null);
   const [ready, setReady] = useState(false);
 
   const init = useCallback(async () => {
@@ -60,6 +67,12 @@ export default function App() {
   }, []);
 
   const handleSignInBack = useCallback(() => setEntryStage('roleSelection'), []);
+
+  const logOut = useCallback(() => {
+    setRole('child');
+    setChildTab('dashboard');
+    setEntryStage('roleSelection');
+  }, []);
 
   const enterParentMode = useCallback(async () => {
     // Pull the latest cloud state (Child Mode may have run on another device).
@@ -149,52 +162,86 @@ export default function App() {
       {/* Screens */}
       <View style={{ flex: 1 }}>
         {role === 'child' ? (
-          childTab === 'quests' ? (
-            <ChildQuestScreen childName={childName} dailyLimitMins={dailyLimitMins} />
-          ) : (
+          childTab === 'dashboard' ? (
+            <ChildQuestScreen
+              ref={questRef}
+              childName={childName}
+              dailyLimitMins={dailyLimitMins}
+            />
+          ) : childTab === 'story' ? (
             <TextbookNpcScreen />
+          ) : childTab === 'reward' ? (
+            <ChildRewardStoreScreen />
+          ) : childTab === 'logs' ? (
+            <ChildLogsScreen onGoToQuests={() => setChildTab('dashboard')} />
+          ) : (
+            <ChildSettingsScreen childName={childName} onLogOut={logOut} />
           )
         ) : (
-          <ParentDashboardScreen dailyLimitMins={dailyLimitMins} />
+          <ParentDashboardScreen
+            dailyLimitMins={dailyLimitMins}
+            childName={childName}
+            activeSection={parentTab}
+          />
         )}
+
+        {/* Floating quick actions (Child Mode): ask mentor + timer */}
+        {role === 'child' ? (
+          <ChildQuickActions onOpenTimer={() => questRef.current?.openShieldChooser()} />
+        ) : null}
       </View>
 
-      {/* Bottom pixel navigation (Child Mode only) */}
-      {role === 'child' ? (
-        <View
-          style={{
-            flexDirection: 'row',
-            backgroundColor: theme.colors.cardSurface,
-            borderTopWidth: 2,
-            borderTopColor: theme.colors.cardHighlightBorder,
-          }}
-        >
-          {(
-            [
-              { key: 'quests', label: '⚔️ QUESTS & TIMER' },
-              { key: 'npc', label: '🧙 NPC TEXTBOOK' },
-            ] as { key: ChildTab; label: string }[]
-          ).map((tab) => (
+      {/* Bottom pixel navigation — 5 tabs per role */}
+      <View
+        style={{
+          flexDirection: 'row',
+          backgroundColor: theme.colors.cardSurface,
+          borderTopWidth: 2,
+          borderTopColor: theme.colors.outline,
+        }}
+      >
+        {(role === 'child'
+          ? [
+              { key: 'dashboard', label: '🏠 DASH' },
+              { key: 'story', label: '🗺️ STORY' },
+              { key: 'reward', label: '🎁 REWARD' },
+              { key: 'logs', label: '📜 LOGS' },
+              { key: 'settings', label: '⚙️ MENU' },
+            ]
+          : [
+              { key: 'dashboard', label: '🏠 DASH' },
+              { key: 'summary', label: '📊 SUM' },
+              { key: 'reward', label: '🎁 REWARD' },
+              { key: 'guides', label: '📚 GUIDES' },
+              { key: 'settings', label: '⚙️ MENU' },
+            ]
+        ).map((tab) => {
+          const activeTab = role === 'child' ? childTab : parentTab;
+          return (
             <View key={tab.key} style={{ flex: 1 }}>
               <Text
-                onPress={() => setChildTab(tab.key)}
+                onPress={() =>
+                  role === 'child'
+                    ? setChildTab(tab.key as ChildTab)
+                    : setParentTab(tab.key as ParentTab)
+                }
                 style={{
                   fontFamily: theme.typography.mono,
-                  fontSize: theme.typography.hudTitle,
+                  fontSize: theme.typography.hudLabel,
                   fontWeight: '700',
                   letterSpacing: 1,
                   textAlign: 'center',
                   paddingVertical: theme.spacing.md,
-                  color: childTab === tab.key ? theme.colors.gold : theme.colors.textSecondary,
-                  backgroundColor: childTab === tab.key ? theme.colors.slotSurface : 'transparent',
+                  color: activeTab === tab.key ? theme.colors.gold : theme.colors.textSecondary,
+                  backgroundColor: activeTab === tab.key ? theme.colors.slotSurface : 'transparent',
                 }}
               >
                 {tab.label}
               </Text>
             </View>
-          ))}
-        </View>
-      ) : null}
+          );
+        })}
+      </View>
 
       {/* Parent PIN gate */}
       <RolePinModal

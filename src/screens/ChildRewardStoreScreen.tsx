@@ -1,0 +1,100 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { Alert, ScrollView, Text, View } from 'react-native';
+import {
+  PixelButton,
+  PixelCard,
+  PixelSlot,
+  bodyText,
+  captionText,
+  hudLabelText,
+  hudTitleText,
+  hudValueText,
+} from '../components/PixelCard';
+import { PixelDarkTheme } from '../theme/pixelDarkTheme';
+import { RewardRule } from '../types/database';
+import { loadAppData, spendCoins } from '../services/storageService';
+
+const theme = PixelDarkTheme;
+
+export function ChildRewardStoreScreen() {
+  const [coins, setCoins] = useState(0);
+  const [rewards, setRewards] = useState<RewardRule[]>([]);
+
+  const refresh = useCallback(async () => {
+    const data = await loadAppData();
+    setCoins(data.profile.coins);
+    setRewards(data.rewards.filter((r) => r.is_active));
+  }, []);
+
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
+
+  const redeem = async (rule: RewardRule) => {
+    if (coins < rule.cost_coins) {
+      Alert.alert('NOT ENOUGH COINS', `You need ${rule.cost_coins - coins} more coins. Defeat more quests first!`);
+      return;
+    }
+    Alert.alert(
+      'REDEEM REWARD?',
+      `Spend ${rule.cost_coins} coins on "${rule.title}"?`,
+      [
+        { text: 'CANCEL', style: 'cancel' },
+        {
+          text: 'REDEEM',
+          onPress: async () => {
+            await spendCoins(rule.cost_coins);
+            await refresh();
+            Alert.alert('🎉 REWARD REDEEMED!', `"${rule.title}" is yours! Show this to your parents to claim it.`);
+          },
+        },
+      ],
+    );
+  };
+
+  return (
+    <ScrollView style={{ flex: 1, backgroundColor: theme.colors.canvas }} contentContainerStyle={{ padding: theme.spacing.md }}>
+      <PixelCard title="💰 COIN PURSE" badge={`${coins} COINS`} badgeColor={theme.colors.gold}>
+        <Text style={[captionText, { color: theme.colors.textSecondary }]}>
+          Earn coins by completing homework quests and clearing NPC stages, then trade them for rewards here.
+        </Text>
+      </PixelCard>
+
+      <PixelCard title="🎁 REWARD STORE" badge={`${rewards.length} ITEMS`} badgeColor={theme.colors.emerald}>
+        {rewards.length === 0 ? (
+          <Text style={captionText}>No rewards stocked yet — ask your parents to add some!</Text>
+        ) : (
+          rewards.map((rule) => {
+            const affordable = coins >= rule.cost_coins;
+            return (
+              <PixelSlot key={rule.id}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Text style={[hudTitleText, { flex: 1, fontSize: theme.typography.body }]}>
+                    {rule.reward_type === 'playtime' ? '⏱ ' : '🎁 '}
+                    {rule.title}
+                  </Text>
+                  <Text style={[hudValueText, { color: theme.colors.gold, marginLeft: theme.spacing.sm }]}>
+                    {rule.cost_coins} 💰
+                  </Text>
+                </View>
+                <Text style={[captionText, { marginTop: 2, color: theme.colors.textSecondary }]}>
+                  {rule.reward_type === 'playtime' && rule.playtime_mins
+                    ? `Unlocks +${rule.playtime_mins} game minutes`
+                    : 'Real-world reward from parents'}
+                </Text>
+                <PixelButton
+                  label={affordable ? '🛒 REDEEM' : `🔒 NEED ${rule.cost_coins - coins} MORE`}
+                  onPress={() => redeem(rule)}
+                  color={affordable ? theme.colors.gold : theme.colors.slotSurface}
+                  textStyle={{ color: affordable ? '#0A1428' : theme.colors.textMuted }}
+                  disabled={!affordable}
+                  style={{ marginTop: theme.spacing.xs, marginBottom: 0 }}
+                />
+              </PixelSlot>
+            );
+          })
+        )}
+      </PixelCard>
+    </ScrollView>
+  );
+}
