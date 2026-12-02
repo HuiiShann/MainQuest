@@ -872,10 +872,6 @@ export const ChildQuestScreen = function ChildQuestScreen(
                                 <Text style={[hudLabelText, { color: theme.colors.enchanted }]}>{subj}</Text>
                               </View>
                             </View>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 3 }}>
-                              <PixelCoin size={13} style={{ marginRight: 5 }} />
-                              <Text style={captionText}>
-                                {quest.xp_coins} coins · ⏱ +{quest.reward_mins} mins
                             <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: theme.spacing.sm }}>
                               <PixelIcon name="coins" size={12} style={{ marginRight: 4 }} />
                               <Text style={[captionText, { flex: 1 }]}>
