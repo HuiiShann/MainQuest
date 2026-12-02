@@ -370,6 +370,21 @@ export async function updateQuest(questId: string, patch: Partial<Quest>): Promi
   await persist(data);
 }
 
+/** Remove a quest entirely (mirrors the delete to Supabase when configured). */
+export async function deleteQuest(questId: string): Promise<void> {
+  const data = await loadAppData();
+  data.quests = data.quests.filter((q) => q.id !== questId);
+  await persist(data);
+  if (supabase && isUuid(questId)) {
+    try {
+      const { error } = await supabase.from('quests').delete().eq('id', questId);
+      if (error) logSupabaseError('quest:delete', error);
+    } catch (err) {
+      logSupabaseError('quest:delete', err);
+    }
+  }
+}
+
 export async function getQuests(): Promise<Quest[]> {
   const data = await loadAppData();
   return data.quests;
