@@ -150,7 +150,7 @@ export function ParentDashboardScreen({
     >
       {/* Today's monitor */}
       {activeSection === 'dashboard' ? (
-      <PixelCard title="TODAY'S MONITOR" badge={overtime ? 'OVERTIME ALERT 🚨' : 'WITHIN LIMITS'} badgeColor={overtime ? theme.colors.redstone : theme.colors.emerald}>
+      <PixelCard title="TODAY'S MONITOR" badge={overtime ? 'OVERTIME ALERT' : 'WITHIN LIMITS'} badgeColor={overtime ? theme.colors.redstone : theme.colors.emerald}>
         <PixelSlot>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
             <View>
@@ -186,7 +186,7 @@ export function ParentDashboardScreen({
             <Text style={captionText}>No quests logged today yet.</Text>
           ) : (
             quests.slice(0, 12).map((q) => {
-              const statusIcon = q.status === 'verified' ? '✅' : q.status === 'rejected' ? '❌' : '⬜';
+              const statusIcon = q.status === 'verified' ? 'check' : q.status === 'rejected' ? 'cross' : 'question_mark';
               const hasProof = Boolean(q.proof_image_url);
               return (
                 <Pressable
@@ -206,22 +206,25 @@ export function ParentDashboardScreen({
                   })}
                 >
                   <View style={{ flex: 1, marginRight: theme.spacing.sm }}>
-                    <Text
-                      style={[
-                        captionText,
-                        { color: q.status === 'verified' ? theme.colors.emerald : q.status === 'rejected' ? theme.colors.redstone : theme.colors.gold },
-                      ]}
-                      numberOfLines={2}
-                    >
-                      {statusIcon} {q.title}
-                    </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                      <PixelIcon name={statusIcon} size={12} style={{ marginRight: theme.spacing.xs }} />
+                      <Text
+                        style={[
+                          captionText,
+                          { flex: 1, color: q.status === 'verified' ? theme.colors.emerald : q.status === 'rejected' ? theme.colors.redstone : theme.colors.gold },
+                        ]}
+                        numberOfLines={2}
+                      >
+                        {q.title}
+                      </Text>
+                    </View>
                     <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 3 }}>
                       <Text style={[hudLabelText, { color: theme.colors.textMuted, marginRight: 5 }]}>
                         {q.subject} ·
                       </Text>
                       <PixelCoin size={11} style={{ marginRight: 3 }} />
                       <Text style={[hudLabelText, { color: theme.colors.textMuted }]}>
-                        {q.xp_coins} · ⏱ +{q.reward_mins}m
+                        {q.xp_coins} · +{q.reward_mins}m
                       </Text>
                     </View>
                   </View>
@@ -235,7 +238,7 @@ export function ParentDashboardScreen({
                     }}
                   >
                     <Text style={[hudLabelText, { color: hasProof ? theme.colors.diamond : theme.colors.textMuted }]}>
-                      {hasProof ? '📸 PROOF ▸' : 'NO PHOTO ▸'}
+                      {hasProof ? 'PROOF ▸' : 'NO PHOTO ▸'}
                     </Text>
                   </View>
                 </Pressable>
@@ -445,7 +448,7 @@ export function ParentDashboardScreen({
                   — {article.source_org}
                 </Text>
                 <Text style={[hudLabelText, { color: theme.colors.diamond, marginLeft: theme.spacing.sm }]}>
-                  📖 READ DETAIL ▸
+                  READ DETAIL ▸
                 </Text>
               </View>
             </PixelSlot>
@@ -472,7 +475,7 @@ export function ParentDashboardScreen({
           </Text>
         </PixelSlot>
         {onLogOut ? (
-          <PixelButton label="🚪 LOG OUT" onPress={onLogOut} color={theme.colors.redstone} style={{ marginBottom: 0 }} />
+          <PixelButton label="LOG OUT" onPress={onLogOut} color={theme.colors.redstone} style={{ marginBottom: 0 }} />
         ) : null}
       </PixelCard>
       ) : null}
@@ -487,7 +490,7 @@ export function ParentDashboardScreen({
         <View style={{ flex: 1, backgroundColor: theme.colors.overlayScrim, justifyContent: 'center', padding: theme.spacing.md }}>
           {selectedQuest ? (
             <PixelCard
-              title="📸 HOMEWORK PROOF"
+              title="HOMEWORK PROOF"
               badge={selectedQuest.status.toUpperCase()}
               badgeColor={
                 selectedQuest.status === 'verified'
@@ -507,7 +510,7 @@ export function ParentDashboardScreen({
                     </Text>
                     <PixelCoin size={13} style={{ marginRight: 4 }} />
                     <Text style={[captionText, { color: theme.colors.textSecondary }]}>
-                      {selectedQuest.xp_coins} coins · ⏱ +{selectedQuest.reward_mins} mins
+                      {selectedQuest.xp_coins} coins · +{selectedQuest.reward_mins} mins
                     </Text>
                   </View>
                 </PixelSlot>

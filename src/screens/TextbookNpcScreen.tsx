@@ -184,7 +184,7 @@ export function TextbookNpcScreen() {
         await markChapterCleared(battle.chapter.id, battle.chapter.reward_coins);
         await refresh();
         Alert.alert(
-          '🎉 STAGE CLEARED!',
+          'STAGE CLEARED!',
           `${battle.chapter.npc_name} bows to your knowledge! +${battle.chapter.reward_coins} coins earned.`,
         );
       } else if (!passed) {
@@ -211,7 +211,7 @@ export function TextbookNpcScreen() {
           {(['Math', 'English'] as NpcSubject[]).map((s) => (
             <View key={s} style={{ flex: 1, marginRight: s === 'Math' ? theme.spacing.sm : 0 }}>
               <PixelButton
-                label={s === 'Math' ? '🧮 MATH' : '📖 ENGLISH'}
+                icon={s === 'Math' ? 'abacus' : 'old_script'} label={s === 'Math' ? 'MATH' : 'ENGLISH'}
                 onPress={() => setSubject(s)}
                 color={subject === s ? theme.colors.enchanted : theme.colors.slotSurface}
                 textStyle={{ color: subject === s ? theme.colors.onAccent : theme.colors.textSecondary }}
@@ -316,7 +316,7 @@ export function TextbookNpcScreen() {
       {/* Battle modal */}
       {battle && currentQuestion ? (
         <PixelCard
-          title={`👾 ${battle.chapter.npc_name}`}
+          icon="pixel_monster" title={battle.chapter.npc_name}
           badge={`Q${battle.questionIndex + 1}/${battle.chapter.questions.length}`}
           badgeColor={theme.colors.redstone}
         >
@@ -360,7 +360,7 @@ export function TextbookNpcScreen() {
           ) : null}
           {battle.revealed ? (
             <PixelButton
-              label={battle.finished ? '🏁 FINISH BATTLE' : '➡️ NEXT QUESTION'}
+              icon={battle.finished ? 'check' : 'question_mark'} label={battle.finished ? 'FINISH BATTLE' : 'NEXT QUESTION'}
               onPress={nextQuestion}
               color={theme.colors.gold}
             />

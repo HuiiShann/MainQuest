@@ -75,6 +75,7 @@ interface StatCell {
   label: string;
   value: string;
   color: string;
+  icon: 'coins' | 'sword' | 'controller' | 'fire';
 }
 
 export const ChildQuestScreen = function ChildQuestScreen(
@@ -182,7 +183,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
           stopTimers();
           setFocusVisible(false);
           setFocusDoNotDisturb(false);
-          Alert.alert('✨ FOCUS COMPLETE', 'Focus lock finished. Great discipline, hero!');
+          Alert.alert('FOCUS COMPLETE', 'Focus lock finished. Great discipline, hero!');
           return 0;
         }
         return prev - 1;
@@ -483,16 +484,16 @@ export const ChildQuestScreen = function ChildQuestScreen(
   // Dashboard active list: only remaining work. Verified quests move to LOGS.
   const activeQuests = quests.filter((q) => q.status !== 'verified');
   const statCells: StatCell[] = [
-    { label: 'GOLD COINS', value: `${coins}`, color: theme.colors.gold },
-    { label: 'QUESTS DONE', value: `${verifiedCount}/${quests.length}`, color: theme.colors.emerald },
-    { label: 'GAME TIME', value: `${Math.floor(unlockedSeconds / 60)}m`, color: theme.colors.diamond },
-    { label: 'STREAK', value: `${streakDays}d`, color: theme.colors.enchanted },
+    { label: 'GOLD COINS', value: `${coins}`, color: theme.colors.gold, icon: 'coins' },
+    { label: 'QUESTS DONE', value: `${verifiedCount}/${quests.length}`, color: theme.colors.emerald, icon: 'sword' },
+    { label: 'GAME TIME', value: `${Math.floor(unlockedSeconds / 60)}m`, color: theme.colors.diamond, icon: 'controller' },
+    { label: 'STREAK', value: `${streakDays}d`, color: theme.colors.enchanted, icon: 'fire' },
   ];
 
   // ---- Render helpers shared by the dashboard and timer views ----
 
   const renderShieldCard = () => (
-    <PixelCard title="FOCUS & PLAYTIME SHIELD" badge="SHIELD v2" badgeColor={theme.colors.diamond}>
+    <PixelCard icon="shield" title="FOCUS & PLAYTIME SHIELD" badge="SHIELD v2" badgeColor={theme.colors.diamond}>
       <PixelSlot>
         <Text style={hudLabelText}>FOCUS LOCK — DIAMOND MODE</Text>
         <Text style={[captionText, { marginBottom: theme.spacing.sm }]}>
@@ -509,7 +510,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
           Spending counts down in real time. At 00:00 the lock triggers.
         </Text>
         <PixelButton
-          label={gameTimerVisible ? `⏸ STOP (${formatClock(unlockedSeconds)})` : `🎮 USE GAME TIME (${formatClock(unlockedSeconds)})`}
+          label={gameTimerVisible ? `STOP (${formatClock(unlockedSeconds)})` : `USE GAME TIME (${formatClock(unlockedSeconds)})`}
           onPress={gameTimerVisible ? stopGameTime : startGameTime}
           color={theme.colors.gold}
         />
@@ -521,7 +522,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
     <Modal visible={focusVisible} transparent animationType="fade">
       <View style={{ flex: 1, backgroundColor: theme.colors.overlayScrim, justifyContent: 'center', alignItems: 'center' }}>
         <Text style={[hudLabelText, { color: theme.colors.diamond, marginBottom: theme.spacing.md }]}>
-          💎 FOCUS LOCK ACTIVE — DND ON
+          FOCUS LOCK ACTIVE — DND ON
         </Text>
         <Text style={{ fontFamily: theme.typography.mono, fontSize: 56, fontWeight: '700', color: theme.colors.textPrimary }}>
           {formatClock(focusSeconds)}
@@ -540,7 +541,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
     <Modal visible={gameTimerVisible} transparent animationType="fade">
       <View style={{ flex: 1, backgroundColor: theme.colors.overlayScrim, justifyContent: 'center', alignItems: 'center' }}>
         <Text style={[hudLabelText, { color: theme.colors.gold, marginBottom: theme.spacing.md }]}>
-          🎮 GAME TIME SPENDING
+          GAME TIME SPENDING
         </Text>
         <Text style={{ fontFamily: theme.typography.mono, fontSize: 56, fontWeight: '700', color: theme.colors.gold }}>
           {formatClock(unlockedSeconds)}
@@ -574,22 +575,14 @@ export const ChildQuestScreen = function ChildQuestScreen(
             <PixelCard style={{ marginBottom: 0, minHeight: 76, justifyContent: 'center', alignItems: 'center' }}>
               <Text style={[hudLabelText, { color: cell.color }]}>{cell.label}</Text>
               <Text style={[hudValueText, { color: cell.color }]}>{cell.value}</Text>
-              {cell.label === 'GOLD COINS' ? (
-                <View style={{ marginTop: 3 }}>
-                  <PixelCoin size={18} />
-                </View>
-              ) : (
-                <Text style={{ fontSize: 14, marginTop: 2 }}>
-                  {cell.label === 'QUESTS DONE' ? '⚔️' : cell.label === 'GAME TIME' ? '🎮' : '🔥'}
-                </Text>
-              )}
+              <PixelIcon name={cell.icon} size={16} style={{ marginTop: 2 }} />
             </PixelCard>
           </View>
         ))}
       </View>
 
       {/* New homework quests */}
-      <PixelCard title="+ NEW HOMEWORK QUESTS" badge="AI FORGE" badgeColor={theme.colors.enchanted}>
+      <PixelCard icon="sword" title="+ NEW HOMEWORK QUESTS" badge="AI FORGE" badgeColor={theme.colors.enchanted}>
         <TextInput
           value={homeworkInput}
           onChangeText={setHomeworkInput}

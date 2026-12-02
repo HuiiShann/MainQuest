@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Modal, Text, View } from 'react-native';
-import { PixelButton, PixelSlot, usePixelStyles } from './PixelCard';
+import { PixelButton, PixelIcon, PixelSlot, usePixelStyles } from './PixelCard';
 import { useAppTheme } from '../theme/ThemeContext';
 
 
@@ -47,7 +47,10 @@ export function RolePinModal({ visible, expectedPin, onCancel, onSuccess }: Role
             padding: theme.spacing.lg,
           }}
         >
-          <Text style={hudTitleText}>🛡️ PARENT AUTHORIZATION</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <PixelIcon name="shield" size={16} style={{ marginRight: theme.spacing.xs }} />
+          <Text style={hudTitleText}>PARENT AUTHORIZATION</Text>
+        </View>
           <Text style={[hudLabelText, { marginTop: theme.spacing.xs, marginBottom: theme.spacing.md }]}>
             ENTER 4-DIGIT PARENT PIN
           </Text>
