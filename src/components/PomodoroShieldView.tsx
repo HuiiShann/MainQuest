@@ -1,0 +1,913 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, AppState, Platform, Pressable, Text, View } from 'react-native';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
+import {
+  PixelButton,
+  PixelCard,
+  PixelProgressBar,
+  PixelSlot,
+  usePixelStyles,
+} from './PixelCard';
+import { PixelCoin } from './PixelCoin';
+import { useAppTheme } from '../theme/ThemeContext';
+import { Quest } from '../types/database';
+import { setFocusDoNotDisturb } from '../native/androidMonitor';
+import { awardCoinsAndMinutes } from '../services/storageService';
+import {
+  AMBIENT_SOUND_OPTIONS,
+  AmbientSoundId,
+  PersistedPomodoroState,
+  cancelPhaseAlarmNotification,
+  initPomodoroNotifications,
+  loadActivePomodoro,
+  playSoftAlarmChime,
+  saveActivePomodoro,
+  schedulePhaseAlarmNotification,
+  startAmbientSound,
+  stopAmbientSound,
+} from '../services/pomodoroAudio';
+
+type TimerScene = 'hub' | 'setup' | 'active' | 'complete' | 'gametime';
+type PresetMode = '30m' | '60m' | 'custom';
+
+interface PomodoroShieldViewProps {
+  unlockedSeconds: number;
+  activeQuests: Quest[];
+  onRefreshParent: () => Promise<void>;
+  onFinishGameSession: (minutesSpent: number) => Promise<void>;
+}
+
+const KEEP_AWAKE_TAG = 'mainquest-pomodoro-shield';
+
+function formatClock(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const m = Math.floor(safe / 60).toString().padStart(2, '0');
+  const s = (safe % 60).toString().padStart(2, '0');
+  return `${m}:${s}`;
+}
+
+function clamp(val: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, val));
+}
+
+export function PomodoroShieldView({
+  unlockedSeconds,
+  activeQuests,
+  onRefreshParent,
+  onFinishGameSession,
+}: PomodoroShieldViewProps) {
+  const theme = useAppTheme();
+  const { hudTitleText, hudLabelText, hudValueText, bodyText, captionText } = usePixelStyles();
+
+  // Multi-scene navigation
+  const [scene, setScene] = useState<TimerScene>('hub');
+
+  // Setup state
+  const [preset, setPreset] = useState<PresetMode>('30m');
+  const [customFocusMins, setCustomFocusMins] = useState(25);
+  const [customBreakMins, setCustomBreakMins] = useState(5);
+  const [customRounds, setCustomRounds] = useState(1);
+  const [selectedQuestTitle, setSelectedQuestTitle] = useState<string | null>(null);
+  const [soundId, setSoundId] = useState<AmbientSoundId>('rain');
+  const [previewingSound, setPreviewingSound] = useState(false);
+  const [keepScreenOn, setKeepScreenOn] = useState(false);
+
+  // Active Pomodoro state (timestamp-driven so lock screen never breaks timer)
+  const [phase, setPhase] = useState<'focus' | 'break'>('focus');
+  const [round, setRound] = useState(1);
+  const [totalRounds, setTotalRounds] = useState(1);
+  const [activeFocusMins, setActiveFocusMins] = useState(25);
+  const [activeBreakMins, setActiveBreakMins] = useState(5);
+  const [phaseTotalSeconds, setPhaseTotalSeconds] = useState(25 * 60);
+  const [remainingSeconds, setRemainingSeconds] = useState(25 * 60);
+  const [confirmAbandon, setConfirmAbandon] = useState(false);
+
+  // Completion reward summary
+  const [completedCoins, setCompletedCoins] = useState(0);
+  const [completedTotalMins, setCompletedTotalMins] = useState(0);
+  const [completedRounds, setCompletedRounds] = useState(0);
+
+  // Game-time spending state (timestamp-driven)
+  const [gameTotalSeconds, setGameTotalSeconds] = useState(unlockedSeconds);
+  const [gameRemainingSeconds, setGameRemainingSeconds] = useState(unlockedSeconds);
+
+  const phaseEndTimeRef = useRef<number>(0);
+  const notificationIdRef = useRef<string | null>(null);
+  const gameEndTimeRef = useRef<number>(0);
+  const gameStartSecondsRef = useRef<number>(0);
+  const transitioningRef = useRef(false);
+
+  const effectiveConfig = (() => {
+    if (preset === '30m') return { focusMins: 25, breakMins: 5, rounds: 1 };
+    if (preset === '60m') return { focusMins: 25, breakMins: 5, rounds: 2 };
+    return { focusMins: customFocusMins, breakMins: customBreakMins, rounds: customRounds };
+  })();
+
+  const totalConfiguredMins = effectiveConfig.rounds * (effectiveConfig.focusMins + effectiveConfig.breakMins);
+  const potentialCoins = Math.floor(totalConfiguredMins / 30) * 5;
+
+  // Keep screen awake only while in `active` scene and toggle is enabled
+  useEffect(() => {
+    if (scene === 'active' && keepScreenOn) {
+      void activateKeepAwakeAsync(KEEP_AWAKE_TAG).catch(() => {});
+      return () => {
+        void deactivateKeepAwake(KEEP_AWAKE_TAG).catch(() => {});
+      };
+    }
+    void deactivateKeepAwake(KEEP_AWAKE_TAG).catch(() => {});
+  }, [scene, keepScreenOn]);
+
+  // Restore any in-progress Pomodoro session if the app/tab remounts
+  useEffect(() => {
+    initPomodoroNotifications();
+    let cancelled = false;
+    (async () => {
+      const saved = await loadActivePomodoro();
+      if (cancelled || !saved) return;
+      const secsLeft = Math.max(0, Math.ceil((saved.phaseEndTimeMs - Date.now()) / 1000));
+      phaseEndTimeRef.current = saved.phaseEndTimeMs;
+      notificationIdRef.current = saved.notificationId;
+      setPhase(saved.phase);
+      setRound(saved.round);
+      setTotalRounds(saved.totalRounds);
+      setActiveFocusMins(saved.focusMins);
+      setActiveBreakMins(saved.breakMins);
+      setPhaseTotalSeconds(saved.phaseTotalSeconds);
+      setRemainingSeconds(secsLeft);
+      setSoundId(saved.soundId);
+      setSelectedQuestTitle(saved.boundQuestTitle);
+      setScene('active');
+      void startAmbientSound(saved.soundId);
+    })();
+    return () => {
+      cancelled = true;
+      void stopAmbientSound();
+    };
+  }, []);
+
+  const scheduleNotificationForPhase = useCallback(
+    async (nextPhase: 'focus' | 'break', r: number, maxRounds: number, endTimeMs: number) => {
+      await cancelPhaseAlarmNotification(notificationIdRef.current);
+      const title =
+        nextPhase === 'focus'
+          ? `Focus Round ${r}/${maxRounds} Complete!`
+          : r >= maxRounds
+            ? 'Focus Shield Victory!'
+            : 'Break Complete — Back to Focus!';
+      const body =
+        nextPhase === 'focus'
+          ? 'Great focus, hero! Time for your soft break.'
+          : r >= maxRounds
+            ? 'You completed your Pomodoro Focus Shield!'
+            : `Round ${r + 1} is ready to begin.`;
+      notificationIdRef.current = await schedulePhaseAlarmNotification(title, body, endTimeMs);
+    },
+    [],
+  );
+
+  const completePomodoroSession = useCallback(
+    async (fMins: number, bMins: number, roundsDone: number) => {
+      await cancelPhaseAlarmNotification(notificationIdRef.current);
+      notificationIdRef.current = null;
+      await saveActivePomodoro(null);
+      await stopAmbientSound();
+      setFocusDoNotDisturb(false);
+      await playSoftAlarmChime();
+
+      const totalMins = roundsDone * (fMins + bMins);
+      const earnedCoins = Math.floor(totalMins / 30) * 5;
+      if (earnedCoins > 0) {
+        await awardCoinsAndMinutes(earnedCoins, 0);
+        await onRefreshParent();
+      }
+      setCompletedCoins(earnedCoins);
+      setCompletedTotalMins(totalMins);
+      setCompletedRounds(roundsDone);
+      setConfirmAbandon(false);
+      setScene('complete');
+    },
+    [onRefreshParent],
+  );
+
+  const advancePhaseOrFinish = useCallback(async () => {
+    if (transitioningRef.current) return;
+    transitioningRef.current = true;
+    try {
+      if (phase === 'focus') {
+        if (activeBreakMins > 0) {
+          await playSoftAlarmChime();
+          const breakSecs = activeBreakMins * 60;
+          const endMs = Date.now() + breakSecs * 1000;
+          phaseEndTimeRef.current = endMs;
+          setPhase('break');
+          setPhaseTotalSeconds(breakSecs);
+          setRemainingSeconds(breakSecs);
+          await scheduleNotificationForPhase('break', round, totalRounds, endMs);
+          const nextState: PersistedPomodoroState = {
+            phase: 'break',
+            round,
+            totalRounds,
+            focusMins: activeFocusMins,
+            breakMins: activeBreakMins,
+            phaseEndTimeMs: endMs,
+            phaseTotalSeconds: breakSecs,
+            soundId,
+            boundQuestTitle: selectedQuestTitle,
+            notificationId: notificationIdRef.current,
+          };
+          await saveActivePomodoro(nextState);
+          return;
+        }
+      }
+
+      // Break finished (or 0-min break): start next round or finish session
+      if (round < totalRounds) {
+        await playSoftAlarmChime();
+        const nextRound = round + 1;
+        const focusSecs = activeFocusMins * 60;
+        const endMs = Date.now() + focusSecs * 1000;
+        phaseEndTimeRef.current = endMs;
+        setPhase('focus');
+        setRound(nextRound);
+        setPhaseTotalSeconds(focusSecs);
+        setRemainingSeconds(focusSecs);
+        await scheduleNotificationForPhase('focus', nextRound, totalRounds, endMs);
+        const nextState: PersistedPomodoroState = {
+          phase: 'focus',
+          round: nextRound,
+          totalRounds,
+          focusMins: activeFocusMins,
+          breakMins: activeBreakMins,
+          phaseEndTimeMs: endMs,
+          phaseTotalSeconds: focusSecs,
+          soundId,
+          boundQuestTitle: selectedQuestTitle,
+          notificationId: notificationIdRef.current,
+        };
+        await saveActivePomodoro(nextState);
+      } else {
+        await completePomodoroSession(activeFocusMins, activeBreakMins, totalRounds);
+      }
+    } finally {
+      transitioningRef.current = false;
+    }
+  }, [
+    phase,
+    round,
+    totalRounds,
+    activeFocusMins,
+    activeBreakMins,
+    soundId,
+    selectedQuestTitle,
+    scheduleNotificationForPhase,
+    completePomodoroSession,
+  ]);
+
+  // Active Pomodoro ticker + AppState foreground sync
+  useEffect(() => {
+    if (scene !== 'active') return;
+    const syncClock = () => {
+      const secs = Math.max(0, Math.ceil((phaseEndTimeRef.current - Date.now()) / 1000));
+      setRemainingSeconds(secs);
+      if (secs <= 0) {
+        void advancePhaseOrFinish();
+      }
+    };
+    const timer = setInterval(syncClock, 500);
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') syncClock();
+    });
+    return () => {
+      clearInterval(timer);
+      sub.remove();
+    };
+  }, [scene, advancePhaseOrFinish]);
+
+  // Active Game-time ticker + AppState foreground sync
+  useEffect(() => {
+    if (scene !== 'gametime') return;
+    const syncGameClock = () => {
+      const secs = Math.max(0, Math.ceil((gameEndTimeRef.current - Date.now()) / 1000));
+      setGameRemainingSeconds(secs);
+      if (secs <= 0) {
+        const spentMins = Math.max(1, Math.ceil(gameStartSecondsRef.current / 60));
+        void playSoftAlarmChime();
+        setScene('hub');
+        void onFinishGameSession(spentMins);
+      }
+    };
+    const timer = setInterval(syncGameClock, 500);
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') syncGameClock();
+    });
+    return () => {
+      clearInterval(timer);
+      sub.remove();
+    };
+  }, [scene, onFinishGameSession]);
+
+  const toggleSoundPreview = async (id: AmbientSoundId) => {
+    setSoundId(id);
+    if (id === 'none') {
+      setPreviewingSound(false);
+      await stopAmbientSound();
+      return;
+    }
+    if (previewingSound && soundId === id) {
+      setPreviewingSound(false);
+      await stopAmbientSound();
+    } else {
+      setPreviewingSound(true);
+      await startAmbientSound(id);
+    }
+  };
+
+  const switchLiveSound = async (id: AmbientSoundId) => {
+    setSoundId(id);
+    await startAmbientSound(id);
+    const saved = await loadActivePomodoro();
+    if (saved) {
+      await saveActivePomodoro({ ...saved, soundId: id });
+    }
+  };
+
+  const startPomodoro = async () => {
+    setPreviewingSound(false);
+    const { focusMins, breakMins, rounds } = effectiveConfig;
+    const focusSecs = focusMins * 60;
+    const endMs = Date.now() + focusSecs * 1000;
+    phaseEndTimeRef.current = endMs;
+
+    setPhase('focus');
+    setRound(1);
+    setTotalRounds(rounds);
+    setActiveFocusMins(focusMins);
+    setActiveBreakMins(breakMins);
+    setPhaseTotalSeconds(focusSecs);
+    setRemainingSeconds(focusSecs);
+    setConfirmAbandon(false);
+    setScene('active');
+
+    setFocusDoNotDisturb(true);
+    await startAmbientSound(soundId);
+    await scheduleNotificationForPhase('focus', 1, rounds, endMs);
+    await saveActivePomodoro({
+      phase: 'focus',
+      round: 1,
+      totalRounds: rounds,
+      focusMins,
+      breakMins,
+      phaseEndTimeMs: endMs,
+      phaseTotalSeconds: focusSecs,
+      soundId,
+      boundQuestTitle: selectedQuestTitle,
+      notificationId: notificationIdRef.current,
+    });
+  };
+
+  const abandonPomodoro = async () => {
+    await cancelPhaseAlarmNotification(notificationIdRef.current);
+    notificationIdRef.current = null;
+    await saveActivePomodoro(null);
+    await stopAmbientSound();
+    setFocusDoNotDisturb(false);
+    setConfirmAbandon(false);
+    setScene('hub');
+  };
+
+  const promptAbandon = () => {
+    if (Platform.OS === 'web') {
+      setConfirmAbandon(true);
+      return;
+    }
+    Alert.alert(
+      'ABANDON FOCUS SHIELD?',
+      'Stopping early forfeits the 30-min coin reward for this session.',
+      [
+        { text: 'STAY FOCUSED', style: 'cancel' },
+        { text: 'END SESSION', style: 'destructive', onPress: () => void abandonPomodoro() },
+      ],
+    );
+  };
+
+  const enterGameTime = () => {
+    if (unlockedSeconds <= 0) {
+      Alert.alert('NO GAME TIME', 'Complete homework quests first to unlock game minutes!');
+      return;
+    }
+    gameStartSecondsRef.current = unlockedSeconds;
+    gameEndTimeRef.current = Date.now() + unlockedSeconds * 1000;
+    setGameTotalSeconds(unlockedSeconds);
+    setGameRemainingSeconds(unlockedSeconds);
+    setScene('gametime');
+  };
+
+  const stopGameTimeEarly = () => {
+    const elapsedSecs = Math.max(0, gameStartSecondsRef.current - gameRemainingSeconds);
+    const spentMins = Math.max(1, Math.round(elapsedSecs / 60));
+    setScene('hub');
+    void onFinishGameSession(spentMins);
+  };
+
+  // ==================== SCENE 1: SHIELD HUB ====================
+  if (scene === 'hub') {
+    return (
+      <View>
+        <PixelCard icon="shield" title="POMODORO FOCUS SHIELD" badge="+5 COINS / 30M" badgeColor={theme.colors.diamond}>
+          <PixelSlot>
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: theme.spacing.xs }}>
+              <PixelCoin size={18} style={{ marginRight: theme.spacing.xs }} />
+              <Text style={[hudLabelText, { color: theme.colors.gold }]}>
+                EARN +5 COINS EVERY 30 MIN COMPLETED
+              </Text>
+            </View>
+            <Text style={[captionText, { color: theme.colors.textSecondary }]}>
+              Choose 30m (25+5), 1h (2x25+5), or custom cycles with soothing rain, piano, or guzheng music and a soft completion chime—even when your phone is locked.
+            </Text>
+          </PixelSlot>
+          <PixelButton
+            icon="timer"
+            label="CONFIGURE FOCUS SESSION"
+            onPress={() => setScene('setup')}
+            color={theme.colors.diamond}
+            style={{ marginBottom: 0 }}
+          />
+        </PixelCard>
+
+        <PixelCard icon="controller" title="GAME TIME BANK" badge="PLAYTIME" badgeColor={theme.colors.gold}>
+          <PixelSlot>
+            <Text style={hudLabelText}>UNLOCKED BALANCE</Text>
+            <Text style={[hudValueText, { color: theme.colors.gold }]}>
+              {formatClock(unlockedSeconds)} UNLOCKED
+            </Text>
+            <Text style={[captionText, { color: theme.colors.textMuted, marginTop: 2 }]}>
+              Counts down in real time. Overtime triggers the shield lock.
+            </Text>
+          </PixelSlot>
+          <PixelButton
+            icon="controller"
+            label={`USE GAME TIME (${formatClock(unlockedSeconds)})`}
+            onPress={enterGameTime}
+            color={theme.colors.gold}
+            style={{ marginBottom: 0 }}
+          />
+        </PixelCard>
+      </View>
+    );
+  }
+
+  // ==================== SCENE 2: QUEST & SOUND SETUP ====================
+  if (scene === 'setup') {
+    return (
+      <View>
+        <PixelCard icon="timer" title="SETUP FOCUS SHIELD" badge={`${totalConfiguredMins}M TOTAL`} badgeColor={theme.colors.diamond}>
+          <Text style={[hudLabelText, { marginBottom: theme.spacing.xs }]}>1. CHOOSE POMODORO PRESET</Text>
+          <View style={{ flexDirection: 'row', marginBottom: theme.spacing.sm }}>
+            {(
+              [
+                { key: '30m', label: '30M\n25+5' },
+                { key: '60m', label: '1 HR\n2x(25+5)' },
+                { key: 'custom', label: 'CUSTOM\nSET OWN' },
+              ] as { key: PresetMode; label: string }[]
+            ).map((opt, idx) => {
+              const selected = preset === opt.key;
+              return (
+                <Pressable
+                  key={opt.key}
+                  onPress={() => setPreset(opt.key)}
+                  style={{
+                    flex: 1,
+                    marginRight: idx < 2 ? theme.spacing.xs : 0,
+                    backgroundColor: selected ? theme.colors.diamond : theme.colors.slotSurface,
+                    borderWidth: 2,
+                    borderColor: selected ? theme.colors.gold : theme.colors.outline,
+                    paddingVertical: theme.spacing.sm,
+                    alignItems: 'center',
+                    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null),
+                  }}
+                >
+                  <Text
+                    style={[
+                      hudLabelText,
+                      {
+                        textAlign: 'center',
+                        color: selected ? theme.colors.onAccent : theme.colors.textPrimary,
+                      },
+                    ]}
+                  >
+                    {opt.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          {preset === 'custom' ? (
+            <PixelSlot>
+              <Text style={[hudLabelText, { color: theme.colors.diamond, marginBottom: theme.spacing.xs }]}>
+                CUSTOM CYCLE SETTINGS
+              </Text>
+              {[
+                {
+                  label: 'FOCUS MINS',
+                  value: customFocusMins,
+                  onMinus: () => setCustomFocusMins((v) => clamp(v - 5, 10, 60)),
+                  onPlus: () => setCustomFocusMins((v) => clamp(v + 5, 10, 60)),
+                },
+                {
+                  label: 'BREAK MINS',
+                  value: customBreakMins,
+                  onMinus: () => setCustomBreakMins((v) => clamp(v - 1, 1, 20)),
+                  onPlus: () => setCustomBreakMins((v) => clamp(v + 1, 1, 20)),
+                },
+                {
+                  label: 'ROUNDS',
+                  value: customRounds,
+                  onMinus: () => setCustomRounds((v) => clamp(v - 1, 1, 4)),
+                  onPlus: () => setCustomRounds((v) => clamp(v + 1, 1, 4)),
+                },
+              ].map((row) => (
+                <View
+                  key={row.label}
+                  style={{
+                    flexDirection: 'row',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    marginBottom: theme.spacing.xs,
+                  }}
+                >
+                  <Text style={captionText}>{row.label}</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                    <Pressable
+                      onPress={row.onMinus}
+                      style={{
+                        backgroundColor: theme.colors.cardSurface,
+                        borderWidth: 2,
+                        borderColor: theme.colors.outline,
+                        paddingHorizontal: theme.spacing.sm,
+                        paddingVertical: 2,
+                      }}
+                    >
+                      <Text style={hudTitleText}>-</Text>
+                    </Pressable>
+                    <Text style={[hudTitleText, { width: 42, textAlign: 'center', color: theme.colors.gold }]}>
+                      {row.value}
+                    </Text>
+                    <Pressable
+                      onPress={row.onPlus}
+                      style={{
+                        backgroundColor: theme.colors.cardSurface,
+                        borderWidth: 2,
+                        borderColor: theme.colors.outline,
+                        paddingHorizontal: theme.spacing.sm,
+                        paddingVertical: 2,
+                      }}
+                    >
+                      <Text style={hudTitleText}>+</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              ))}
+              <Text style={[captionText, { color: theme.colors.textMuted }]}>
+                Total: {totalConfiguredMins} min ({effectiveConfig.rounds}x {effectiveConfig.focusMins}m focus + {effectiveConfig.breakMins}m break)
+              </Text>
+            </PixelSlot>
+          ) : null}
+
+          <PixelSlot>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <PixelCoin size={14} style={{ marginRight: 5 }} />
+              <Text style={[captionText, { color: potentialCoins > 0 ? theme.colors.gold : theme.colors.textMuted }]}>
+                {potentialCoins > 0
+                  ? `Completion reward: +${potentialCoins} gold coins`
+                  : 'Reach at least 30 min total to earn +5 coins'}
+              </Text>
+            </View>
+          </PixelSlot>
+
+          {activeQuests.length > 0 ? (
+            <View style={{ marginBottom: theme.spacing.sm }}>
+              <Text style={[hudLabelText, { marginBottom: theme.spacing.xs }]}>2. BIND HOMEWORK QUEST (OPTIONAL)</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+                <Pressable
+                  onPress={() => setSelectedQuestTitle(null)}
+                  style={{
+                    backgroundColor: selectedQuestTitle === null ? theme.colors.enchanted : theme.colors.slotSurface,
+                    borderWidth: 2,
+                    borderColor: theme.colors.outline,
+                    paddingHorizontal: theme.spacing.sm,
+                    paddingVertical: 4,
+                    marginRight: theme.spacing.xs,
+                    marginBottom: theme.spacing.xs,
+                  }}
+                >
+                  <Text
+                    style={[
+                      hudLabelText,
+                      { color: selectedQuestTitle === null ? theme.colors.onAccent : theme.colors.textSecondary },
+                    ]}
+                  >
+                    FREE STUDY
+                  </Text>
+                </Pressable>
+                {activeQuests.slice(0, 4).map((q) => {
+                  const chosen = selectedQuestTitle === q.title;
+                  return (
+                    <Pressable
+                      key={q.id}
+                      onPress={() => setSelectedQuestTitle(q.title)}
+                      style={{
+                        backgroundColor: chosen ? theme.colors.enchanted : theme.colors.slotSurface,
+                        borderWidth: 2,
+                        borderColor: theme.colors.outline,
+                        paddingHorizontal: theme.spacing.sm,
+                        paddingVertical: 4,
+                        marginRight: theme.spacing.xs,
+                        marginBottom: theme.spacing.xs,
+                      }}
+                    >
+                      <Text
+                        style={[
+                          hudLabelText,
+                          { color: chosen ? theme.colors.onAccent : theme.colors.textPrimary },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {q.title.slice(0, 22)}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+          ) : null}
+
+          <Text style={[hudLabelText, { marginBottom: theme.spacing.xs }]}>
+            3. LIGHT MUSIC (TAP TO SELECT & PREVIEW)
+          </Text>
+          <View style={{ flexDirection: 'row', marginBottom: theme.spacing.sm }}>
+            {AMBIENT_SOUND_OPTIONS.map((opt, idx) => {
+              const active = soundId === opt.id;
+              return (
+                <Pressable
+                  key={opt.id}
+                  onPress={() => void toggleSoundPreview(opt.id)}
+                  style={{
+                    flex: 1,
+                    marginRight: idx < AMBIENT_SOUND_OPTIONS.length - 1 ? theme.spacing.xs : 0,
+                    backgroundColor: active ? theme.colors.emerald : theme.colors.slotSurface,
+                    borderWidth: 2,
+                    borderColor: active && previewingSound ? theme.colors.gold : theme.colors.outline,
+                    paddingVertical: theme.spacing.sm,
+                    alignItems: 'center',
+                    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null),
+                  }}
+                >
+                  <Text
+                    style={[
+                      hudLabelText,
+                      { color: active ? theme.colors.onAccent : theme.colors.textPrimary },
+                    ]}
+                  >
+                    {opt.shortLabel}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <Pressable
+            onPress={() => setKeepScreenOn((v) => !v)}
+            style={{
+              flexDirection: 'row',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              backgroundColor: theme.colors.slotSurface,
+              borderWidth: 2,
+              borderColor: keepScreenOn ? theme.colors.gold : theme.colors.outline,
+              padding: theme.spacing.sm,
+              marginBottom: theme.spacing.md,
+              ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null),
+            }}
+          >
+            <Text style={captionText}>KEEP SCREEN ON (DESK CLOCK)</Text>
+            <Text style={[hudLabelText, { color: keepScreenOn ? theme.colors.gold : theme.colors.textMuted }]}>
+              {keepScreenOn ? 'ON' : 'OFF (CAN LOCK)'}
+            </Text>
+          </Pressable>
+
+          <PixelButton
+            icon="shield"
+            label="ACTIVATE FOCUS SHIELD"
+            onPress={() => void startPomodoro()}
+            color={theme.colors.diamond}
+          />
+          <PixelButton
+            label="BACK"
+            onPress={() => {
+              setPreviewingSound(false);
+              void stopAmbientSound();
+              setScene('hub');
+            }}
+            color={theme.colors.slotSurface}
+            textStyle={{ color: theme.colors.textSecondary }}
+            style={{ marginBottom: 0 }}
+          />
+        </PixelCard>
+      </View>
+    );
+  }
+
+  // ==================== SCENE 3: ACTIVE FOCUS / BREAK STAGE ====================
+  if (scene === 'active') {
+    const isFocus = phase === 'focus';
+    const accent = isFocus ? theme.colors.diamond : theme.colors.emerald;
+    const elapsed = Math.max(0, phaseTotalSeconds - remainingSeconds);
+
+    return (
+      <View>
+        <PixelCard
+          icon={isFocus ? 'shield' : 'hourglass'}
+          title={isFocus ? `FOCUS ROUND ${round}/${totalRounds}` : `BREAK TIME (${round}/${totalRounds})`}
+          badge={isFocus ? 'DND ON' : 'REST EYES'}
+          badgeColor={accent}
+        >
+          {selectedQuestTitle ? (
+            <PixelSlot>
+              <Text style={[hudLabelText, { color: theme.colors.enchanted }]}>NOW QUESTING</Text>
+              <Text style={[bodyText, { color: theme.colors.textPrimary }]} numberOfLines={2}>
+                {selectedQuestTitle}
+              </Text>
+            </PixelSlot>
+          ) : null}
+
+          <View style={{ alignItems: 'center', paddingVertical: theme.spacing.lg }}>
+            <Text style={{ fontFamily: theme.typography.mono, fontSize: 54, fontWeight: '700', color: accent }}>
+              {formatClock(remainingSeconds)}
+            </Text>
+            <Text style={[captionText, { color: theme.colors.textSecondary, marginTop: theme.spacing.xs, textAlign: 'center' }]}>
+              {isFocus
+                ? 'Stay focused, hero. You can lock your phone — timer & soft chime stay active.'
+                : 'Stretch, drink water, and rest your eyes before the next round.'}
+            </Text>
+          </View>
+
+          <PixelProgressBar value={elapsed} max={Math.max(1, phaseTotalSeconds)} color={accent} />
+
+          {/* Round progress indicators */}
+          <View style={{ flexDirection: 'row', justifyContent: 'center', marginTop: theme.spacing.sm, marginBottom: theme.spacing.md }}>
+            {Array.from({ length: totalRounds }, (_, i) => {
+              const rNum = i + 1;
+              const done = rNum < round || (rNum === round && !isFocus);
+              const current = rNum === round && isFocus;
+              return (
+                <View
+                  key={rNum}
+                  style={{
+                    paddingHorizontal: theme.spacing.sm,
+                    paddingVertical: 2,
+                    marginHorizontal: 3,
+                    borderWidth: 2,
+                    borderColor: current ? theme.colors.gold : done ? theme.colors.emerald : theme.colors.outline,
+                    backgroundColor: done ? theme.colors.emeraldDeep : theme.colors.slotSurface,
+                  }}
+                >
+                  <Text style={[hudLabelText, { color: done ? theme.colors.emerald : current ? theme.colors.gold : theme.colors.textMuted }]}>
+                    R{rNum}
+                  </Text>
+                </View>
+              );
+            })}
+          </View>
+
+          {/* Live ambient music switcher */}
+          <Text style={[hudLabelText, { marginBottom: theme.spacing.xs }]}>AMBIENT SOUND</Text>
+          <View style={{ flexDirection: 'row', marginBottom: theme.spacing.sm }}>
+            {AMBIENT_SOUND_OPTIONS.map((opt, idx) => {
+              const active = soundId === opt.id;
+              return (
+                <Pressable
+                  key={opt.id}
+                  onPress={() => void switchLiveSound(opt.id)}
+                  style={{
+                    flex: 1,
+                    marginRight: idx < AMBIENT_SOUND_OPTIONS.length - 1 ? theme.spacing.xs : 0,
+                    backgroundColor: active ? theme.colors.enchanted : theme.colors.slotSurface,
+                    borderWidth: 2,
+                    borderColor: theme.colors.outline,
+                    paddingVertical: theme.spacing.xs,
+                    alignItems: 'center',
+                    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null),
+                  }}
+                >
+                  <Text style={[hudLabelText, { color: active ? theme.colors.onAccent : theme.colors.textPrimary }]}>
+                    {opt.shortLabel}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <Pressable
+            onPress={() => setKeepScreenOn((v) => !v)}
+            style={{
+              flexDirection: 'row',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              backgroundColor: theme.colors.slotSurface,
+              borderWidth: 2,
+              borderColor: theme.colors.outline,
+              padding: theme.spacing.xs,
+              marginBottom: theme.spacing.md,
+              ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null),
+            }}
+          >
+            <Text style={captionText}>SCREEN AWAKE</Text>
+            <Text style={[hudLabelText, { color: keepScreenOn ? theme.colors.gold : theme.colors.textMuted }]}>
+              {keepScreenOn ? 'ON' : 'OFF (SAFE TO LOCK)'}
+            </Text>
+          </Pressable>
+
+          {confirmAbandon ? (
+            <PixelSlot>
+              <Text style={[captionText, { color: theme.colors.redstone, marginBottom: theme.spacing.xs }]}>
+                Abandoning now forfeits your +5 coin reward. Confirm?
+              </Text>
+              <View style={{ flexDirection: 'row' }}>
+                <View style={{ flex: 1, marginRight: theme.spacing.xs }}>
+                  <PixelButton label="KEEP GOING" onPress={() => setConfirmAbandon(false)} color={theme.colors.emerald} style={{ marginBottom: 0 }} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <PixelButton label="YES, QUIT" onPress={() => void abandonPomodoro()} color={theme.colors.redstone} style={{ marginBottom: 0 }} />
+                </View>
+              </View>
+            </PixelSlot>
+          ) : (
+            <PixelButton label="ABANDON SHIELD" onPress={promptAbandon} color={theme.colors.redstone} style={{ marginBottom: 0 }} />
+          )}
+        </PixelCard>
+      </View>
+    );
+  }
+
+  // ==================== SCENE 4: VICTORY CELEBRATION ====================
+  if (scene === 'complete') {
+    return (
+      <View>
+        <PixelCard icon="check" title="SHIELD COMPLETE!" badge="VICTORY" badgeColor={theme.colors.emerald}>
+          <PixelSlot>
+            <View style={{ alignItems: 'center', paddingVertical: theme.spacing.md }}>
+              <PixelCoin size={36} style={{ marginBottom: theme.spacing.sm }} />
+              <Text style={[hudValueText, { color: theme.colors.gold, textAlign: 'center' }]}>
+                {completedCoins > 0 ? `+${completedCoins} GOLD COINS EARNED!` : 'SESSION COMPLETE!'}
+              </Text>
+              <Text style={[captionText, { color: theme.colors.textSecondary, marginTop: theme.spacing.xs, textAlign: 'center' }]}>
+                {completedRounds} Pomodoro {completedRounds === 1 ? 'round' : 'rounds'} · {completedTotalMins} total minutes completed.
+              </Text>
+              {selectedQuestTitle ? (
+                <Text style={[captionText, { color: theme.colors.diamond, marginTop: theme.spacing.xs, textAlign: 'center' }]}>
+                  Focused on: {selectedQuestTitle}
+                </Text>
+              ) : null}
+            </View>
+          </PixelSlot>
+          <PixelButton icon="timer" label="START ANOTHER SESSION" onPress={() => setScene('setup')} color={theme.colors.diamond} />
+          <PixelButton
+            label="BACK TO SHIELD HUB"
+            onPress={() => setScene('hub')}
+            color={theme.colors.slotSurface}
+            textStyle={{ color: theme.colors.textPrimary }}
+            style={{ marginBottom: 0 }}
+          />
+        </PixelCard>
+      </View>
+    );
+  }
+
+  // ==================== SCENE 5: GAME TIME SPENDING ====================
+  return (
+    <View>
+      <PixelCard icon="controller" title="GAME TIME ACTIVE" badge="PLAYING" badgeColor={theme.colors.gold}>
+        <View style={{ alignItems: 'center', paddingVertical: theme.spacing.lg }}>
+          <Text style={{ fontFamily: theme.typography.mono, fontSize: 54, fontWeight: '700', color: theme.colors.gold }}>
+            {formatClock(gameRemainingSeconds)}
+          </Text>
+          <Text style={[captionText, { color: theme.colors.textSecondary, marginTop: theme.spacing.xs, textAlign: 'center' }]}>
+            Earned minutes drain in real time. Overtime triggers the lock at 00:00.
+          </Text>
+        </View>
+        <PixelProgressBar
+          value={gameRemainingSeconds}
+          max={Math.max(1, gameTotalSeconds)}
+          color={theme.colors.gold}
+        />
+        <PixelButton
+          label="STOP PLAYING"
+          onPress={stopGameTimeEarly}
+          color={theme.colors.emerald}
+          style={{ marginTop: theme.spacing.md, marginBottom: 0 }}
+        />
+      </PixelCard>
+    </View>
+  );
+}

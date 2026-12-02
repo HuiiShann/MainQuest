@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import {
   PixelButton,
@@ -10,6 +10,7 @@ import {
   usePixelStyles,
 } from '../components/PixelCard';
 import { PixelCoin } from '../components/PixelCoin';
+import { PomodoroShieldView } from '../components/PomodoroShieldView';
 import { useAppTheme } from '../theme/ThemeContext';
 import { Quest } from '../types/database';
 import { GeneratedQuest, breakdownHomework, normalizeSubject, verifyHomeworkPhoto } from '../services/ilmuAi';
@@ -24,19 +25,10 @@ import {
 } from '../services/storageService';
 import {
   getTodayGameMinutes,
-  setFocusDoNotDisturb,
   triggerOvertimeLockOverlay,
 } from '../native/androidMonitor';
 
-const FOCUS_SECONDS = 25 * 60;
-
 const SUBJECT_ORDER = ['Math', 'English', 'Science', 'General'] as const;
-
-function formatClock(totalSeconds: number): string {
-  const m = Math.floor(totalSeconds / 60).toString().padStart(2, '0');
-  const s = Math.floor(totalSeconds % 60).toString().padStart(2, '0');
-  return `${m}:${s}`;
-}
 
 /**
  * Pixelated loading bar: a fixed row of small square blocks that fill up as
@@ -126,11 +118,6 @@ export const ChildQuestScreen = function ChildQuestScreen(
   const [editCoins, setEditCoins] = useState('10');
   const [editMins, setEditMins] = useState('5');
 
-  const [focusVisible, setFocusVisible] = useState(false);
-  const [focusSeconds, setFocusSeconds] = useState(FOCUS_SECONDS);
-  const [gameTimerVisible, setGameTimerVisible] = useState(false);
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
   const refresh = useCallback(async () => {
     const data = await loadAppData();
     setCoins(data.profile.coins);
@@ -145,15 +132,6 @@ export const ChildQuestScreen = function ChildQuestScreen(
     refresh();
   }, [refresh]);
 
-  const stopTimers = () => {
-    if (intervalRef.current) {
-      clearInterval(intervalRef.current);
-      intervalRef.current = null;
-    }
-  };
-
-  useEffect(() => stopTimers, []);
-
   // ---------------- Verification progress ticker ----------------
   // Creeps toward 90% while the AI request runs, then verifyProof sets 100%
   // in its finally block. Uses 250ms ticks with decreasing increments so the
@@ -167,65 +145,6 @@ export const ChildQuestScreen = function ChildQuestScreen(
     return () => clearInterval(ticker);
   }, [verifyingQuestId]);
 
-  // ---------------- Focus lock ----------------
-  const startFocusLock = () => {
-    setFocusSeconds(FOCUS_SECONDS);
-    setFocusVisible(true);
-    setFocusDoNotDisturb(true);
-  };
-
-  useEffect(() => {
-    if (!focusVisible) return;
-    intervalRef.current = setInterval(() => {
-      setFocusSeconds((prev) => {
-        if (prev <= 1) {
-          stopTimers();
-          setFocusVisible(false);
-          setFocusDoNotDisturb(false);
-          Alert.alert('FOCUS COMPLETE', 'Focus lock finished. Great discipline, hero!');
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return stopTimers;
-  }, [focusVisible]);
-
-  const endFocusEarly = () => {
-    stopTimers();
-    setFocusVisible(false);
-    setFocusDoNotDisturb(false);
-  };
-
-  // ---------------- Game time countdown ----------------
-  const startGameTime = () => {
-    if (unlockedSeconds <= 0) {
-      Alert.alert('NO GAME TIME', 'Earn game minutes by completing homework quests first!');
-      return;
-    }
-    setGameTimerVisible(true);
-    intervalRef.current = setInterval(() => {
-      setUnlockedSeconds((prev) => {
-        if (prev <= 1) {
-          stopTimers();
-          setGameTimerVisible(false);
-          void finishGameSession(1);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-  };
-
-  const stopGameTime = () => {
-    stopTimers();
-    setGameTimerVisible(false);
-    if (unlockedSeconds > 0) {
-      void finishGameSession(1);
-    }
-  };
-
-  // Floating TIMER button entry point: choose focus lock or game time.
   /**
    * A game session just burned `minutesSpent` of the balance: report it to the
    * backend (playtime_logs + balance deduction + overtime flag via RPC) so
@@ -489,78 +408,15 @@ export const ChildQuestScreen = function ChildQuestScreen(
     { label: 'STREAK', value: `${streakDays}d`, color: theme.colors.enchanted, icon: 'fire' },
   ];
 
-  // ---- Render helpers shared by the dashboard and timer views ----
-
-  const renderShieldCard = () => (
-    <PixelCard icon="shield" title="FOCUS & PLAYTIME SHIELD" badge="SHIELD v2" badgeColor={theme.colors.diamond}>
-      <PixelSlot>
-        <Text style={hudLabelText}>FOCUS LOCK — DIAMOND MODE</Text>
-        <Text style={[captionText, { marginBottom: theme.spacing.sm }]}>
-          25-minute deep-focus session with Do-Not-Disturb enabled.
-        </Text>
-        <PixelButton label={`⏳ FOCUS LOCK (25M)`} onPress={startFocusLock} color={theme.colors.diamond} disabled={focusVisible} />
-      </PixelSlot>
-      <PixelSlot>
-        <Text style={hudLabelText}>GAME TIME BANK</Text>
-        <Text style={[hudValueText, { color: theme.colors.diamond }]}>
-          {formatClock(unlockedSeconds)} UNLOCKED
-        </Text>
-        <Text style={[captionText, { marginBottom: theme.spacing.sm }]}>
-          Spending counts down in real time. At 00:00 the lock triggers.
-        </Text>
-        <PixelButton
-          label={gameTimerVisible ? `STOP (${formatClock(unlockedSeconds)})` : `USE GAME TIME (${formatClock(unlockedSeconds)})`}
-          onPress={gameTimerVisible ? stopGameTime : startGameTime}
-          color={theme.colors.gold}
-        />
-      </PixelSlot>
-    </PixelCard>
-  );
-
-  const renderFocusOverlay = () => (
-    <Modal visible={focusVisible} transparent animationType="fade">
-      <View style={{ flex: 1, backgroundColor: theme.colors.overlayScrim, justifyContent: 'center', alignItems: 'center' }}>
-        <Text style={[hudLabelText, { color: theme.colors.diamond, marginBottom: theme.spacing.md }]}>
-          FOCUS LOCK ACTIVE — DND ON
-        </Text>
-        <Text style={{ fontFamily: theme.typography.mono, fontSize: 56, fontWeight: '700', color: theme.colors.textPrimary }}>
-          {formatClock(focusSeconds)}
-        </Text>
-        <Text style={[captionText, { marginTop: theme.spacing.md, marginBottom: theme.spacing.lg }]}>
-          Stay on task, hero. The shield protects your focus.
-        </Text>
-        <View style={{ width: 200 }}>
-          <PixelButton label="ABANDON FOCUS" onPress={endFocusEarly} color={theme.colors.redstone} />
-        </View>
-      </View>
-    </Modal>
-  );
-
-  const renderGameTimeOverlay = () => (
-    <Modal visible={gameTimerVisible} transparent animationType="fade">
-      <View style={{ flex: 1, backgroundColor: theme.colors.overlayScrim, justifyContent: 'center', alignItems: 'center' }}>
-        <Text style={[hudLabelText, { color: theme.colors.gold, marginBottom: theme.spacing.md }]}>
-          GAME TIME SPENDING
-        </Text>
-        <Text style={{ fontFamily: theme.typography.mono, fontSize: 56, fontWeight: '700', color: theme.colors.gold }}>
-          {formatClock(unlockedSeconds)}
-        </Text>
-        <Text style={[captionText, { marginTop: theme.spacing.md, marginBottom: theme.spacing.lg }]}>
-          Earned minutes drain in real time. Lock hits at 00:00.
-        </Text>
-        <View style={{ width: 200 }}>
-          <PixelButton label="STOP PLAYING" onPress={stopGameTime} color={theme.colors.emerald} />
-        </View>
-      </View>
-    </Modal>
-  );
-
   if (view === 'timer') {
     return (
       <ScrollView style={{ flex: 1, backgroundColor: theme.colors.canvas }} contentContainerStyle={{ padding: theme.spacing.md }}>
-        {renderShieldCard()}
-        {renderFocusOverlay()}
-        {renderGameTimeOverlay()}
+        <PomodoroShieldView
+          unlockedSeconds={unlockedSeconds}
+          activeQuests={activeQuests}
+          onRefreshParent={refresh}
+          onFinishGameSession={finishGameSession}
+        />
       </ScrollView>
     );
   }
@@ -983,9 +839,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
         )}
       </PixelCard>
 
-      {/* Focus & game-time overlays */}
-      {renderFocusOverlay()}
-      {renderGameTimeOverlay()}
+      {/* Focus & game-time view now lives in PomodoroShieldView */}
     </ScrollView>
   );
 }
