@@ -3,7 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import { Platform, SafeAreaView, Text, View } from 'react-native';
 import { RolePinModal } from './src/components/RolePinModal';
 import { ChildQuickActions } from './src/components/ChildQuickActions';
-import { PixelButton, hudLabelText, hudTitleText } from './src/components/PixelCard';
+import { PixelButton, hudTitleText } from './src/components/PixelCard';
 import { PixelDarkTheme } from './src/theme/pixelDarkTheme';
 import { UserRole } from './src/types/database';
 import { loadAppData, syncFromSupabase } from './src/services/storageService';
@@ -128,27 +128,22 @@ export default function App() {
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.canvas }}>
       <StatusBar style="light" />
 
-      {/* Top HUD header */}
+      {/* Top HUD header — slim single-line bar */}
       <View
         style={{
           backgroundColor: theme.colors.cardSurface,
           borderBottomWidth: 2,
-          borderBottomColor: theme.colors.cardShadowBorder,
+          borderBottomColor: theme.colors.outline,
           paddingHorizontal: theme.spacing.md,
-          paddingTop: Platform.OS === 'android' ? theme.spacing.lg : theme.spacing.sm,
-          paddingBottom: theme.spacing.sm,
+          paddingTop: Platform.OS === 'android' ? theme.spacing.lg : theme.spacing.xs,
+          paddingBottom: theme.spacing.xs,
         }}
       >
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <View style={{ flex: 1 }}>
-            <Text style={hudTitleText}>
-              {role === 'child' ? `${greeting}, ${childName} 👾` : 'PARENT COMMAND CENTER 🛡️'}
-            </Text>
-            <Text style={[hudLabelText, { color: theme.colors.textMuted }]}>
-              {role === 'child' ? 'MAINQUEST: DEFEAT HOMEWORK, EARN PLAY' : 'MONITOR · REWARDS · RESEARCH'}
-            </Text>
-          </View>
-          <View style={{ width: 130, marginLeft: theme.spacing.sm }}>
+          <Text style={hudTitleText} numberOfLines={1}>
+            {role === 'child' ? `${greeting}, ${childName} 👾` : 'PARENT COMMAND CENTER 🛡️'}
+          </Text>
+          <View style={{ width: 110, marginLeft: theme.spacing.sm }}>
             <PixelButton
               label={role === 'child' ? '🛡️ PARENT' : '👾 CHILD'}
               onPress={toggleRole}
@@ -191,34 +186,43 @@ export default function App() {
         ) : null}
       </View>
 
-      {/* Bottom pixel navigation — 5 tabs per role */}
+      {/* Bottom pixel navigation — 5 tabs per role, game-sized touch targets */}
       <View
         style={{
           flexDirection: 'row',
           backgroundColor: theme.colors.cardSurface,
           borderTopWidth: 2,
           borderTopColor: theme.colors.outline,
+          paddingBottom: theme.spacing.xs,
         }}
       >
         {(role === 'child'
           ? [
-              { key: 'dashboard', label: '🏠 DASH' },
-              { key: 'story', label: '🗺️ STORY' },
-              { key: 'reward', label: '🎁 REWARD' },
-              { key: 'logs', label: '📜 LOGS' },
-              { key: 'settings', label: '⚙️ MENU' },
+              { key: 'dashboard', label: '🏠\nDASH' },
+              { key: 'story', label: '🗺️\nSTORY' },
+              { key: 'reward', label: '🎁\nREWARD' },
+              { key: 'logs', label: '📜\nLOGS' },
+              { key: 'settings', label: '⚙️\nMENU' },
             ]
           : [
-              { key: 'dashboard', label: '🏠 DASH' },
-              { key: 'summary', label: '📊 SUM' },
-              { key: 'reward', label: '🎁 REWARD' },
-              { key: 'guides', label: '📚 GUIDES' },
-              { key: 'settings', label: '⚙️ MENU' },
+              { key: 'dashboard', label: '🏠\nDASH' },
+              { key: 'summary', label: '📊\nSUM' },
+              { key: 'reward', label: '🎁\nREWARD' },
+              { key: 'guides', label: '📚\nGUIDES' },
+              { key: 'settings', label: '⚙️\nMENU' },
             ]
         ).map((tab) => {
           const activeTab = role === 'child' ? childTab : parentTab;
+          const isActive = activeTab === tab.key;
           return (
-            <View key={tab.key} style={{ flex: 1 }}>
+            <View
+              key={tab.key}
+              style={{
+                flex: 1,
+                borderTopWidth: 2,
+                borderTopColor: isActive ? theme.colors.gold : 'transparent',
+              }}
+            >
               <Text
                 onPress={() =>
                   role === 'child'
@@ -231,9 +235,10 @@ export default function App() {
                   fontWeight: '700',
                   letterSpacing: 1,
                   textAlign: 'center',
-                  paddingVertical: theme.spacing.md,
-                  color: activeTab === tab.key ? theme.colors.gold : theme.colors.textSecondary,
-                  backgroundColor: activeTab === tab.key ? theme.colors.slotSurface : 'transparent',
+                  paddingTop: theme.spacing.sm,
+                  paddingBottom: theme.spacing.xs,
+                  color: isActive ? theme.colors.gold : theme.colors.textSecondary,
+                  lineHeight: 16,
                 }}
               >
                 {tab.label}

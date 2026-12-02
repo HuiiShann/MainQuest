@@ -24,8 +24,10 @@ function FloatingButton({ label, color, onPress, position }: FloatingButtonProps
         backgroundColor: color,
         borderWidth: 2,
         borderColor: theme.colors.outline,
-        paddingHorizontal: theme.spacing.md,
-        paddingVertical: theme.spacing.sm,
+        paddingHorizontal: theme.spacing.lg,
+        paddingVertical: theme.spacing.md,
+        minWidth: 72,
+        alignItems: 'center',
       }}
     >
       <Text
@@ -87,8 +89,8 @@ export function ChildQuickActions({ onOpenTimer }: ChildQuickActionsProps) {
 
   return (
     <>
-      <FloatingButton label="❓ ASK" color={theme.colors.enchanted} position={{ bottom: theme.spacing.lg, left: theme.spacing.md }} onPress={() => setChatVisible(true)} />
-      <FloatingButton label="⏱ TIMER" color={theme.colors.gold} position={{ bottom: theme.spacing.lg, right: theme.spacing.md }} onPress={onOpenTimer} />
+      <FloatingButton label="❓ ASK" color={theme.colors.enchanted} position={{ bottom: 90, left: theme.spacing.md }} onPress={() => setChatVisible(true)} />
+      <FloatingButton label="⏱ TIMER" color={theme.colors.gold} position={{ bottom: 90, right: theme.spacing.md }} onPress={onOpenTimer} />
 
       <Modal visible={chatVisible} transparent animationType="slide">
         <View style={{ flex: 1, backgroundColor: theme.colors.overlayScrim, paddingTop: 60, paddingBottom: 20, paddingHorizontal: theme.spacing.md }}>
