@@ -20,7 +20,7 @@ import { SignInFormScreen } from './src/screens/SignInFormScreen';
 
 const theme = PixelDarkTheme;
 
-type ChildTab = 'dashboard' | 'story' | 'reward' | 'logs' | 'settings';
+type ChildTab = 'dashboard' | 'timer' | 'story' | 'reward' | 'logs' | 'settings';
 type ParentTab = 'dashboard' | 'summary' | 'reward' | 'guides' | 'settings';
 type EntryStage = 'splash' | 'roleSelection' | 'signInForm' | 'mainApp';
 
@@ -210,6 +210,8 @@ export default function App() {
               childName={childName}
               dailyLimitMins={dailyLimitMins}
             />
+          ) : childTab === 'timer' ? (
+            <ChildQuestScreen childName={childName} dailyLimitMins={dailyLimitMins} view="timer" />
           ) : childTab === 'story' ? (
             <TextbookNpcScreen />
           ) : childTab === 'reward' ? (
@@ -246,6 +248,7 @@ export default function App() {
         {(role === 'child'
           ? [
               { key: 'dashboard', label: '🏠\nDASH' },
+              { key: 'timer', label: '⏱\nTIMER' },
               { key: 'story', label: '🗺️\nSTORY' },
               { key: 'reward', label: '🎁\nREWARD' },
               { key: 'logs', label: '📜\nLOGS' },

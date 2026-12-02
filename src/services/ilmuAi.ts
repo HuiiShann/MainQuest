@@ -107,6 +107,29 @@ function hashString(text: string): number {
 
 const FALLBACK_SUBJECTS = ['Math', 'English', 'Science', 'General'];
 
+/**
+ * Keyword-driven subject classifier. Homework mentioning math/equations/
+ * numbers is always Math, then English, Science, and General as fallbacks.
+ * Used to normalize both AI-generated and offline fallback quest labels.
+ */
+export function normalizeSubject(subject: string, title: string): GeneratedQuest['subject'] {
+  const haystack = `${title} ${subject}`.toLowerCase();
+  if (/\b(math|maths|mathematics|algebra|equation|equations|geometry|geometric|fraction|fractions|decimal|decimals|multiplication|multiply|division|divide|subtraction|subtract|addition|add\b|arithmetic|calculus|trigonometry|number|numbers|calculate|calculation|counting|integer|integers|percentage|percentages|ratio|word problem|word problems|times table|times tables|long division)\b/.test(haystack)) {
+    return 'Math';
+  }
+  if (/\b(english|essay|essays|vocabulary|vocab|spelling|grammar|writing|read|reading|comprehension|poem|poetry|story|stories|paragraph|sentence|sentences|idiom|idioms|synonym|synonyms|literature)\b/.test(haystack)) {
+    return 'English';
+  }
+  if (/\b(science|biology|chemistry|physics|experiment|experiments|ecosystem|ecosystems|photosynthesis|cell|cells|atom|atoms|magnet|magnets|solar|planet|planets|food chain|energy|force|forces)\b/.test(haystack)) {
+    return 'Science';
+  }
+  // Bare "General" stays General; anything else unclassified is General too.
+  if (subject.trim().toLowerCase() === 'general') return 'General';
+  // Equations like "3x + 2 = 8" or standalone digits strongly imply Math.
+  if (/\d+\s*[+\-x×÷*/=]\s*\d+/.test(title)) return 'Math';
+  return 'General';
+}
+
 function localBreakdown(homeworkText: string): GeneratedQuest[] {
   const seed = hashString(homeworkText || 'homework');
   const lines = homeworkText
@@ -121,9 +144,10 @@ function localBreakdown(homeworkText: string): GeneratedQuest[] {
       ? line.slice(0, 60)
       : `Practice Set ${i + 1}`;
     const subject = FALLBACK_SUBJECTS[(seed + i) % FALLBACK_SUBJECTS.length];
+    const title = `[QUEST ${i + 1}] ${baseTitle}`;
     quests.push({
-      title: `[QUEST ${i + 1}] ${baseTitle}`,
-      subject,
+      title,
+      subject: normalizeSubject(subject, title),
       xp_coins: 10 + ((seed + i * 7) % 4) * 5, // 10–25 coins
       reward_mins: 5 + ((seed + i * 3) % 4) * 5, // 5–20 mins
     });
@@ -245,31 +269,47 @@ export async function breakdownHomework(
   if (raw) {
     const parsed = safeParse<{ quests: GeneratedQuest[] }>(raw);
     if (parsed?.quests?.length) {
-      return parsed.quests.slice(0, 5);
+      return parsed.quests.slice(0, 5).map((q) => ({
+        ...q,
+        subject: normalizeSubject(q.subject ?? 'General', q.title ?? ''),
+      }));
     }
   }
   return localBreakdown(homeworkText);
 }
 
-/** Verify a homework photo. Uses vision if the model supports it, falls back gracefully. */
+/**
+ * Verify homework proof photo(s). Uses vision if the model supports it, falls
+ * back gracefully. Accepts 1+ staged photos sent together in one request.
+ * The check is practical: genuine handwritten/completed schoolwork must be
+ * visible (not blank paper, walls/ceilings, or random screens), but showing
+ * fewer pages than a long quest description mentions is NOT penalized.
+ */
 export async function verifyHomeworkPhoto(
   questTitle: string,
-  base64Image: string,
+  base64Images: string[],
 ): Promise<VerificationResult> {
+  const images = base64Images.filter(Boolean);
   const system =
-    'You verify whether a student homework photo shows completed work for the given quest. ' +
-    'Reply ONLY with JSON: {"verified":boolean,"feedback":string}. feedback is one encouraging sentence for kids.';
-  const dataUrl = `data:image/jpeg;base64,${base64Image}`;
+    'You verify whether student homework photo(s) show completed schoolwork for the given quest. ' +
+    'Reply ONLY with JSON: {"verified":boolean,"feedback":string}. feedback is one encouraging sentence for kids. ' +
+    'Verify practically: pass when genuine handwritten or completed schoolwork is clearly visible in at least one photo. ' +
+    'Reject blank paper, walls, ceilings, floors, random objects, or unrelated screenshots. ' +
+    'Do NOT fail just because fewer pages are shown than the quest description mentions — partial proof of real completed work passes.';
+  const dataUrls = images.map((b64) => `data:image/jpeg;base64,${b64}`);
 
-  // Attempt vision-capable completion first.
+  // Attempt vision-capable completion first (all staged photos in one message).
   const raw = await chatCompletion(
     [
       { role: 'system', content: system },
       {
         role: 'user',
         content: [
-          { type: 'text', text: `Quest: "${questTitle}". Is the homework completed?` },
-          { type: 'image_url', image_url: { url: dataUrl } },
+          {
+            type: 'text',
+            text: `Quest: "${questTitle}". ${images.length} proof photo(s) attached. Is the homework completed?`,
+          },
+          ...dataUrls.map((url) => ({ type: 'image_url', image_url: { url } })),
         ],
       },
     ],
