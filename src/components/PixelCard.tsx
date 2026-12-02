@@ -50,7 +50,7 @@ export function PixelCard({ title, badge, badgeColor, icon, children, style }: P
           {title ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
               {icon ? <PixelIcon name={icon} size={16} style={{ marginRight: theme.spacing.xs }} /> : null}
-              <Text style={hudTitleStyle(theme)}>{title}</Text>
+              <Text style={hudTitleStyle(theme)} numberOfLines={1}>{title}</Text>
             </View>
           ) : (
             <View />
