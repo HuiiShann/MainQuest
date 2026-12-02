@@ -18,6 +18,7 @@ import { GeneratedQuest, breakdownHomework, normalizeSubject, verifyHomeworkPhot
 import {
   addQuests,
   awardCoinsAndMinutes,
+  deleteQuest,
   loadAppData,
   syncPlaytimeToBackend,
   updateQuest,
@@ -45,6 +46,36 @@ function formatClock(totalSeconds: number): string {
   const m = Math.floor(totalSeconds / 60).toString().padStart(2, '0');
   const s = Math.floor(totalSeconds % 60).toString().padStart(2, '0');
   return `${m}:${s}`;
+}
+
+/**
+ * Pixelated loading bar: a fixed row of small square blocks that fill up as
+ * `percent` advances, with the live percentage right beside it. Matches the
+ * voxel theme via hard square blocks and theme colors.
+ */
+function PixelProgressBlocks({ percent, color }: { percent: number; color: string }) {
+  const BLOCK_COUNT = 12;
+  const BLOCK = 10; // px per square
+  const GAP = 3; // px gap between squares
+  const filled = Math.min(BLOCK_COUNT, Math.round((percent / 100) * BLOCK_COUNT));
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: theme.spacing.xs }}>
+      {Array.from({ length: BLOCK_COUNT }, (_, i) => (
+        <View
+          key={i}
+          style={{
+            width: BLOCK,
+            height: BLOCK,
+            marginRight: GAP,
+            backgroundColor: i < filled ? color : theme.colors.slotSurface,
+            borderWidth: 1,
+            borderColor: theme.colors.outline,
+          }}
+        />
+      ))}
+      <Text style={[hudLabelText, { color, marginLeft: theme.spacing.xs }]}>{Math.round(percent)}%</Text>
+    </View>
+  );
 }
 
 interface StatCell {
@@ -83,6 +114,8 @@ export const ChildQuestScreen = React.forwardRef(function ChildQuestScreen(
   /** Staged proof photos (base64 + local uri for upload), keyed by quest id. */
   const [stagedProofs, setStagedProofs] = useState<Record<string, { base64: string; uri: string }[]>>({});
   const [verifyingQuestId, setVerifyingQuestId] = useState<string | null>(null);
+  /** 0–100 fake-but-smooth progress shown while a verification request runs. */
+  const [verifyProgress, setVerifyProgress] = useState(0);
   const [snappingQuestId, setSnappingQuestId] = useState<string | null>(null);
   const [pickingQuestId, setPickingQuestId] = useState<string | null>(null);
   const [shieldChooserVisible, setShieldChooserVisible] = useState(false);
@@ -91,6 +124,13 @@ export const ChildQuestScreen = React.forwardRef(function ChildQuestScreen(
   const toggleFolder = (subject: string) => {
     setCollapsedFolders((prev) => ({ ...prev, [subject]: !prev[subject] }));
   };
+
+  // ---------------- Quest edit / delete state ----------------
+  const [editingQuestId, setEditingQuestId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editSubject, setEditSubject] = useState('General');
+  const [editCoins, setEditCoins] = useState('10');
+  const [editMins, setEditMins] = useState('5');
 
   const [focusVisible, setFocusVisible] = useState(false);
   const [focusSeconds, setFocusSeconds] = useState(FOCUS_SECONDS);
@@ -119,6 +159,19 @@ export const ChildQuestScreen = React.forwardRef(function ChildQuestScreen(
   };
 
   useEffect(() => stopTimers, []);
+
+  // ---------------- Verification progress ticker ----------------
+  // Creeps toward 90% while the AI request runs, then verifyProof sets 100%
+  // in its finally block. Uses 250ms ticks with decreasing increments so the
+  // bar feels smooth without promising real progress.
+  useEffect(() => {
+    if (!verifyingQuestId) return;
+    setVerifyProgress(5);
+    const ticker = setInterval(() => {
+      setVerifyProgress((prev) => (prev < 90 ? prev + Math.max(1, Math.round((90 - prev) / 12)) : prev));
+    }, 250);
+    return () => clearInterval(ticker);
+  }, [verifyingQuestId]);
 
   // ---------------- Focus lock ----------------
   const startFocusLock = () => {
@@ -344,11 +397,19 @@ export const ChildQuestScreen = React.forwardRef(function ChildQuestScreen(
       return;
     }
     setVerifyingQuestId(quest.id);
+    setVerifyProgress(5);
     try {
-      const verdict = await verifyHomeworkPhoto(
+      const outcome = await verifyHomeworkPhoto(
         quest.title,
         staged.map((p) => p.base64),
       );
+      const verdict = outcome.result;
+      const sourceNote =
+        outcome.source === 'offline-fallback'
+          ? '\n\n(Offline check — AI was unreachable, graded locally.)'
+          : outcome.source === 'ai-text-fallback'
+            ? '\n\n(Verified without vision — the AI model could not see the photos.)'
+            : '';
       // Upload the last photo for the cloud proof record (local-first storage).
       const lastPhoto = staged[staged.length - 1];
       const proofUrl = await uploadHomeworkProof(lastPhoto.uri, quest.id, lastPhoto.base64);
@@ -363,18 +424,67 @@ export const ChildQuestScreen = React.forwardRef(function ChildQuestScreen(
         await refresh();
         Alert.alert(
           '✅ QUEST VERIFIED!',
-          `${verdict.feedback}\n\n+${quest.xp_coins} coins, +${quest.reward_mins} game minutes unlocked!`,
+          `${verdict.feedback}${sourceNote}\n\n+${quest.xp_coins} coins, +${quest.reward_mins} game minutes unlocked!`,
         );
       } else {
         // Keep the staged photos so the child can add/retry without re-snapping.
         await refresh();
-        Alert.alert('❌ NOT VERIFIED', `${verdict.feedback}\n\nYou can add or retake photos and submit again.`);
+        Alert.alert('❌ NOT VERIFIED', `${verdict.feedback}${sourceNote}\n\nYou can add or retake photos and submit again.`);
       }
     } catch {
       Alert.alert('VERIFY FAILED', 'Something went wrong. Try submitting again.');
     } finally {
+      setVerifyProgress(100);
       setVerifyingQuestId(null);
     }
+  };
+
+  // ---------------- Quest editing & deletion ----------------
+  const startEditQuest = (quest: Quest) => {
+    setEditingQuestId(quest.id);
+    setEditTitle(quest.title);
+    setEditSubject(quest.subject);
+    setEditCoins(String(quest.xp_coins));
+    setEditMins(String(quest.reward_mins));
+  };
+
+  const saveEditedQuest = async () => {
+    if (!editingQuestId) return;
+    const title = editTitle.trim();
+    if (!title) {
+      Alert.alert('TITLE NEEDED', 'The quest needs a title.');
+      return;
+    }
+    const coins = Math.max(1, Math.round(Number(editCoins) || 0));
+    const mins = Math.max(0, Math.round(Number(editMins) || 0));
+    await updateQuest(editingQuestId, {
+      title,
+      subject: normalizeSubject(editSubject, title),
+      xp_coins: coins,
+      reward_mins: mins,
+    });
+    setEditingQuestId(null);
+    await refresh();
+    Alert.alert('QUEST UPDATED', 'Your quest has been reforged.');
+  };
+
+  const confirmDeleteQuest = (quest: Quest) => {
+    Alert.alert(
+      '🗑 DELETE QUEST?',
+      `"${quest.title.slice(0, 60)}" will be removed permanently.`,
+      [
+        { text: 'CANCEL', style: 'cancel' },
+        {
+          text: 'DELETE',
+          style: 'destructive',
+          onPress: async () => {
+            clearStagedProofs(quest.id);
+            await deleteQuest(quest.id);
+            await refresh();
+          },
+        },
+      ],
+    );
   };
 
   const verifiedCount = quests.filter((q) => q.status === 'verified').length;
@@ -595,46 +705,157 @@ export const ChildQuestScreen = React.forwardRef(function ChildQuestScreen(
               : 'All quests verified — check the LOGS tab for your trophies!'}
           </Text>
         ) : (
-          (() => {
-            const grouped = new Map<string, Quest[]>();
-            for (const q of activeQuests) {
-              const subj = normalizeSubject(q.subject, q.title);
-              const list = grouped.get(subj);
-              if (list) list.push(q);
-              else grouped.set(subj, [q]);
-            }
-            const orderedSubjects = [
-              ...SUBJECT_ORDER.filter((s) => grouped.has(s)),
-              ...Array.from(grouped.keys()).filter(
-                (s) => !(SUBJECT_ORDER as readonly string[]).includes(s),
-              ),
-            ];
-            return orderedSubjects.map((subj) => {
-              const subjectQuests = grouped.get(subj) ?? [];
-              const collapsed = Boolean(collapsedFolders[subj]);
-              const meta = SUBJECT_META[subj] ?? { icon: '📘', color: theme.colors.gold };
+          activeQuests.map((quest) => {
+            const staged = stagedProofs[quest.id] ?? [];
+            const busy = snappingQuestId !== null || pickingQuestId !== null || verifyingQuestId !== null;
+            const isVerifying = verifyingQuestId === quest.id;
+            const isEditing = editingQuestId === quest.id;
+            if (isEditing) {
               return (
-                <View key={subj} style={{ marginTop: theme.spacing.sm }}>
-                  <Pressable
-                    onPress={() => toggleFolder(subj)}
-                    style={{
-                      flexDirection: 'row',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      backgroundColor: theme.colors.slotSurface,
-                      borderWidth: 2,
-                      borderColor: meta.color,
-                      paddingHorizontal: theme.spacing.sm,
-                      paddingVertical: theme.spacing.xs,
-                      marginBottom: collapsed ? 0 : theme.spacing.xs,
-                    }}
-                  >
-                    <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-                      <Text style={[hudTitleText, { color: meta.color }]}>
-                        {collapsed ? '📁' : '📂'} {meta.icon} {subj.toUpperCase()}
-                      </Text>
+                <PixelSlot key={quest.id}>
+                  <Text style={[hudLabelText, { color: theme.colors.enchanted }]}>✏️ EDIT QUEST</Text>
+                  <TextInput
+                    value={editTitle}
+                    onChangeText={setEditTitle}
+                    multiline
+                    placeholder="Quest title"
+                    placeholderTextColor={theme.colors.textMuted}
+                    style={[
+                      bodyText,
+                      {
+                        backgroundColor: theme.colors.slotSurface,
+                        borderWidth: 2,
+                        borderTopColor: theme.colors.slotShadowBorder,
+                        borderLeftColor: theme.colors.slotShadowBorder,
+                        borderBottomColor: theme.colors.slotHighlightBorder,
+                        borderRightColor: theme.colors.slotHighlightBorder,
+                        color: theme.colors.textPrimary,
+                        padding: theme.spacing.sm,
+                        marginTop: theme.spacing.xs,
+                      },
+                    ]}
+                  />
+                  <TextInput
+                    value={editSubject}
+                    onChangeText={setEditSubject}
+                    placeholder="Subject (Math, English, Science, General)"
+                    placeholderTextColor={theme.colors.textMuted}
+                    style={[
+                      bodyText,
+                      {
+                        backgroundColor: theme.colors.slotSurface,
+                        borderWidth: 2,
+                        borderTopColor: theme.colors.slotShadowBorder,
+                        borderLeftColor: theme.colors.slotShadowBorder,
+                        borderBottomColor: theme.colors.slotHighlightBorder,
+                        borderRightColor: theme.colors.slotHighlightBorder,
+                        color: theme.colors.textPrimary,
+                        padding: theme.spacing.sm,
+                        marginTop: theme.spacing.xs,
+                      },
+                    ]}
+                  />
+                  <View style={{ flexDirection: 'row', marginTop: theme.spacing.xs }}>
+                    <View style={{ flex: 1, marginRight: theme.spacing.xs }}>
+                      <TextInput
+                        value={editCoins}
+                        onChangeText={setEditCoins}
+                        keyboardType="number-pad"
+                        placeholder="Coins"
+                        placeholderTextColor={theme.colors.textMuted}
+                        style={[
+                          bodyText,
+                          {
+                            backgroundColor: theme.colors.slotSurface,
+                            borderWidth: 2,
+                            borderTopColor: theme.colors.slotShadowBorder,
+                            borderLeftColor: theme.colors.slotShadowBorder,
+                            borderBottomColor: theme.colors.slotHighlightBorder,
+                            borderRightColor: theme.colors.slotHighlightBorder,
+                            color: theme.colors.textPrimary,
+                            padding: theme.spacing.sm,
+                          },
+                        ]}
+                      />
                     </View>
-                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                    <View style={{ flex: 1 }}>
+                      <TextInput
+                        value={editMins}
+                        onChangeText={setEditMins}
+                        keyboardType="number-pad"
+                        placeholder="Game mins"
+                        placeholderTextColor={theme.colors.textMuted}
+                        style={[
+                          bodyText,
+                          {
+                            backgroundColor: theme.colors.slotSurface,
+                            borderWidth: 2,
+                            borderTopColor: theme.colors.slotShadowBorder,
+                            borderLeftColor: theme.colors.slotShadowBorder,
+                            borderBottomColor: theme.colors.slotHighlightBorder,
+                            borderRightColor: theme.colors.slotHighlightBorder,
+                            color: theme.colors.textPrimary,
+                            padding: theme.spacing.sm,
+                          },
+                        ]}
+                      />
+                    </View>
+                  </View>
+                  <View style={{ flexDirection: 'row', marginTop: theme.spacing.xs }}>
+                    <View style={{ flex: 1, marginRight: theme.spacing.xs }}>
+                      <PixelButton
+                        label="✕ CANCEL"
+                        onPress={() => setEditingQuestId(null)}
+                        color={theme.colors.slotSurface}
+                        textStyle={{ color: theme.colors.textPrimary }}
+                        style={{ marginBottom: 0 }}
+                      />
+                    </View>
+                    <View style={{ flex: 2 }}>
+                      <PixelButton
+                        label="💾 SAVE QUEST"
+                        onPress={saveEditedQuest}
+                        color={theme.colors.emerald}
+                        style={{ marginBottom: 0 }}
+                      />
+                    </View>
+                  </View>
+                </PixelSlot>
+              );
+            }
+            return (
+              <PixelSlot key={quest.id}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Text style={[hudTitleText, { flex: 1, fontSize: theme.typography.body }]} numberOfLines={2}>
+                    {quest.status === 'rejected' ? '❌ ' : '⬜ '}
+                    {quest.title}
+                  </Text>
+                  <View style={{ backgroundColor: theme.colors.enchantedDeep, paddingHorizontal: theme.spacing.xs, marginLeft: theme.spacing.xs }}>
+                    <Text style={[hudLabelText, { color: theme.colors.enchanted }]}>{normalizeSubject(quest.subject, quest.title)}</Text>
+                  </View>
+                </View>
+                <Text style={[captionText, { marginTop: 2 }]}>
+                  💰 {quest.xp_coins} coins · ⏱ +{quest.reward_mins} mins
+                </Text>
+                {quest.ai_feedback ? <Text style={[captionText, { color: theme.colors.textSecondary, marginTop: 2 }]}>{quest.ai_feedback}</Text> : null}
+                {quest.status === 'rejected' ? (
+                  <Text style={[captionText, { color: theme.colors.redstone, marginTop: 2 }]}>
+                    Add or retake photos, then submit proof again.
+                  </Text>
+                ) : null}
+
+                {/* Pixelated verification progress — shown only while checking */}
+                {isVerifying ? (
+                  <PixelProgressBlocks percent={verifyProgress} color={theme.colors.enchanted} />
+                ) : null}
+
+                {/* Staged proof photos — removable before submission */}
+                {staged.length > 0 ? (
+                  <View style={{ marginTop: theme.spacing.xs }}>
+                    <Text style={[hudLabelText, { color: theme.colors.emerald }]}>
+                      📎 {staged.length} PHOTO{staged.length === 1 ? '' : 'S'} STAGED
+                    </Text>
+                    {staged.map((photo, i) => (
                       <View
                         style={{
                           backgroundColor: theme.colors.cardSurface,
