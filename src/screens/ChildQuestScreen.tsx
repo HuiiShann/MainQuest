@@ -29,6 +29,8 @@ import {
 
 const FOCUS_SECONDS = 25 * 60;
 
+const SUBJECT_ORDER = ['Math', 'English', 'Science', 'General'] as const;
+
 function formatClock(totalSeconds: number): string {
   const m = Math.floor(totalSeconds / 60).toString().padStart(2, '0');
   const s = Math.floor(totalSeconds % 60).toString().padStart(2, '0');
@@ -87,6 +89,12 @@ export const ChildQuestScreen = function ChildQuestScreen(
 ) {
   const theme = useAppTheme();
   const { hudTitleText, hudLabelText, hudValueText, bodyText, captionText } = usePixelStyles();
+  const SUBJECT_META: Record<string, { color: string }> = {
+    Math: { color: theme.colors.diamond },
+    English: { color: theme.colors.emerald },
+    Science: { color: theme.colors.enchanted },
+    General: { color: theme.colors.gold },
+  };
   const [coins, setCoins] = useState(0);
   const [unlockedSeconds, setUnlockedSeconds] = useState(0);
   const [streakDays, setStreakDays] = useState(0);
@@ -405,7 +413,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
         clearStagedProofs(quest.id);
         await refresh();
         Alert.alert(
-          '✅ QUEST VERIFIED!',
+          'QUEST VERIFIED!',
           `${verdict.feedback}${sourceNote}\n\n+${quest.xp_coins} coins, +${quest.reward_mins} game minutes unlocked!`,
         );
       } else {
@@ -663,227 +671,315 @@ export const ChildQuestScreen = function ChildQuestScreen(
               : 'All quests verified — check the LOGS tab for your trophies!'}
           </Text>
         ) : (
-          activeQuests.map((quest) => {
-            const staged = stagedProofs[quest.id] ?? [];
-            const busy = snappingQuestId !== null || pickingQuestId !== null || verifyingQuestId !== null;
-            const isVerifying = verifyingQuestId === quest.id;
-            const isEditing = editingQuestId === quest.id;
-            if (isEditing) {
-              return (
-                <PixelSlot key={quest.id}>
-                  <Text style={[hudLabelText, { color: theme.colors.enchanted }]}>EDIT QUEST</Text>
-                  <TextInput
-                    value={editTitle}
-                    onChangeText={setEditTitle}
-                    multiline
-                    placeholder="Quest title"
-                    placeholderTextColor={theme.colors.textMuted}
-                    style={[
-                      bodyText,
-                      {
-                        backgroundColor: theme.colors.slotSurface,
-                        borderWidth: 2,
-                        borderTopColor: theme.colors.slotShadowBorder,
-                        borderLeftColor: theme.colors.slotShadowBorder,
-                        borderBottomColor: theme.colors.slotHighlightBorder,
-                        borderRightColor: theme.colors.slotHighlightBorder,
-                        color: theme.colors.textPrimary,
-                        padding: theme.spacing.sm,
-                        marginTop: theme.spacing.xs,
-                      },
-                    ]}
-                  />
-                  <TextInput
-                    value={editSubject}
-                    onChangeText={setEditSubject}
-                    placeholder="Subject (Math, English, Science, General)"
-                    placeholderTextColor={theme.colors.textMuted}
-                    style={[
-                      bodyText,
-                      {
-                        backgroundColor: theme.colors.slotSurface,
-                        borderWidth: 2,
-                        borderTopColor: theme.colors.slotShadowBorder,
-                        borderLeftColor: theme.colors.slotShadowBorder,
-                        borderBottomColor: theme.colors.slotHighlightBorder,
-                        borderRightColor: theme.colors.slotHighlightBorder,
-                        color: theme.colors.textPrimary,
-                        padding: theme.spacing.sm,
-                        marginTop: theme.spacing.xs,
-                      },
-                    ]}
-                  />
-                  <View style={{ flexDirection: 'row', marginTop: theme.spacing.xs }}>
-                    <View style={{ flex: 1, marginRight: theme.spacing.xs }}>
-                      <TextInput
-                        value={editCoins}
-                        onChangeText={setEditCoins}
-                        keyboardType="number-pad"
-                        placeholder="Coins"
-                        placeholderTextColor={theme.colors.textMuted}
-                        style={[
-                          bodyText,
-                          {
-                            backgroundColor: theme.colors.slotSurface,
-                            borderWidth: 2,
-                            borderTopColor: theme.colors.slotShadowBorder,
-                            borderLeftColor: theme.colors.slotShadowBorder,
-                            borderBottomColor: theme.colors.slotHighlightBorder,
-                            borderRightColor: theme.colors.slotHighlightBorder,
-                            color: theme.colors.textPrimary,
-                            padding: theme.spacing.sm,
-                          },
-                        ]}
-                      />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <TextInput
-                        value={editMins}
-                        onChangeText={setEditMins}
-                        keyboardType="number-pad"
-                        placeholder="Game mins"
-                        placeholderTextColor={theme.colors.textMuted}
-                        style={[
-                          bodyText,
-                          {
-                            backgroundColor: theme.colors.slotSurface,
-                            borderWidth: 2,
-                            borderTopColor: theme.colors.slotShadowBorder,
-                            borderLeftColor: theme.colors.slotShadowBorder,
-                            borderBottomColor: theme.colors.slotHighlightBorder,
-                            borderRightColor: theme.colors.slotHighlightBorder,
-                            color: theme.colors.textPrimary,
-                            padding: theme.spacing.sm,
-                          },
-                        ]}
-                      />
-                    </View>
-                  </View>
-                  <View style={{ flexDirection: 'row', marginTop: theme.spacing.xs }}>
-                    <View style={{ flex: 1, marginRight: theme.spacing.xs }}>
-                      <PixelButton
-                        label="CANCEL"
-                        onPress={() => setEditingQuestId(null)}
-                        color={theme.colors.slotSurface}
-                        textStyle={{ color: theme.colors.textPrimary }}
-                        style={{ marginBottom: 0 }}
-                      />
-                    </View>
-                    <View style={{ flex: 2 }}>
-                      <PixelButton
-                        label="SAVE QUEST"
-                        onPress={saveEditedQuest}
-                        color={theme.colors.emerald}
-                        style={{ marginBottom: 0 }}
-                      />
-                    </View>
-                  </View>
-                </PixelSlot>
-              );
+
+          (() => {
+            const grouped = new Map<string, Quest[]>();
+            for (const q of activeQuests) {
+              const subj = normalizeSubject(q.subject, q.title);
+              const list = grouped.get(subj);
+              if (list) list.push(q);
+              else grouped.set(subj, [q]);
             }
-            return (
-              <PixelSlot key={quest.id}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-                    <PixelIcon name={quest.status === 'rejected' ? 'cross' : 'check'} size={14} style={{ marginRight: theme.spacing.xs }} />
-                    <Text style={[hudTitleText, { flex: 1, fontSize: theme.typography.body }]} numberOfLines={2}>
-                      {quest.title}
-                    </Text>
-                  </View>
-                  <View style={{ backgroundColor: theme.colors.enchantedDeep, paddingHorizontal: theme.spacing.xs, marginLeft: theme.spacing.xs }}>
-                    <Text style={[hudLabelText, { color: theme.colors.enchanted }]}>{normalizeSubject(quest.subject, quest.title)}</Text>
-                  </View>
-                </View>
-                <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: theme.spacing.sm }}>
-                  <PixelIcon name="coins" size={12} style={{ marginRight: 4 }} />
-                  <Text style={[captionText, { flex: 1 }]}>
-                    {quest.xp_coins} coins · +{quest.reward_mins} mins
-                  </Text>
-                </View>
-                {quest.ai_feedback ? <Text style={[captionText, { color: theme.colors.textSecondary, marginTop: theme.spacing.xs }]}>{quest.ai_feedback}</Text> : null}
-                {quest.status === 'rejected' ? (
-                  <Text style={[captionText, { color: theme.colors.redstone, marginTop: theme.spacing.xs }]}>
-                    Add or retake photos, then submit proof again.
-                  </Text>
-                ) : null}
-
-                {/* Pixelated verification progress — shown only while checking */}
-                {isVerifying ? (
-                  <PixelProgressBlocks percent={verifyProgress} color={theme.colors.enchanted} />
-                ) : null}
-
-                {/* Staged proof photos — removable before submission */}
-                {staged.length > 0 ? (
-                  <View style={{ marginTop: theme.spacing.xs }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                      <PixelIcon name="photo" size={14} style={{ marginRight: theme.spacing.xs }} />
-                      <Text style={[hudLabelText, { color: theme.colors.emerald }]}>
-                        {staged.length} PHOTO{staged.length === 1 ? '' : 'S'} STAGED
+            const orderedSubjects = [
+              ...SUBJECT_ORDER.filter((s) => grouped.has(s)),
+              ...Array.from(grouped.keys()).filter(
+                (s) => !(SUBJECT_ORDER as readonly string[]).includes(s),
+              ),
+            ];
+            return orderedSubjects.map((subj) => {
+              const subjectQuests = grouped.get(subj) ?? [];
+              const collapsed = Boolean(collapsedFolders[subj]);
+              const meta = SUBJECT_META[subj] ?? { icon: '📘', color: theme.colors.gold };
+              return (
+                <View key={subj} style={{ marginTop: theme.spacing.sm }}>
+                  <Pressable
+                    onPress={() => toggleFolder(subj)}
+                    style={{
+                      flexDirection: 'row',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      backgroundColor: theme.colors.slotSurface,
+                      borderWidth: 2,
+                      borderColor: meta.color,
+                      paddingHorizontal: theme.spacing.sm,
+                      paddingVertical: theme.spacing.xs,
+                      marginBottom: collapsed ? 0 : theme.spacing.xs,
+                    }}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                      <Text style={[hudTitleText, { color: meta.color }]}>
+                        {subj.toUpperCase()}
                       </Text>
                     </View>
-                    {staged.map((photo, i) => (
+                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                       <View
-                        key={`${i}-${photo.uri}`}
                         style={{
-                          flexDirection: 'row',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          backgroundColor: theme.colors.slotSurface,
-                          borderWidth: 2,
-                          borderColor: theme.colors.outline,
-                          padding: theme.spacing.xs,
-                          marginTop: theme.spacing.xs,
+                          backgroundColor: theme.colors.cardSurface,
+                          borderWidth: 1,
+                          borderColor: meta.color,
+                          paddingHorizontal: theme.spacing.xs,
+                          marginRight: theme.spacing.sm,
                         }}
                       >
-                        <Text style={[captionText, { flex: 1 }]} numberOfLines={1}>
-                          Photo {i + 1}
-                        </Text>
-                        <Text
-                          onPress={() => removeStagedProof(quest.id, i)}
-                          style={[hudLabelText, { color: theme.colors.redstone, marginLeft: theme.spacing.sm }]}
-                        >
-                          REMOVE
+                        <Text style={[hudLabelText, { color: meta.color }]}>
+                          {subjectQuests.length} {subjectQuests.length === 1 ? 'QUEST' : 'QUESTS'}
                         </Text>
                       </View>
-                    ))}
-                  </View>
-                ) : null}
+                      <Text style={[hudTitleText, { color: meta.color }]}>
+                        {collapsed ? '▸' : '▾'}
 
-                {/* Add/retake photos — available on pending AND rejected quests */}
-                <View style={{ flexDirection: 'row', alignItems: 'stretch', marginTop: theme.spacing.sm }}>
-                  <View style={{ flex: 1, marginRight: theme.spacing.xs }}>
-                    <PixelButton
-                      icon="camera"
-                      label={snappingQuestId === quest.id ? 'SNAPPING...' : 'SNAP PROOF'}
-                      onPress={() => snapProof(quest)}
-                      color={theme.colors.slotSurface}
-                      textStyle={{ color: theme.colors.textPrimary }}
-                      disabled={busy}
-                      style={{ marginBottom: 0, flex: 1 }}
-                    />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <PixelButton
-                      icon="photo"
-                      label={pickingQuestId === quest.id ? 'PICKING...' : 'PICK PHOTO'}
-                      onPress={() => pickProofFromLibrary(quest)}
-                      color={theme.colors.slotSurface}
-                      textStyle={{ color: theme.colors.textPrimary }}
-                      disabled={busy}
-                      style={{ marginBottom: 0, flex: 1 }}
-                    />
-                  </View>
+                      </Text>
+                    </View>
+                  </Pressable>
+
+                  {!collapsed
+                    ? subjectQuests.map((quest) => {
+                        const staged = stagedProofs[quest.id] ?? [];
+                        const busy = snappingQuestId !== null || pickingQuestId !== null || verifyingQuestId !== null;
+                        const isVerifying = verifyingQuestId === quest.id;
+                        const isEditing = editingQuestId === quest.id;
+                        if (isEditing) {
+                          return (
+                            <PixelSlot key={quest.id}>
+                              <Text style={[hudLabelText, { color: theme.colors.enchanted }]}>EDIT QUEST</Text>
+                              <TextInput
+                                value={editTitle}
+                                onChangeText={setEditTitle}
+                                multiline
+                                placeholder="Quest title"
+                                placeholderTextColor={theme.colors.textMuted}
+                                style={[
+                                  bodyText,
+                                  {
+                                    backgroundColor: theme.colors.slotSurface,
+                                    borderWidth: 2,
+                                    borderTopColor: theme.colors.slotShadowBorder,
+                                    borderLeftColor: theme.colors.slotShadowBorder,
+                                    borderBottomColor: theme.colors.slotHighlightBorder,
+                                    borderRightColor: theme.colors.slotHighlightBorder,
+                                    color: theme.colors.textPrimary,
+                                    padding: theme.spacing.sm,
+                                    marginTop: theme.spacing.xs,
+                                  },
+                                ]}
+                              />
+                              <TextInput
+                                value={editSubject}
+                                onChangeText={setEditSubject}
+                                placeholder="Subject (Math, English, Science, General)"
+                                placeholderTextColor={theme.colors.textMuted}
+                                style={[
+                                  bodyText,
+                                  {
+                                    backgroundColor: theme.colors.slotSurface,
+                                    borderWidth: 2,
+                                    borderTopColor: theme.colors.slotShadowBorder,
+                                    borderLeftColor: theme.colors.slotShadowBorder,
+                                    borderBottomColor: theme.colors.slotHighlightBorder,
+                                    borderRightColor: theme.colors.slotHighlightBorder,
+                                    color: theme.colors.textPrimary,
+                                    padding: theme.spacing.sm,
+                                    marginTop: theme.spacing.xs,
+                                  },
+                                ]}
+                              />
+                              <View style={{ flexDirection: 'row', marginTop: theme.spacing.xs }}>
+                                <View style={{ flex: 1, marginRight: theme.spacing.xs }}>
+                                  <TextInput
+                                    value={editCoins}
+                                    onChangeText={setEditCoins}
+                                    keyboardType="number-pad"
+                                    placeholder="Coins"
+                                    placeholderTextColor={theme.colors.textMuted}
+                                    style={[
+                                      bodyText,
+                                      {
+                                        backgroundColor: theme.colors.slotSurface,
+                                        borderWidth: 2,
+                                        borderTopColor: theme.colors.slotShadowBorder,
+                                        borderLeftColor: theme.colors.slotShadowBorder,
+                                        borderBottomColor: theme.colors.slotHighlightBorder,
+                                        borderRightColor: theme.colors.slotHighlightBorder,
+                                        color: theme.colors.textPrimary,
+                                        padding: theme.spacing.sm,
+                                      },
+                                    ]}
+                                  />
+                                </View>
+                                <View style={{ flex: 1 }}>
+                                  <TextInput
+                                    value={editMins}
+                                    onChangeText={setEditMins}
+                                    keyboardType="number-pad"
+                                    placeholder="Game mins"
+                                    placeholderTextColor={theme.colors.textMuted}
+                                    style={[
+                                      bodyText,
+                                      {
+                                        backgroundColor: theme.colors.slotSurface,
+                                        borderWidth: 2,
+                                        borderTopColor: theme.colors.slotShadowBorder,
+                                        borderLeftColor: theme.colors.slotShadowBorder,
+                                        borderBottomColor: theme.colors.slotHighlightBorder,
+                                        borderRightColor: theme.colors.slotHighlightBorder,
+                                        color: theme.colors.textPrimary,
+                                        padding: theme.spacing.sm,
+                                      },
+                                    ]}
+                                  />
+                                </View>
+                              </View>
+                              <View style={{ flexDirection: 'row', marginTop: theme.spacing.xs }}>
+                                <View style={{ flex: 1, marginRight: theme.spacing.xs }}>
+                                  <PixelButton
+                                    label="CANCEL"
+                                    onPress={() => setEditingQuestId(null)}
+                                    color={theme.colors.slotSurface}
+                                    textStyle={{ color: theme.colors.textPrimary }}
+                                    style={{ marginBottom: 0 }}
+                                  />
+                                </View>
+                                <View style={{ flex: 2 }}>
+                                  <PixelButton
+                                    label="SAVE QUEST"
+                                    onPress={saveEditedQuest}
+                                    color={theme.colors.emerald}
+                                    style={{ marginBottom: 0 }}
+                                  />
+                                </View>
+                              </View>
+                            </PixelSlot>
+                          );
+                        }
+                        return (
+                          <PixelSlot key={quest.id}>
+                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                                <PixelIcon name={quest.status === 'rejected' ? 'cross' : 'check'} size={14} style={{ marginRight: theme.spacing.xs }} />
+                                <Text style={[hudTitleText, { flex: 1, fontSize: theme.typography.body }]} numberOfLines={2}>
+                                  {quest.title}
+                                </Text>
+                              </View>
+                              <View style={{ backgroundColor: theme.colors.enchantedDeep, paddingHorizontal: theme.spacing.xs, marginLeft: theme.spacing.xs }}>
+                                <Text style={[hudLabelText, { color: theme.colors.enchanted }]}>{subj}</Text>
+                              </View>
+                            </View>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: theme.spacing.sm }}>
+                              <PixelIcon name="coins" size={12} style={{ marginRight: 4 }} />
+                              <Text style={[captionText, { flex: 1 }]}>
+                                {quest.xp_coins} coins · +{quest.reward_mins} mins
+                              </Text>
+                            </View>
+                            {quest.ai_feedback ? <Text style={[captionText, { color: theme.colors.textSecondary, marginTop: 2 }]}>{quest.ai_feedback}</Text> : null}
+                            {quest.status === 'rejected' ? (
+                              <Text style={[captionText, { color: theme.colors.redstone, marginTop: 2 }]}>
+                                Add or retake photos, then submit proof again.
+                              </Text>
+                            ) : null}
+
+                            {/* Pixelated verification progress — shown only while checking */}
+                            {isVerifying ? (
+                              <PixelProgressBlocks percent={verifyProgress} color={theme.colors.enchanted} />
+                            ) : null}
+
+                            {/* Staged proof photos — removable before submission */}
+                            {staged.length > 0 ? (
+                              <View style={{ marginTop: theme.spacing.xs }}>
+                                <Text style={[hudLabelText, { color: theme.colors.emerald }]}>
+                                  {staged.length} PHOTO{staged.length === 1 ? '' : 'S'} STAGED
+                                </Text>
+                                {staged.map((photo, i) => (
+                                  <View
+                                    key={`${i}-${photo.uri}`}
+                                    style={{
+                                      flexDirection: 'row',
+                                      justifyContent: 'space-between',
+                                      alignItems: 'center',
+                                      backgroundColor: theme.colors.slotSurface,
+                                      borderWidth: 2,
+                                      borderColor: theme.colors.outline,
+                                      padding: theme.spacing.xs,
+                                      marginTop: theme.spacing.xs,
+                                    }}
+                                  >
+                                    <Text style={[captionText, { flex: 1 }]} numberOfLines={1}>
+                                      Photo {i + 1}
+                                    </Text>
+                                    <Text
+                                      onPress={() => removeStagedProof(quest.id, i)}
+                                      style={[hudLabelText, { color: theme.colors.redstone, marginLeft: theme.spacing.sm }]}
+                                    >
+                                      REMOVE
+                                    </Text>
+                                  </View>
+                                ))}
+                              </View>
+                            ) : null}
+
+                            {/* Add/retake photos — available on pending AND rejected quests */}
+                            <View style={{ flexDirection: 'row', marginTop: theme.spacing.xs }}>
+                              <View style={{ flex: 1, marginRight: theme.spacing.xs }}>
+                                <PixelButton
+                                  icon="camera"
+                                                                  label={snappingQuestId === quest.id ? 'SNAPPING...' : 'SNAP PROOF'}
+                                  onPress={() => snapProof(quest)}
+                                  color={theme.colors.slotSurface}
+                                  textStyle={{ color: theme.colors.textPrimary }}
+                                  disabled={busy}
+                                  style={{ marginBottom: 0 }}
+                                />
+                              </View>
+                              <View style={{ flex: 1 }}>
+                                <PixelButton
+                                  icon="photo"
+                                                                  label={pickingQuestId === quest.id ? 'PICKING...' : 'PICK PHOTO'}
+                                  onPress={() => pickProofFromLibrary(quest)}
+                                  color={theme.colors.slotSurface}
+                                  textStyle={{ color: theme.colors.textPrimary }}
+                                  disabled={busy}
+                                  style={{ marginBottom: 0 }}
+                                />
+                              </View>
+                            </View>
+                            <PixelButton
+                              label={isVerifying ? 'VERIFYING...' : `VERIFY PROOF${staged.length > 0 ? ` (${staged.length})` : ''}`}
+                              onPress={() => verifyProof(quest)}
+                              color={theme.colors.emerald}
+                              disabled={busy || staged.length === 0}
+                              style={{ marginTop: theme.spacing.xs, marginBottom: 0 }}
+                            />
+
+                            {/* Fix typos or remove accidental quests */}
+                            <View style={{ flexDirection: 'row', marginTop: theme.spacing.xs }}>
+                              <View style={{ flex: 1, marginRight: theme.spacing.xs }}>
+                                <PixelButton
+                                  icon="question_mark" label="EDIT"
+                                  onPress={() => startEditQuest(quest)}
+                                  color={theme.colors.slotSurface}
+                                  textStyle={{ color: theme.colors.textPrimary }}
+                                  disabled={busy}
+                                  style={{ marginBottom: 0 }}
+                                />
+                              </View>
+                              <View style={{ flex: 1 }}>
+                                <PixelButton
+                                  icon="cross" label="DELETE"
+                                  onPress={() => confirmDeleteQuest(quest)}
+                                  color={theme.colors.slotSurface}
+                                  textStyle={{ color: theme.colors.redstone }}
+                                  disabled={busy}
+                                  style={{ marginBottom: 0 }}
+                                />
+                              </View>
+                            </View>
+                          </PixelSlot>
+                        );
+                      })
+                    : null}
                 </View>
-                <PixelButton
-                  label={isVerifying ? 'VERIFYING...' : `VERIFY PROOF${staged.length > 0 ? ` (${staged.length})` : ''}`}
-                  onPress={() => verifyProof(quest)}
-                  color={theme.colors.emerald}
-                  disabled={busy || staged.length === 0}
-                  style={{ marginTop: theme.spacing.sm, marginBottom: 0 }}
-                />
-              </PixelSlot>
-            );
-          })
+              );
+            });
+          })()
         )}
       </PixelCard>
 
