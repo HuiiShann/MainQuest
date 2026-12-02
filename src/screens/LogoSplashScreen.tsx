@@ -1,11 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { Animated, Text } from 'react-native';
 import { StatusBar as ExpoStatusBar } from 'expo-status-bar';
-import { PixelDarkTheme } from '../theme/pixelDarkTheme';
+import { useAppTheme } from '../theme/ThemeContext';
 import { MainQuestLogo } from '../components/MainQuestLogo';
-import { hudLabelText } from '../components/PixelCard';
+import { usePixelStyles } from '../components/PixelCard';
 
-const theme = PixelDarkTheme;
 const SPLASH_MS = 2000;
 
 interface LogoSplashScreenProps {
@@ -17,6 +16,8 @@ interface LogoSplashScreenProps {
  * then a 500ms fade-out into role selection.
  */
 export function LogoSplashScreen({ onFinished }: LogoSplashScreenProps) {
+  const theme = useAppTheme();
+  const { hudLabelText } = usePixelStyles();
   // Animated.Value is a stable imperative handle — lazy useState keeps it
   // out of refs while still creating it exactly once.
   const [opacity] = useState(() => new Animated.Value(1));

@@ -1,8 +1,7 @@
 import React from 'react';
 import { Text, View } from 'react-native';
-import { PixelDarkTheme } from '../theme/pixelDarkTheme';
+import { useAppTheme } from '../theme/ThemeContext';
 
-const theme = PixelDarkTheme;
 
 export interface PixelBarItem {
   /** Short label under the bar (already trimmed, e.g. "11-28"). */
@@ -32,9 +31,12 @@ interface PixelBarChartProps {
 export function PixelBarChart({
   items,
   maxBarHeight = 72,
-  color = theme.colors.diamond,
-  alertColor = theme.colors.redstone,
+  color,
+  alertColor,
 }: PixelBarChartProps) {
+  const theme = useAppTheme();
+  const barColor = color ?? theme.colors.diamond;
+  const alertBarColor = alertColor ?? theme.colors.redstone;
   const max = Math.max(1, ...items.map((i) => i.value));
   return (
     <View>
@@ -42,7 +44,7 @@ export function PixelBarChart({
         {items.map((item, index) => {
           const proportion = item.value / max;
           const height = Math.max(4, Math.round(proportion * maxBarHeight));
-          const barColor = item.alert ? alertColor : color;
+          const cellColor = item.alert ? alertBarColor : barColor;
           return (
             <View key={`${item.label}-${index}`} style={{ flex: 1, alignItems: 'center', marginHorizontal: 1 }}>
               <Text
@@ -62,7 +64,7 @@ export function PixelBarChart({
                   width: '78%',
                   maxWidth: 26,
                   height,
-                  backgroundColor: barColor,
+                  backgroundColor: cellColor,
                   borderTopWidth: 2,
                   borderTopColor: theme.colors.cardHighlightBorder,
                 }}

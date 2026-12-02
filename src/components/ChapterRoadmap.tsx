@@ -1,14 +1,11 @@
 import React from 'react';
-import { Dimensions, ScrollView, Text, View } from 'react-native';
-import { PixelButton, captionText, hudLabelText, hudTitleText } from '../components/PixelCard';
-import { PixelDarkTheme } from '../theme/pixelDarkTheme';
+import { ScrollView, Text, View } from 'react-native';
+import { usePixelStyles } from '../components/PixelCard';
+import { useAppTheme } from '../theme/ThemeContext';
 import { NpcChapter, NpcSubject } from '../types/database';
 
-const theme = PixelDarkTheme;
-const { width: SCREEN_W } = Dimensions.get('window');
 const NODE_SIZE = 84;
 const NODE_GAP = 26;
-const NODE_SPACING = NODE_SIZE + NODE_GAP;
 
 interface ChapterRoadmapProps {
   chapters: NpcChapter[];
@@ -21,6 +18,8 @@ interface ChapterRoadmapProps {
  * a victory flag; uncleared ones show the guarding boss.
  */
 export function ChapterRoadmap({ chapters, onEnterStage }: ChapterRoadmapProps) {
+  const theme = useAppTheme();
+  const { hudLabelText, captionText } = usePixelStyles();
   const bySubject: { subject: NpcSubject; items: NpcChapter[] }[] = [];
   for (const subject of ['Math', 'English'] as NpcSubject[]) {
     const items = chapters.filter((c) => c.subject === subject);
@@ -42,10 +41,10 @@ export function ChapterRoadmap({ chapters, onEnterStage }: ChapterRoadmapProps) 
 
   const realmLabel = (subject: string) =>
     subject === 'Math'
-      ? '🧮 MATH REALM'
+      ? 'MATH REALM'
       : subject === 'English'
-        ? '📖 ENGLISH REALM'
-        : `⚔️ ${subject.toUpperCase()} REALM`;
+        ? 'ENGLISH REALM'
+        : `${subject.toUpperCase()} REALM`;
 
   return (
     <ScrollView
@@ -128,7 +127,7 @@ export function ChapterRoadmap({ chapters, onEnterStage }: ChapterRoadmapProps) 
                               fontFamily: theme.typography.mono,
                               fontSize: 8,
                               fontWeight: '700',
-                              color: locked ? theme.colors.textMuted : '#0A1428',
+                              color: locked ? theme.colors.textMuted : theme.colors.onAccent,
                               backgroundColor: locked ? theme.colors.slotSurface : isCleared ? theme.colors.emerald : theme.colors.gold,
                               paddingHorizontal: 5,
                               paddingVertical: 3,

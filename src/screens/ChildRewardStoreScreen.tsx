@@ -1,22 +1,17 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, ScrollView, Text, View } from 'react-native';
-import {
-  PixelButton,
+import { usePixelStyles, PixelButton,
   PixelCard,
-  PixelSlot,
-  bodyText,
-  captionText,
-  hudLabelText,
-  hudTitleText,
-  hudValueText,
-} from '../components/PixelCard';
-import { PixelDarkTheme } from '../theme/pixelDarkTheme';
+  PixelIcon,
+  PixelSlot } from '../components/PixelCard';
+import { useAppTheme } from '../theme/ThemeContext';
 import { RewardRule } from '../types/database';
 import { loadAppData, spendCoins } from '../services/storageService';
 
-const theme = PixelDarkTheme;
 
 export function ChildRewardStoreScreen() {
+  const theme = useAppTheme();
+  const { hudTitleText, hudValueText, captionText } = usePixelStyles();
   const [coins, setCoins] = useState(0);
   const [rewards, setRewards] = useState<RewardRule[]>([]);
 
@@ -54,13 +49,13 @@ export function ChildRewardStoreScreen() {
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: theme.colors.canvas }} contentContainerStyle={{ padding: theme.spacing.md }}>
-      <PixelCard title="💰 COIN PURSE" badge={`${coins} COINS`} badgeColor={theme.colors.gold}>
+      <PixelCard icon="coins" title="COIN PURSE" badge={`${coins} COINS`} badgeColor={theme.colors.gold}>
         <Text style={[captionText, { color: theme.colors.textSecondary }]}>
           Earn coins by completing homework quests and clearing NPC stages, then trade them for rewards here.
         </Text>
       </PixelCard>
 
-      <PixelCard title="🎁 REWARD STORE" badge={`${rewards.length} ITEMS`} badgeColor={theme.colors.emerald}>
+      <PixelCard icon="present" title="REWARD STORE" badge={`${rewards.length} ITEMS`} badgeColor={theme.colors.emerald}>
         {rewards.length === 0 ? (
           <Text style={captionText}>No rewards stocked yet — ask your parents to add some!</Text>
         ) : (
@@ -69,13 +64,18 @@ export function ChildRewardStoreScreen() {
             return (
               <PixelSlot key={rule.id}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <Text style={[hudTitleText, { flex: 1, fontSize: theme.typography.body }]}>
-                    {rule.reward_type === 'playtime' ? '⏱ ' : '🎁 '}
-                    {rule.title}
-                  </Text>
-                  <Text style={[hudValueText, { color: theme.colors.gold, marginLeft: theme.spacing.sm }]}>
-                    {rule.cost_coins} 💰
-                  </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                    <PixelIcon name={rule.reward_type === 'playtime' ? 'timer' : 'present'} size={14} style={{ marginRight: theme.spacing.xs }} />
+                    <Text style={[hudTitleText, { flex: 1, fontSize: theme.typography.body }]} numberOfLines={2}>
+                      {rule.title}
+                    </Text>
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', marginLeft: theme.spacing.sm }}>
+                    <PixelIcon name="coins" size={12} style={{ marginRight: 4 }} />
+                    <Text style={[hudValueText, { color: theme.colors.gold }]}>
+                      {rule.cost_coins}
+                    </Text>
+                  </View>
                 </View>
                 <Text style={[captionText, { marginTop: 2, color: theme.colors.textSecondary }]}>
                   {rule.reward_type === 'playtime' && rule.playtime_mins
@@ -83,10 +83,10 @@ export function ChildRewardStoreScreen() {
                     : 'Real-world reward from parents'}
                 </Text>
                 <PixelButton
-                  label={affordable ? '🛒 REDEEM' : `🔒 NEED ${rule.cost_coins - coins} MORE`}
+                  label={affordable ? 'REDEEM' : `NEED ${rule.cost_coins - coins} MORE`}
                   onPress={() => redeem(rule)}
                   color={affordable ? theme.colors.gold : theme.colors.slotSurface}
-                  textStyle={{ color: affordable ? '#0A1428' : theme.colors.textMuted }}
+                  textStyle={{ color: affordable ? theme.colors.onAccent : theme.colors.textMuted }}
                   disabled={!affordable}
                   style={{ marginTop: theme.spacing.xs, marginBottom: 0 }}
                 />

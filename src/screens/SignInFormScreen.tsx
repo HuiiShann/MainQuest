@@ -1,19 +1,14 @@
 import React, { useState } from 'react';
 import { Alert, Platform, SafeAreaView, ScrollView, Text, TextInput, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import {
-  PixelButton,
+import { usePixelStyles, PixelButton,
   PixelCard,
-  PixelSlot,
-  bodyText,
-  captionText,
-  hudLabelText,
-} from '../components/PixelCard';
-import { PixelDarkTheme } from '../theme/pixelDarkTheme';
+  PixelSlot } from '../components/PixelCard';
+import { AppTheme } from '../theme/pixelDarkTheme';
+import { useAppTheme } from '../theme/ThemeContext';
 import { UserRole } from '../types/database';
 import { signInWithGoogleOAuth } from '../services/storageService';
 
-const theme = PixelDarkTheme;
 
 interface SignInFormScreenProps {
   role: UserRole;
@@ -23,7 +18,7 @@ interface SignInFormScreenProps {
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-const slotInputStyle = {
+const slotInputStyle = (theme: AppTheme) => ({
   backgroundColor: theme.colors.slotSurface,
   borderWidth: 2,
   borderTopColor: theme.colors.slotShadowBorder,
@@ -33,13 +28,15 @@ const slotInputStyle = {
   color: theme.colors.textPrimary,
   padding: theme.spacing.sm,
   marginBottom: theme.spacing.sm,
-} as const;
+});
 
 /**
  * Entry step 3: simple profile form (Name, Age for Child, Gmail).
  * Purely local state — no backend/auth calls yet.
  */
 export function SignInFormScreen({ role, onBack, onSubmit }: SignInFormScreenProps) {
+  const theme = useAppTheme();
+  const { hudLabelText, bodyText, captionText } = usePixelStyles();
   const [name, setName] = useState('');
   const [age, setAge] = useState('');
   const [gmail, setGmail] = useState('');
@@ -135,7 +132,7 @@ export function SignInFormScreen({ role, onBack, onSubmit }: SignInFormScreenPro
             placeholder={isChild ? "Hero's name (e.g. Little Bro)" : 'Your name (e.g. Mom / Dad)'}
             placeholderTextColor={theme.colors.textMuted}
             autoCapitalize="words"
-            style={[bodyText, slotInputStyle]}
+            style={[bodyText, slotInputStyle(theme)]}
           />
 
           {isChild ? (
@@ -148,7 +145,7 @@ export function SignInFormScreen({ role, onBack, onSubmit }: SignInFormScreenPro
                 placeholderTextColor={theme.colors.textMuted}
                 keyboardType="number-pad"
                 maxLength={2}
-                style={[bodyText, slotInputStyle]}
+                style={[bodyText, slotInputStyle(theme)]}
               />
             </View>
           ) : null}
@@ -162,7 +159,7 @@ export function SignInFormScreen({ role, onBack, onSubmit }: SignInFormScreenPro
             keyboardType="email-address"
             autoCapitalize="none"
             autoCorrect={false}
-            style={[bodyText, slotInputStyle]}
+            style={[bodyText, slotInputStyle(theme)]}
           />
 
           <PixelButton

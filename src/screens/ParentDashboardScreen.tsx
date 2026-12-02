@@ -1,24 +1,18 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
 import { PixelBarChart } from '../components/PixelBarChart';
-import {
-  PixelButton,
+import { usePixelStyles, PixelButton,
   PixelCard,
+  PixelIcon,
   PixelProgressBar,
-  PixelSlot,
-  bodyText,
-  captionText,
-  hudLabelText,
-  hudTitleText,
-  hudValueText,
-} from '../components/PixelCard';
-import { PixelDarkTheme } from '../theme/pixelDarkTheme';
+  PixelSlot } from '../components/PixelCard';
+import { AppTheme } from '../theme/pixelDarkTheme';
+import { useAppTheme } from '../theme/ThemeContext';
 import { ExpertArticle, Quest, RewardRule } from '../types/database';
 import { addRewardRule, loadAppData, syncFromSupabase } from '../services/storageService';
 import { AnalyticsSummary, fetchParentAnalytics } from '../services/analyticsService';
 import { getTodayGameLogs, getTodayGameMinutes } from '../native/androidMonitor';
 
-const theme = PixelDarkTheme;
 
 type AnalyticsRange = 7 | 30;
 export type ParentSection = 'dashboard' | 'summary' | 'reward' | 'guides' | 'settings';
@@ -34,6 +28,8 @@ export function ParentDashboardScreen({
   activeSection?: ParentSection;
   onLogOut?: () => void;
 }) {
+  const theme = useAppTheme();
+  const { hudTitleText, hudLabelText, hudValueText, bodyText, captionText } = usePixelStyles();
   const [quests, setQuests] = useState<Quest[]>([]);
   const [articles, setArticles] = useState<ExpertArticle[]>([]);
   const [rewards, setRewards] = useState<RewardRule[]>([]);
@@ -138,8 +134,11 @@ export function ParentDashboardScreen({
         </PixelSlot>
         {gameLogs.map((log) => (
           <PixelSlot key={log.app_name}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-              <Text style={bodyText}>🎮 {log.app_name}</Text>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <PixelIcon name="controller" size={14} style={{ marginRight: theme.spacing.xs }} />
+                <Text style={bodyText}>{log.app_name}</Text>
+              </View>
               <Text style={[bodyText, { color: theme.colors.gold }]}>{log.minutes_used}m</Text>
             </View>
           </PixelSlot>
@@ -151,7 +150,7 @@ export function ParentDashboardScreen({
           ) : (
             pending.slice(0, 5).map((q) => (
               <Text key={q.id} style={[captionText, { color: theme.colors.gold }]}>
-                ⬜ {q.title}
+                {q.title}
               </Text>
             ))
           )}
@@ -168,7 +167,7 @@ export function ParentDashboardScreen({
               label="7-DAY VIEW"
               onPress={() => setAnalyticsRange(7)}
               color={analyticsRange === 7 ? theme.colors.diamond : theme.colors.slotSurface}
-              textStyle={{ color: analyticsRange === 7 ? '#0A1428' : theme.colors.textSecondary }}
+              textStyle={{ color: analyticsRange === 7 ? theme.colors.onAccent : theme.colors.textSecondary }}
               style={{ marginBottom: 0 }}
             />
           </View>
@@ -177,7 +176,7 @@ export function ParentDashboardScreen({
               label="30-DAY VIEW"
               onPress={() => setAnalyticsRange(30)}
               color={analyticsRange === 30 ? theme.colors.diamond : theme.colors.slotSurface}
-              textStyle={{ color: analyticsRange === 30 ? '#0A1428' : theme.colors.textSecondary }}
+              textStyle={{ color: analyticsRange === 30 ? theme.colors.onAccent : theme.colors.textSecondary }}
               style={{ marginBottom: 0 }}
             />
           </View>
@@ -232,7 +231,7 @@ export function ParentDashboardScreen({
                 }))}
               />
               <Text style={[captionText, { marginTop: theme.spacing.xs }]}>
-                🚨 red bars = overtime days · limit {dailyLimitMins} min/day
+                Red bars = overtime days · limit {dailyLimitMins} min/day
               </Text>
             </PixelSlot>
             <PixelSlot>
@@ -240,7 +239,7 @@ export function ParentDashboardScreen({
               {analytics.days.slice(-Math.min(analyticsRange, 14)).map((d) => (
                 <View key={d.day} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                   <Text style={captionText}>
-                    {d.overtime_alerts > 0 ? '🚨 ' : '🎮 '}
+                    {d.overtime_alerts > 0 ? '! ' : ''}
                     {d.day.slice(5)}
                   </Text>
                   <Text style={[captionText, { color: d.overtime_alerts > 0 ? theme.colors.redstone : theme.colors.textSecondary }]}>
@@ -260,21 +259,29 @@ export function ParentDashboardScreen({
           <Text style={[hudValueText, { color: theme.colors.diamond }]}>{Math.round(disciplineScore * 100)}/100</Text>
           <PixelProgressBar value={disciplineScore * 100} max={100} color={theme.colors.diamond} />
         </PixelSlot>
-        <Text style={captionText}>Current coin balance: 💰 {coins}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <PixelIcon name="coins" size={12} style={{ marginRight: 4 }} />
+          <Text style={captionText}>Current coin balance: {coins}</Text>
+        </View>
       </PixelCard>
       ) : null}
 
       {/* Custom reward rules */}
       {activeSection === 'reward' ? (
-      <PixelCard title="CUSTOM REWARD RULES" badge={`${rewards.length} ACTIVE`} badgeColor={theme.colors.gold}>
+      <PixelCard icon="present" title="CUSTOM REWARD RULES" badge={`${rewards.length} ACTIVE`} badgeColor={theme.colors.gold}>
         {rewards.map((rule) => (
           <PixelSlot key={rule.id}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-              <Text style={[bodyText, { flex: 1, color: theme.colors.textPrimary }]} numberOfLines={2}>
-                {rule.reward_type === 'playtime' ? '⏱ ' : '🎁 '}
-                {rule.title}
-              </Text>
-              <Text style={[hudValueText, { fontSize: 14, marginLeft: theme.spacing.sm }]}>{rule.cost_coins} 💰</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                <PixelIcon name={rule.reward_type === 'playtime' ? 'timer' : 'present'} size={14} style={{ marginRight: theme.spacing.xs }} />
+                <Text style={[bodyText, { flex: 1, color: theme.colors.textPrimary }]} numberOfLines={2}>
+                  {rule.title}
+                </Text>
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', marginLeft: theme.spacing.sm }}>
+                <PixelIcon name="coins" size={12} style={{ marginRight: 4 }} />
+                <Text style={[hudValueText, { fontSize: 14 }]}>{rule.cost_coins}</Text>
+              </View>
             </View>
             {rule.reward_type === 'playtime' && rule.playtime_mins ? (
               <Text style={captionText}>Unlocks +{rule.playtime_mins} game minutes</Text>
@@ -289,7 +296,7 @@ export function ParentDashboardScreen({
           onChangeText={setRuleTitle}
           placeholder="Reward title (e.g. Ice cream trip)"
           placeholderTextColor={theme.colors.textMuted}
-          style={[bodyText, slotInputStyle]}
+          style={[bodyText, slotInputStyle(theme)]}
         />
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
           <View style={{ flex: 1, marginRight: theme.spacing.sm }}>
@@ -299,7 +306,7 @@ export function ParentDashboardScreen({
               placeholder="Cost coins"
               placeholderTextColor={theme.colors.textMuted}
               keyboardType="number-pad"
-              style={[bodyText, slotInputStyle]}
+              style={[bodyText, slotInputStyle(theme)]}
             />
           </View>
           <View style={{ flex: 1 }}>
@@ -309,7 +316,7 @@ export function ParentDashboardScreen({
               placeholder="Playtime mins (optional)"
               placeholderTextColor={theme.colors.textMuted}
               keyboardType="number-pad"
-              style={[bodyText, slotInputStyle]}
+              style={[bodyText, slotInputStyle(theme)]}
             />
           </View>
         </View>
@@ -362,7 +369,7 @@ export function ParentDashboardScreen({
   );
 }
 
-const slotInputStyle = {
+const slotInputStyle = (theme: AppTheme) => ({
   backgroundColor: theme.colors.slotSurface,
   borderWidth: 2,
   borderTopColor: theme.colors.slotShadowBorder,
@@ -372,4 +379,4 @@ const slotInputStyle = {
   color: theme.colors.textPrimary,
   padding: theme.spacing.sm,
   marginBottom: theme.spacing.sm,
-} as const;
+});

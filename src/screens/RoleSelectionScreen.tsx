@@ -1,12 +1,11 @@
 import React from 'react';
 import { SafeAreaView, ScrollView, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { PixelButton, PixelCard, PixelSlot, hudLabelText } from '../components/PixelCard';
-import { PixelDarkTheme } from '../theme/pixelDarkTheme';
+import { usePixelStyles, PixelButton, PixelCard, PixelSlot } from '../components/PixelCard';
+import { useAppTheme } from '../theme/ThemeContext';
 import { UserRole } from '../types/database';
 import { MainQuestLogo } from '../components/MainQuestLogo';
 
-const theme = PixelDarkTheme;
 
 interface RoleSelectionScreenProps {
   onSelectRole: (role: UserRole) => void;
@@ -17,6 +16,8 @@ interface RoleSelectionScreenProps {
  * straight to the info form.
  */
 export function RoleSelectionScreen({ onSelectRole }: RoleSelectionScreenProps) {
+  const theme = useAppTheme();
+  const { hudLabelText } = usePixelStyles();
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.canvas }}>
       <StatusBar style="light" />
