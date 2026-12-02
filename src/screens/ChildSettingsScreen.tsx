@@ -59,7 +59,7 @@ export function ChildSettingsScreen({ childName, onLogOut, activeThemeId, onThem
         </PixelSlot>
       </PixelCard>
 
-      <PixelCard icon="question_mark" title="SETTINGS" badge="APP" badgeColor={theme.colors.enchanted}>
+      <PixelCard icon="gear" title="SETTINGS" badge="APP" badgeColor={theme.colors.enchanted}>
         <PixelSlot>
           <Text style={[bodyText, { color: theme.colors.textSecondary }]}>
             MainQuest v1.0 · Built for the ILMU AI Hackathon

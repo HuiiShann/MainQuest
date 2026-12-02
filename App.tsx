@@ -239,7 +239,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
           </View>
           <View style={{ width: 110, marginLeft: theme.spacing.sm }}>
             <PixelButton
-              icon="sword"
+              icon="shield"
               label={role === 'child' ? 'PARENT' : 'CHILD'}
               onPress={toggleRole}
               color={role === 'child' ? theme.colors.enchanted : theme.colors.emerald}
@@ -293,19 +293,19 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
       >
         {(role === 'child'
           ? [
-              { key: 'dashboard', label: 'DASH', icon: 'old_script' },
+              { key: 'dashboard', label: 'DASH', icon: 'home' },
               { key: 'timer', label: 'TIMER', icon: 'timer' },
               { key: 'story', label: 'STORY', icon: 'map' },
               { key: 'reward', label: 'REWARD', icon: 'present' },
               { key: 'logs', label: 'LOGS', icon: 'abacus' },
-              { key: 'settings', label: 'MENU', icon: 'question_mark' },
+              { key: 'settings', label: 'MENU', icon: 'gear' },
             ]
           : [
-              { key: 'dashboard', label: 'DASH', icon: 'old_script' },
+              { key: 'dashboard', label: 'DASH', icon: 'home' },
               { key: 'summary', label: 'SUM', icon: 'abacus' },
               { key: 'reward', label: 'REWARD', icon: 'present' },
               { key: 'guides', label: 'GUIDES', icon: 'map' },
-              { key: 'settings', label: 'MENU', icon: 'question_mark' },
+              { key: 'settings', label: 'MENU', icon: 'gear' },
             ]
         ).map((tab) => {
           const activeTab = role === 'child' ? childTab : parentTab;

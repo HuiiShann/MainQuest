@@ -48,14 +48,14 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: () => void }) 
         {verified.length === 0 ? (
           <PixelSlot>
             <Text style={captionText}>No completed quests yet — your legend starts on the Dashboard!</Text>
-            <PixelButton icon="sword" label="GO TO QUESTS" onPress={onGoToQuests} color={theme.colors.enchanted} style={{ marginTop: theme.spacing.xs, marginBottom: 0 }} />
+            <PixelButton icon="check" label="GO TO QUESTS" onPress={onGoToQuests} color={theme.colors.enchanted} style={{ marginTop: theme.spacing.xs, marginBottom: 0 }} />
           </PixelSlot>
         ) : (
           verified.map((q) => (
             <PixelSlot key={q.id}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-                  <PixelIcon name="sword" size={14} style={{ marginRight: theme.spacing.xs }} />
+                  <PixelIcon name="check" size={14} style={{ marginRight: theme.spacing.xs }} />
                   <Text style={[{ flex: 1, fontSize: theme.typography.body }]} numberOfLines={1}>
                     {q.title}
                   </Text>
@@ -76,7 +76,7 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: () => void }) 
       </PixelCard>
 
       {rejected.length > 0 ? (
-        <PixelCard icon="question_mark" title="FAILED QUESTS" badge={`${rejected.length}`} badgeColor={theme.colors.redstone}>
+        <PixelCard icon="cross" title="FAILED QUESTS" badge={`${rejected.length}`} badgeColor={theme.colors.redstone}>
           {rejected.map((q) => (
             <PixelSlot key={q.id}>
               <Text style={[{ fontSize: theme.typography.body }]} numberOfLines={1}>

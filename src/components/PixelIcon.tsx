@@ -22,6 +22,13 @@ const SPRITES = {
   old_script: require('../../assets/old_script.png'),
   abacus: require('../../assets/abacus.png'),
   pixel_monster: require('../../assets/pixel_monster.png'),
+  check: require('../../assets/check.png'),
+  cross: require('../../assets/cross.png'),
+  gear: require('../../assets/gear.png'),
+  home: require('../../assets/home.png'),
+  shield: require('../../assets/shield.png'),
+  hourglass: require('../../assets/hourglass.png'),
+  wizard: require('../../assets/wizard.png'),
 } as const;
 
 export type PixelIconName = keyof typeof SPRITES;

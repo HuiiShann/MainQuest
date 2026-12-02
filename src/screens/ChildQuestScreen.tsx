@@ -361,13 +361,13 @@ export const ChildQuestScreen = function ChildQuestScreen(
   // ---- Render helpers shared by the dashboard and timer views ----
 
   const renderShieldCard = () => (
-    <PixelCard icon="timer" title="FOCUS & PLAYTIME SHIELD" badge="SHIELD v2" badgeColor={theme.colors.diamond}>
+    <PixelCard icon="shield" title="FOCUS & PLAYTIME SHIELD" badge="SHIELD v2" badgeColor={theme.colors.diamond}>
       <PixelSlot>
         <Text style={hudLabelText}>FOCUS LOCK — DIAMOND MODE</Text>
         <Text style={[captionText, { marginBottom: theme.spacing.sm }]}>
           25-minute deep-focus session with Do-Not-Disturb enabled.
         </Text>
-        <PixelButton icon="timer" label={`FOCUS LOCK (25M)`} onPress={startFocusLock} color={theme.colors.diamond} disabled={focusVisible} />
+        <PixelButton icon="hourglass" label={`FOCUS LOCK (25M)`} onPress={startFocusLock} color={theme.colors.diamond} disabled={focusVisible} />
       </PixelSlot>
       <PixelSlot>
         <Text style={hudLabelText}>GAME TIME BANK</Text>
@@ -391,7 +391,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
     <Modal visible={focusVisible} transparent animationType="fade">
       <View style={{ flex: 1, backgroundColor: theme.colors.overlayScrim, justifyContent: 'center', alignItems: 'center' }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: theme.spacing.md }}>
-          <PixelIcon name="timer" size={16} style={{ marginRight: theme.spacing.xs }} />
+          <PixelIcon name="hourglass" size={16} style={{ marginRight: theme.spacing.xs }} />
           <Text style={[hudLabelText, { color: theme.colors.diamond }]}>
             FOCUS LOCK ACTIVE — DND ON
           </Text>
@@ -554,7 +554,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
               <PixelSlot key={quest.id}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-                    <PixelIcon name={quest.status === 'rejected' ? 'question_mark' : 'sword'} size={14} style={{ marginRight: theme.spacing.xs }} />
+                    <PixelIcon name={quest.status === 'rejected' ? 'cross' : 'check'} size={14} style={{ marginRight: theme.spacing.xs }} />
                     <Text style={[hudTitleText, { flex: 1, fontSize: theme.typography.body }]} numberOfLines={2}>
                       {quest.title}
                     </Text>
