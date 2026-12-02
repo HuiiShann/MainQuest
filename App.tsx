@@ -148,16 +148,20 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
       const updatedUser: RememberedUser = { ...googleUser, role: resolvedRole };
       setRememberedUser(updatedUser);
       await saveRememberedUser(updatedUser);
-      setRole(resolvedRole);
+      // Parent role always enters as child first — the PIN modal will gate
+      // the upgrade (see initSessionRestore / completeSignIn).
+      const effectiveRole: UserRole = resolvedRole === 'parent' ? 'child' : resolvedRole;
       if (resolvedRole === 'child') {
         setChildName(updatedUser.name);
         await updateProfile({ child_name: updatedUser.name });
       }
+      setRole(effectiveRole);
       await saveSession({
         role: resolvedRole,
         childName: resolvedRole === 'child' ? updatedUser.name : data.profile.child_name,
       });
       setEntryStage('mainApp');
+      if (resolvedRole === 'parent') setPinModalVisible(true);
       setReady(true);
       return;
     }
@@ -165,11 +169,15 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
     // Restore a persisted sign-in so the entry flow is skipped on relaunch.
     const session = await loadSession();
     if (session) {
-      setRole(session.role);
+      // A saved parent session still starts as child; the PIN modal gates
+      // re-entering parent mode. Wrong PIN or cancel simply stays in child.
+      const effectiveRole: UserRole = session.role === 'parent' ? 'child' : session.role;
+      setRole(effectiveRole);
       if (session.role === 'child' && session.childName) {
         setChildName(session.childName);
       }
       setEntryStage('mainApp');
+      if (session.role === 'parent') setPinModalVisible(true);
     }
     setReady(true);
   }, []);
@@ -195,8 +203,11 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
         setChildName(nextName);
         void updateProfile({ child_name: nextName });
       }
-      setRole(pendingRole);
+      // Parent sign-in enters as child first; PIN modal gates the upgrade.
+      const effectiveRole: UserRole = pendingRole === 'parent' ? 'child' : pendingRole;
+      setRole(effectiveRole);
       setEntryStage('mainApp');
+      if (pendingRole === 'parent') setPinModalVisible(true);
       void saveSession({ role: pendingRole, childName: pendingRole === 'child' ? nextName : childName });
     },
     [pendingRole, childName],

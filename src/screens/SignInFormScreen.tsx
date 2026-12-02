@@ -171,7 +171,7 @@ export function SignInFormScreen({ role, onBack, onSubmit }: SignInFormScreenPro
         </PixelCard>
 
         <Text style={[hudLabelText, { textAlign: 'center', letterSpacing: 1, color: theme.colors.textMuted }]}>
-          {isChild ? 'LAST LOGIN IS REMEMBERED FOR QUICK SIGN-IN' : 'PARENT MODE USES THE PIN GATE (DEFAULT 1234)'}
+          {isChild ? 'LAST LOGIN IS REMEMBERED FOR QUICK SIGN-IN' : 'PARENT MODE USES THE PIN GATE'}
         </Text>
       </ScrollView>
     </SafeAreaView>

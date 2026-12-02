@@ -4,7 +4,6 @@ import { StatusBar } from 'expo-status-bar';
 import {
   PixelButton,
   PixelCard,
-  PixelIcon,
   PixelSlot,
   usePixelStyles,
 } from '../components/PixelCard';

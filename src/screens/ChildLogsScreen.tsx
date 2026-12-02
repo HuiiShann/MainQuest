@@ -31,7 +31,7 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: () => void }) 
   }, []);
 
   useEffect(() => {
-    refresh();
+    void Promise.resolve().then(refresh);
   }, [refresh]);
 
   const verified = quests.filter((q) => q.status === 'verified');

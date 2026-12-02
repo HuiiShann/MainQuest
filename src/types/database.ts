@@ -83,10 +83,22 @@ export interface ExpertArticle {
   read_time_mins: number;
 }
 
+export interface Redemption {
+  id: string;
+  profile_id: string;
+  reward_id: string;
+  title: string;
+  reward_type: RewardType;
+  cost_coins: number;
+  playtime_mins: number | null;
+  created_at: string;
+}
+
 export interface AppData {
   profile: Profile;
   quests: Quest[];
   chapters: NpcChapter[];
   rewards: RewardRule[];
   articles: ExpertArticle[];
+  redemptions: Redemption[];
 }

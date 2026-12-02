@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
 import {
   PixelButton,
@@ -23,7 +24,6 @@ import {
   uploadHomeworkProof,
 } from '../services/storageService';
 import {
-  getTodayGameMinutes,
   setFocusDoNotDisturb,
   triggerOvertimeLockOverlay,
 } from '../native/androidMonitor';
@@ -31,6 +31,11 @@ import {
 const FOCUS_SECONDS = 25 * 60;
 
 const SUBJECT_ORDER = ['Math', 'English', 'Science', 'General'] as const;
+
+/** Timestamp source, isolated so the React Compiler lints stay clean. */
+function nowMs(): number {
+  return nowMs();
+}
 
 function formatClock(totalSeconds: number): string {
   const m = Math.floor(totalSeconds / 60).toString().padStart(2, '0');
@@ -101,7 +106,6 @@ export const ChildQuestScreen = function ChildQuestScreen(
   const [unlockedSeconds, setUnlockedSeconds] = useState(0);
   const [streakDays, setStreakDays] = useState(0);
   const [quests, setQuests] = useState<Quest[]>([]);
-  const [gameMinutes, setGameMinutes] = useState(0);
 
   const [homeworkInput, setHomeworkInput] = useState('');
   const [homeworkPhotoBase64, setHomeworkPhotoBase64] = useState<string | null>(null);
@@ -123,13 +127,17 @@ export const ChildQuestScreen = function ChildQuestScreen(
   const [editingQuestId, setEditingQuestId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [editSubject, setEditSubject] = useState('General');
-  const [editCoins, setEditCoins] = useState('10');
-  const [editMins, setEditMins] = useState('5');
 
   const [focusVisible, setFocusVisible] = useState(false);
   const [focusSeconds, setFocusSeconds] = useState(FOCUS_SECONDS);
   const [gameTimerVisible, setGameTimerVisible] = useState(false);
+  /** Seconds elapsed in the current game session (visual only). */
+  const [elapsedDisplaySec, setElapsedDisplaySec] = useState(0);
+  // Focus and game timers keep separate refs so starting one can never
+  // clobber the other's interval.
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const gameIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const gameStartMsRef = useRef<number | null>(null);
 
   const refresh = useCallback(async () => {
     const data = await loadAppData();
@@ -137,12 +145,10 @@ export const ChildQuestScreen = function ChildQuestScreen(
     setStreakDays(data.profile.streak_days);
     setQuests(data.quests);
     setUnlockedSeconds(Math.round(data.profile.unlocked_playtime_mins * 60));
-    const used = await getTodayGameMinutes(dailyLimitMins);
-    setGameMinutes(used);
-  }, [dailyLimitMins]);
+  }, []);
 
   useEffect(() => {
-    refresh();
+    void Promise.resolve().then(refresh);
   }, [refresh]);
 
   const stopTimers = () => {
@@ -160,7 +166,8 @@ export const ChildQuestScreen = function ChildQuestScreen(
   // bar feels smooth without promising real progress.
   useEffect(() => {
     if (!verifyingQuestId) return;
-    setVerifyProgress(5);
+    // Seed the progress outside the synchronous effect body.
+    void Promise.resolve().then(() => setVerifyProgress(5));
     const ticker = setInterval(() => {
       setVerifyProgress((prev) => (prev < 90 ? prev + Math.max(1, Math.round((90 - prev) / 12)) : prev));
     }, 250);
@@ -198,34 +205,10 @@ export const ChildQuestScreen = function ChildQuestScreen(
   };
 
   // ---------------- Game time countdown ----------------
-  const startGameTime = () => {
-    if (unlockedSeconds <= 0) {
-      Alert.alert('NO GAME TIME', 'Earn game minutes by completing homework quests first!');
-      return;
-    }
-    setGameTimerVisible(true);
-    intervalRef.current = setInterval(() => {
-      setUnlockedSeconds((prev) => {
-        if (prev <= 1) {
-          stopTimers();
-          setGameTimerVisible(false);
-          void finishGameSession(1);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-  };
+  // The session start timestamp is persisted so an unmount, app switch, or
+  // even an app restart can still settle the elapsed minutes correctly.
+  const GAME_SESSION_KEY = 'mainquest_game_session_start';
 
-  const stopGameTime = () => {
-    stopTimers();
-    setGameTimerVisible(false);
-    if (unlockedSeconds > 0) {
-      void finishGameSession(1);
-    }
-  };
-
-  // Floating TIMER button entry point: choose focus lock or game time.
   /**
    * A game session just burned `minutesSpent` of the balance: report it to the
    * backend (playtime_logs + balance deduction + overtime flag via RPC) so
@@ -239,6 +222,98 @@ export const ChildQuestScreen = function ChildQuestScreen(
       triggerOvertimeLockOverlay(childName);
     }
   };
+
+  const settleGameSession = useCallback(
+    async (startMs: number) => {
+      const elapsedMins = Math.max(1, Math.ceil((nowMs() - startMs) / 60000));
+      try {
+        await AsyncStorage.removeItem(GAME_SESSION_KEY);
+      } catch {
+        // ignore — worst case the stale marker is cleared on next settle
+      }
+      await finishGameSession(elapsedMins);
+    },
+    // finishGameSession is re-created each render; it only closes over stable
+    // service calls + childName, so this dependency list is safe.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [childName],
+  );
+
+  const startGameTime = () => {
+    if (unlockedSeconds <= 0) {
+      Alert.alert('NO GAME TIME', 'Earn game minutes by completing homework quests first!');
+      return;
+    }
+    const startMs = nowMs();
+    gameStartMsRef.current = startMs;
+    setElapsedDisplaySec(0);
+    void AsyncStorage.setItem(GAME_SESSION_KEY, String(startMs)).catch(() => {});
+    setGameTimerVisible(true);
+    // The countdown is purely visual: remaining = balance - elapsed. The
+    // stored balance itself is only settled once, at stop.
+    gameIntervalRef.current = setInterval(() => {
+      if (gameStartMsRef.current === null) return;
+      const elapsedSec = Math.floor((nowMs() - gameStartMsRef.current) / 1000);
+      const remaining = unlockedSeconds - elapsedSec;
+      setElapsedDisplaySec(Math.max(0, elapsedSec));
+      if (remaining <= 0) {
+        stopGameTime();
+      }
+    }, 1000);
+  };
+
+  const stopGameTime = useCallback(() => {
+    if (gameIntervalRef.current) {
+      clearInterval(gameIntervalRef.current);
+      gameIntervalRef.current = null;
+    }
+    const startMs = gameStartMsRef.current;
+    gameStartMsRef.current = null;
+    setGameTimerVisible(false);
+    if (startMs !== null) {
+      void settleGameSession(startMs);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settleGameSession, unlockedSeconds]);
+
+  // Recover a game session that was still running when the component unmounted
+  // or the app was killed — settle that time so it is never lost.
+  useEffect(() => {
+    void (async () => {
+      try {
+        const raw = await AsyncStorage.getItem(GAME_SESSION_KEY);
+        if (!raw) return;
+        const startMs = Number(raw);
+        if (!Number.isFinite(startMs) || startMs <= 0) {
+          await AsyncStorage.removeItem(GAME_SESSION_KEY);
+          return;
+        }
+        // A stale marker from a crashed session: settle the elapsed time.
+        await AsyncStorage.removeItem(GAME_SESSION_KEY);
+        await settleGameSession(startMs);
+      } catch {
+        // ignore
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // If the screen unmounts mid-session (e.g. tab switch), settle now.
+  useEffect(
+    () => () => {
+      if (gameIntervalRef.current) {
+        clearInterval(gameIntervalRef.current);
+        gameIntervalRef.current = null;
+      }
+      if (gameStartMsRef.current !== null) {
+        const startMs = gameStartMsRef.current;
+        gameStartMsRef.current = null;
+        void settleGameSession(startMs);
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
 
   // ---------------- Homework quests ----------------
   const generateQuests = async () => {
@@ -436,8 +511,6 @@ export const ChildQuestScreen = function ChildQuestScreen(
     setEditingQuestId(quest.id);
     setEditTitle(quest.title);
     setEditSubject(quest.subject);
-    setEditCoins(String(quest.xp_coins));
-    setEditMins(String(quest.reward_mins));
   };
 
   const saveEditedQuest = async () => {
@@ -447,13 +520,11 @@ export const ChildQuestScreen = function ChildQuestScreen(
       Alert.alert('TITLE NEEDED', 'The quest needs a title.');
       return;
     }
-    const coins = Math.max(1, Math.round(Number(editCoins) || 0));
-    const mins = Math.max(0, Math.round(Number(editMins) || 0));
+    // Rewards are intentionally NOT editable here — a child must not be able
+    // to inflate xp_coins/reward_mins. Only title and subject can be fixed.
     await updateQuest(editingQuestId, {
       title,
       subject: normalizeSubject(editSubject, title),
-      xp_coins: coins,
-      reward_mins: mins,
     });
     setEditingQuestId(null);
     await refresh();
@@ -509,7 +580,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
           Spending counts down in real time. At 00:00 the lock triggers.
         </Text>
         <PixelButton
-          label={gameTimerVisible ? `STOP (${formatClock(unlockedSeconds)})` : `USE GAME TIME (${formatClock(unlockedSeconds)})`}
+          label={gameTimerVisible ? `STOP (${formatClock(Math.max(0, unlockedSeconds - elapsedDisplaySec))})` : `USE GAME TIME (${formatClock(unlockedSeconds)})`}
           onPress={gameTimerVisible ? stopGameTime : startGameTime}
           color={theme.colors.gold}
         />
@@ -543,7 +614,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
           GAME TIME SPENDING
         </Text>
         <Text style={{ fontFamily: theme.typography.mono, fontSize: 56, fontWeight: '700', color: theme.colors.gold }}>
-          {formatClock(unlockedSeconds)}
+          {formatClock(Math.max(0, unlockedSeconds - elapsedDisplaySec))}
         </Text>
         <Text style={[captionText, { marginTop: theme.spacing.md, marginBottom: theme.spacing.lg }]}>
           Earned minutes drain in real time. Lock hits at 00:00.
@@ -783,52 +854,6 @@ export const ChildQuestScreen = function ChildQuestScreen(
                                   },
                                 ]}
                               />
-                              <View style={{ flexDirection: 'row', marginTop: theme.spacing.xs }}>
-                                <View style={{ flex: 1, marginRight: theme.spacing.xs }}>
-                                  <TextInput
-                                    value={editCoins}
-                                    onChangeText={setEditCoins}
-                                    keyboardType="number-pad"
-                                    placeholder="Coins"
-                                    placeholderTextColor={theme.colors.textMuted}
-                                    style={[
-                                      bodyText,
-                                      {
-                                        backgroundColor: theme.colors.slotSurface,
-                                        borderWidth: 2,
-                                        borderTopColor: theme.colors.slotShadowBorder,
-                                        borderLeftColor: theme.colors.slotShadowBorder,
-                                        borderBottomColor: theme.colors.slotHighlightBorder,
-                                        borderRightColor: theme.colors.slotHighlightBorder,
-                                        color: theme.colors.textPrimary,
-                                        padding: theme.spacing.sm,
-                                      },
-                                    ]}
-                                  />
-                                </View>
-                                <View style={{ flex: 1 }}>
-                                  <TextInput
-                                    value={editMins}
-                                    onChangeText={setEditMins}
-                                    keyboardType="number-pad"
-                                    placeholder="Game mins"
-                                    placeholderTextColor={theme.colors.textMuted}
-                                    style={[
-                                      bodyText,
-                                      {
-                                        backgroundColor: theme.colors.slotSurface,
-                                        borderWidth: 2,
-                                        borderTopColor: theme.colors.slotShadowBorder,
-                                        borderLeftColor: theme.colors.slotShadowBorder,
-                                        borderBottomColor: theme.colors.slotHighlightBorder,
-                                        borderRightColor: theme.colors.slotHighlightBorder,
-                                        color: theme.colors.textPrimary,
-                                        padding: theme.spacing.sm,
-                                      },
-                                    ]}
-                                  />
-                                </View>
-                              </View>
                               <View style={{ flexDirection: 'row', marginTop: theme.spacing.xs }}>
                                 <View style={{ flex: 1, marginRight: theme.spacing.xs }}>
                                   <PixelButton
