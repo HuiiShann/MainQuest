@@ -10,7 +10,6 @@ import {
   usePixelStyles,
 } from '../components/PixelCard';
 import { PixelCoin } from '../components/PixelCoin';
-import { PixelDarkTheme } from '../theme/pixelDarkTheme';
 import { useAppTheme } from '../theme/ThemeContext';
 import { Quest } from '../types/database';
 import { GeneratedQuest, breakdownHomework, normalizeSubject, verifyHomeworkPhoto } from '../services/ilmuAi';
@@ -872,12 +871,8 @@ export const ChildQuestScreen = function ChildQuestScreen(
                                 <Text style={[hudLabelText, { color: theme.colors.enchanted }]}>{subj}</Text>
                               </View>
                             </View>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 3 }}>
-                              <PixelCoin size={13} style={{ marginRight: 5 }} />
-                              <Text style={captionText}>
-                                {quest.xp_coins} coins · ⏱ +{quest.reward_mins} mins
                             <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: theme.spacing.sm }}>
-                              <PixelIcon name="coins" size={12} style={{ marginRight: 4 }} />
+                              <PixelCoin size={13} style={{ marginRight: 5 }} />
                               <Text style={[captionText, { flex: 1 }]}>
                                 {quest.xp_coins} coins · +{quest.reward_mins} mins
                               </Text>
