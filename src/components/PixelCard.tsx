@@ -1,5 +1,5 @@
 import React from 'react';
-import { Text, TextStyle, View, ViewStyle } from 'react-native';
+import { Pressable, Text, TextStyle, View, ViewStyle } from 'react-native';
 import { PixelIcon, PixelIconName } from './PixelIcon';
 import { useAppTheme } from '../theme/ThemeContext';
 import { AppTheme } from '../theme/pixelDarkTheme';
@@ -138,56 +138,80 @@ interface PixelButtonProps {
 /** Beveled pressable pixel button. */
 export function PixelButton({ label, onPress, color, disabled, style, textStyle, icon }: PixelButtonProps) {
   const theme = useAppTheme();
+  // Disabled buttons: dashed outline on the slot surface, muted label, so
+  // they read as "not pressable right now" instead of just dimmed.
   const bg = disabled ? theme.colors.slotSurface : color ?? theme.colors.emerald;
+  const shownIcon = disabled && icon ? 'cross' : icon;
   return (
-    <View
-      style={[
+    <Pressable
+      onPress={disabled ? undefined : onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !!disabled }}
+      style={({ pressed }) => [
         {
           overflow: 'hidden',
           borderRadius: 0,
           backgroundColor: theme.colors.cardShadowBorder,
           marginBottom: theme.spacing.sm,
+          minHeight: 44,
         },
         style,
       ]}
     >
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'center',
-          backgroundColor: bg,
-          borderTopWidth: 2,
-          borderTopColor: 'rgba(255,255,255,0.35)',
-          borderLeftWidth: 2,
-          borderLeftColor: 'rgba(255,255,255,0.25)',
-          borderBottomWidth: 2,
-          borderBottomColor: 'rgba(0,0,0,0.45)',
-          borderRightWidth: 2,
-          borderRightColor: 'rgba(0,0,0,0.45)',
-          paddingVertical: theme.spacing.sm + 2,
-          paddingHorizontal: theme.spacing.md,
-          opacity: disabled ? 0.6 : 1,
-        }}
-      >
-        {icon ? <PixelIcon name={icon} size={16} style={{ marginRight: theme.spacing.xs }} /> : null}
-        <Text
-          onPress={disabled ? undefined : onPress}
-          style={[
-            {
-              fontFamily: theme.typography.mono,
-              fontSize: theme.typography.body,
-              fontWeight: '700',
-              textAlign: 'center',
-              color: disabled ? theme.colors.textMuted : theme.colors.slotSurface,
-            },
-            textStyle,
-          ]}
+      {({ pressed }) => (
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: bg,
+            // Pressed: the pixel button sinks 2px — light bevels grow, dark
+            // bevels vanish, mimicking a physical button bottoming out.
+            transform: [{ translateY: pressed ? 2 : 0 }],
+            borderTopWidth: pressed ? 4 : 2,
+            borderTopColor: 'rgba(255,255,255,0.35)',
+            borderLeftWidth: pressed ? 4 : 2,
+            borderLeftColor: 'rgba(255,255,255,0.25)',
+            borderBottomWidth: pressed ? 0 : 2,
+            borderBottomColor: 'rgba(0,0,0,0.45)',
+            borderRightWidth: pressed ? 0 : 2,
+            borderRightColor: 'rgba(0,0,0,0.45)',
+            paddingVertical: theme.spacing.sm + 2,
+            paddingHorizontal: theme.spacing.md,
+            ...(disabled
+              ? {
+                  borderTopWidth: 1,
+                  borderBottomWidth: 1,
+                  borderLeftWidth: 1,
+                  borderRightWidth: 1,
+                  borderStyle: 'dashed' as const,
+                  borderColor: theme.colors.outline,
+                }
+              : null),
+          }}
         >
-          {label}
-        </Text>
-      </View>
-    </View>
+          {shownIcon ? <PixelIcon name={shownIcon} size={16} style={{ marginRight: theme.spacing.xs }} /> : null}
+          <Text
+            style={[
+              {
+                fontFamily: theme.typography.mono,
+                fontSize: theme.typography.body,
+                fontWeight: '700',
+                textAlign: 'center',
+                // onAccent: readable on every accent fill in both themes.
+                // A caller-provided textStyle color still wins.
+                color: disabled ? theme.colors.textMuted : theme.colors.onAccent,
+              },
+              textStyle,
+            ]}
+          >
+            {label}
+          </Text>
+        </View>
+      )}
+    </Pressable>
   );
 }
 

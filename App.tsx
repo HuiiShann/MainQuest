@@ -423,6 +423,9 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
                   ? setChildTab(tab.key as ChildTab)
                   : setParentTab(tab.key as ParentTab)
               }
+              accessibilityRole="tab"
+              accessibilityLabel={tab.label}
+              accessibilityState={{ selected: isActive }}
               style={{
                 flex: 1,
                 borderTopWidth: 2,
