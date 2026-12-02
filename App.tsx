@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { Platform, SafeAreaView, Text, View } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { RolePinModal } from './src/components/RolePinModal';
 import { ChildQuickActions } from './src/components/ChildQuickActions';
 import { PixelButton, hudTitleText } from './src/components/PixelCard';
@@ -23,6 +24,41 @@ type ChildTab = 'dashboard' | 'story' | 'reward' | 'logs' | 'settings';
 type ParentTab = 'dashboard' | 'summary' | 'reward' | 'guides' | 'settings';
 type EntryStage = 'splash' | 'roleSelection' | 'signInForm' | 'mainApp';
 
+const SESSION_KEY = 'mainquest_session_v1';
+
+interface StoredSession {
+  role: UserRole;
+  childName: string;
+}
+
+async function loadSession(): Promise<StoredSession | null> {
+  try {
+    const raw = await AsyncStorage.getItem(SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as StoredSession;
+    if (parsed.role === 'child' || parsed.role === 'parent') return parsed;
+  } catch {
+    // corrupted session — fall through to fresh login
+  }
+  return null;
+}
+
+async function saveSession(session: StoredSession): Promise<void> {
+  try {
+    await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  } catch {
+    // storage full/unavailable — login just won't persist
+  }
+}
+
+async function clearSession(): Promise<void> {
+  try {
+    await AsyncStorage.removeItem(SESSION_KEY);
+  } catch {
+    // ignore
+  }
+}
+
 export default function App() {
   const [entryStage, setEntryStage] = useState<EntryStage>('splash');
   const [pendingRole, setPendingRole] = useState<UserRole>('child');
@@ -41,6 +77,15 @@ export default function App() {
     setChildName(data.profile.child_name);
     setParentPin(data.profile.parent_pin);
     setDailyLimitMins(data.profile.daily_game_limit_mins);
+    // Restore a persisted sign-in so the entry flow is skipped on relaunch.
+    const session = await loadSession();
+    if (session) {
+      setRole(session.role);
+      if (session.role === 'child' && session.childName) {
+        setChildName(session.childName);
+      }
+      setEntryStage('mainApp');
+    }
     setReady(true);
   }, []);
 
@@ -55,6 +100,7 @@ export default function App() {
     }
     setRole(pendingRole);
     setEntryStage('mainApp');
+    void saveSession({ role: pendingRole, childName: pendingRole === 'child' ? name : childName });
   };
 
   // Stable callbacks so re-renders (e.g. init finishing mid-splash) never
@@ -69,6 +115,7 @@ export default function App() {
   const handleSignInBack = useCallback(() => setEntryStage('roleSelection'), []);
 
   const logOut = useCallback(() => {
+    void clearSession();
     setRole('child');
     setChildTab('dashboard');
     setEntryStage('roleSelection');
