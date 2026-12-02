@@ -28,16 +28,16 @@ export function RoleSelectionScreen({ onSelectRole }: RoleSelectionScreenProps) 
 
         <PixelCard title="CHOOSE YOUR ROLE" badge="START" badgeColor={theme.colors.gold}>
           <PixelSlot>
-            <Text style={hudLabelText}>👾 Turn homework into RPG quests, earn game minutes.</Text>
+            <Text style={hudLabelText}>Turn homework into RPG quests, earn game minutes.</Text>
           </PixelSlot>
           <PixelButton
-            label="👾 CHILD"
+            icon="pixel_monster" label="CHILD"
             onPress={() => onSelectRole('child')}
             color={theme.colors.emerald}
             textStyle={{ fontSize: 16 }}
           />
           <PixelButton
-            label="🛡️ PARENT"
+            icon="shield" label="PARENT"
             onPress={() => onSelectRole('parent')}
             color={theme.colors.enchanted}
             textStyle={{ fontSize: 16 }}

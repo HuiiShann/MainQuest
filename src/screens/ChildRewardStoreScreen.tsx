@@ -44,7 +44,7 @@ export function ChildRewardStoreScreen() {
           onPress: async () => {
             await spendCoins(rule.cost_coins);
             await refresh();
-            Alert.alert('🎉 REWARD REDEEMED!', `"${rule.title}" is yours! Show this to your parents to claim it.`);
+            Alert.alert('REWARD REDEEMED!', `"${rule.title}" is yours! Show this to your parents to claim it.`);
           },
         },
       ],

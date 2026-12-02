@@ -106,7 +106,7 @@ export function ChapterRoadmap({ chapters, onEnterStage }: ChapterRoadmapProps) 
                             padding: theme.spacing.xs,
                           }}
                         >
-                          <Text style={{ fontSize: 24 }}>{isCleared ? '🚩' : locked ? '🔒' : '👾'}</Text>
+                          <Text style={{ fontSize: 24 }}></Text>
                           <Text
                             style={{
                               fontFamily: theme.typography.mono,

@@ -96,7 +96,7 @@ export function SignInFormScreen({ role, onBack, onSubmit }: SignInFormScreenPro
       <StatusBar style="light" />
       <ScrollView contentContainerStyle={{ padding: theme.spacing.md, flexGrow: 1, justifyContent: 'center' }}>
         <PixelCard
-          title={isChild ? '👾 CHILD SIGN-IN' : '🛡️ PARENT SIGN-IN'}
+          icon={isChild ? 'pixel_monster' : 'shield'} title={isChild ? 'CHILD SIGN-IN' : 'PARENT SIGN-IN'}
           badge="PROFILE"
           badgeColor={isChild ? theme.colors.emerald : theme.colors.enchanted}
         >
@@ -109,7 +109,7 @@ export function SignInFormScreen({ role, onBack, onSubmit }: SignInFormScreenPro
           </PixelSlot>
 
           <PixelButton
-            label={googleLoading ? '⚙️ CONNECTING GOOGLE...' : '🔐 SIGN IN WITH GOOGLE (GMAIL)'}
+            label={googleLoading ? 'CONNECTING GOOGLE...' : 'SIGN IN WITH GOOGLE (GMAIL)'}
             onPress={handleGoogleSignIn}
             color={theme.colors.diamond}
             disabled={googleLoading}
@@ -163,7 +163,7 @@ export function SignInFormScreen({ role, onBack, onSubmit }: SignInFormScreenPro
           />
 
           <PixelButton
-            label={isChild ? '⚔️ START QUEST' : '➡️ CONTINUE'}
+            icon={isChild ? 'sword' : 'question_mark'} label={isChild ? 'START QUEST' : 'CONTINUE'}
             onPress={submit}
             color={isChild ? theme.colors.emerald : theme.colors.enchanted}
           />
