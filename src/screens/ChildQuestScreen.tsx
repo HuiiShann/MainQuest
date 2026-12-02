@@ -411,7 +411,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
       } else {
         // Keep the staged photos so the child can add/retry without re-snapping.
         await refresh();
-        Alert.alert('❌ NOT VERIFIED', `${verdict.feedback}${sourceNote}\n\nYou can add or retake photos and submit again.`);
+        Alert.alert('NOT VERIFIED', `${verdict.feedback}${sourceNote}\n\nYou can add or retake photos and submit again.`);
       }
     } catch {
       Alert.alert('VERIFY FAILED', 'Something went wrong. Try submitting again.');
@@ -452,7 +452,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
 
   const confirmDeleteQuest = (quest: Quest) => {
     Alert.alert(
-      '🗑 DELETE QUEST?',
+      'DELETE QUEST?',
       `"${quest.title.slice(0, 60)}" will be removed permanently.`,
       [
         { text: 'CANCEL', style: 'cancel' },
@@ -610,45 +610,50 @@ export const ChildQuestScreen = function ChildQuestScreen(
               marginBottom: theme.spacing.sm,
             }}
           >
-            <Text style={[captionText, { flex: 1 }]} numberOfLines={1}>
-              📸 Homework photo captured — AI will read it when forging.
-            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+              <PixelIcon name="camera" size={14} style={{ marginRight: theme.spacing.xs }} />
+              <Text style={[captionText, { flex: 1 }]} numberOfLines={1}>
+                Homework photo captured — AI will read it when forging.
+              </Text>
+            </View>
             <Text
               onPress={() => setHomeworkPhotoBase64(null)}
               style={[hudLabelText, { color: theme.colors.redstone, marginLeft: theme.spacing.sm }]}
             >
-              ✕ REMOVE
+              REMOVE
             </Text>
           </View>
         ) : null}
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+        <View style={{ flexDirection: 'row', alignItems: 'stretch' }}>
           <View style={{ flex: 1, marginRight: theme.spacing.sm }}>
             <PixelButton
-              label="📷 SNAP HOMEWORK"
+              icon="camera"
+              label="SNAP HOMEWORK"
               onPress={snapHomeworkList}
               color={theme.colors.slotSurface}
               textStyle={{ color: theme.colors.textPrimary }}
-              style={{ marginBottom: 0 }}
+              style={{ marginBottom: 0, flex: 1 }}
             />
           </View>
           <View style={{ flex: 1 }}>
             <PixelButton
-              label={generating ? '⚙️ FORGING...' : '⚔️ FORGE QUESTS'}
+              icon="sword"
+              label={generating ? 'FORGING...' : 'FORGE QUESTS'}
               onPress={generateQuests}
               color={theme.colors.enchanted}
               disabled={generating}
-              style={{ marginBottom: 0 }}
+              style={{ marginBottom: 0, flex: 1 }}
             />
           </View>
         </View>
       </PixelCard>
 
       {/* Quest log — active work only; verified quests live in the LOGS tab */}
-      <PixelCard title="TODAY'S QUEST LOG" badge={`${verifiedCount}/${quests.length} DONE`} badgeColor={theme.colors.emerald}>
+      <PixelCard icon="sword" title="TODAY'S QUEST LOG" badge={`${verifiedCount}/${quests.length} DONE`} badgeColor={theme.colors.emerald}>
         <PixelProgressBar value={verifiedCount} max={Math.max(quests.length, 1)} color={theme.colors.emerald} />
         {verifiedCount > 0 ? (
           <Text style={[captionText, { color: theme.colors.textMuted, marginTop: theme.spacing.xs }]}>
-            {verifiedCount} verified quest{verifiedCount === 1 ? '' : 's'} moved to the LOGS tab. 🎉
+            {verifiedCount} verified quest{verifiedCount === 1 ? '' : 's'} moved to the LOGS tab.
           </Text>
         ) : null}
         {activeQuests.length === 0 ? (
@@ -666,7 +671,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
             if (isEditing) {
               return (
                 <PixelSlot key={quest.id}>
-                  <Text style={[hudLabelText, { color: theme.colors.enchanted }]}>✏️ EDIT QUEST</Text>
+                  <Text style={[hudLabelText, { color: theme.colors.enchanted }]}>EDIT QUEST</Text>
                   <TextInput
                     value={editTitle}
                     onChangeText={setEditTitle}
@@ -757,7 +762,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
                   <View style={{ flexDirection: 'row', marginTop: theme.spacing.xs }}>
                     <View style={{ flex: 1, marginRight: theme.spacing.xs }}>
                       <PixelButton
-                        label="✕ CANCEL"
+                        label="CANCEL"
                         onPress={() => setEditingQuestId(null)}
                         color={theme.colors.slotSurface}
                         textStyle={{ color: theme.colors.textPrimary }}
@@ -766,7 +771,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
                     </View>
                     <View style={{ flex: 2 }}>
                       <PixelButton
-                        label="💾 SAVE QUEST"
+                        label="SAVE QUEST"
                         onPress={saveEditedQuest}
                         color={theme.colors.emerald}
                         style={{ marginBottom: 0 }}
