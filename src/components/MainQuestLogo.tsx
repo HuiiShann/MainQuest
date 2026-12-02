@@ -1,9 +1,8 @@
 import React from 'react';
 import { Text, View } from 'react-native';
-import { PixelDarkTheme } from '../theme/pixelDarkTheme';
-import { hudLabelText } from './PixelCard';
+import { useAppTheme } from '../theme/ThemeContext';
+import { usePixelStyles } from './PixelCard';
 
-const theme = PixelDarkTheme;
 
 /**
  * MainQuestLogo — PLACEHOLDER LOGO.
@@ -19,6 +18,7 @@ interface PixelEmblemProps {
 
 /** 9x9 pixel gem/badge emblem built from plain Views (no image asset). */
 function PixelEmblem({ cellSize = 18 }: PixelEmblemProps) {
+  const theme = useAppTheme();
   const size = 9;
   const half = 4;
   const cells: { key: string; color: string }[] = [];
@@ -53,6 +53,8 @@ function PixelEmblem({ cellSize = 18 }: PixelEmblemProps) {
 }
 
 export function MainQuestLogo({ tagline = 'DEFEAT HOMEWORK · EARN PLAY' }: { tagline?: string }) {
+  const theme = useAppTheme();
+  const { hudLabelText } = usePixelStyles();
   return (
     <View style={{ alignItems: 'center' }}>
       <PixelEmblem />

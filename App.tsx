@@ -4,9 +4,9 @@ import { Platform, SafeAreaView, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { RolePinModal } from './src/components/RolePinModal';
 import { ChildQuickActions } from './src/components/ChildQuickActions';
-import { PixelButton, hudTitleText } from './src/components/PixelCard';
+import { usePixelStyles, PixelButton } from './src/components/PixelCard';
 import { PixelIcon, PixelIconName } from './src/components/PixelIcon';
-import { PixelDarkTheme } from './src/theme/pixelDarkTheme';
+import { DEFAULT_THEME_ID, THEMES, ThemeProvider, useAppTheme } from './src/theme/ThemeContext';
 import { UserRole } from './src/types/database';
 import { loadAppData, syncFromSupabase } from './src/services/storageService';
 import { ChildQuestScreen } from './src/screens/ChildQuestScreen';
@@ -19,7 +19,6 @@ import { LogoSplashScreen } from './src/screens/LogoSplashScreen';
 import { RoleSelectionScreen } from './src/screens/RoleSelectionScreen';
 import { SignInFormScreen } from './src/screens/SignInFormScreen';
 
-const theme = PixelDarkTheme;
 
 type ChildTab = 'dashboard' | 'timer' | 'story' | 'reward' | 'logs' | 'settings';
 type ParentTab = 'dashboard' | 'summary' | 'reward' | 'guides' | 'settings';
@@ -60,7 +59,52 @@ async function clearSession(): Promise<void> {
   }
 }
 
+const THEME_KEY = 'mainquest_theme_v1';
+
+async function loadThemeId(): Promise<string> {
+  try {
+    const id = await AsyncStorage.getItem(THEME_KEY);
+    if (id && THEMES[id]) return id;
+  } catch {
+    // corrupted value — fall through to default
+  }
+  return DEFAULT_THEME_ID;
+}
+
+async function saveThemeId(id: string): Promise<void> {
+  try {
+    await AsyncStorage.setItem(THEME_KEY, id);
+  } catch {
+    // storage unavailable — theme just won't persist
+  }
+}
+
+/** Root: owns the theme choice and provides it to the whole tree. */
 export default function App() {
+  const [themeId, setThemeId] = useState<string>(DEFAULT_THEME_ID);
+
+  useEffect(() => {
+    void loadThemeId().then(setThemeId);
+  }, []);
+
+  const setTheme = useCallback((id: string) => {
+    if (!THEMES[id]) return;
+    setThemeId(id);
+    void saveThemeId(id);
+  }, []);
+
+  const theme = THEMES[themeId] ?? THEMES[DEFAULT_THEME_ID];
+
+  return (
+    <ThemeProvider theme={theme}>
+      <MainQuestApp onThemeChange={setTheme} activeThemeId={themeId} />
+    </ThemeProvider>
+  );
+}
+
+function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: string) => void; activeThemeId: string }) {
+  const theme = useAppTheme();
+  const { hudTitleText } = usePixelStyles();
   const [entryStage, setEntryStage] = useState<EntryStage>('splash');
   const [pendingRole, setPendingRole] = useState<UserRole>('child');
   const [role, setRole] = useState<UserRole>('child');
@@ -187,12 +231,16 @@ export default function App() {
         }}
       >
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Text style={hudTitleText} numberOfLines={1}>
-            {role === 'child' ? `${greeting}, ${childName} 👾` : 'PARENT COMMAND CENTER 🛡️'}
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+            <PixelIcon name={role === 'child' ? 'pixel_monster' : 'sword'} size={18} style={{ marginRight: theme.spacing.xs }} />
+            <Text style={hudTitleText} numberOfLines={1}>
+              {role === 'child' ? `${greeting}, ${childName}` : 'PARENT COMMAND CENTER'}
+            </Text>
+          </View>
           <View style={{ width: 110, marginLeft: theme.spacing.sm }}>
             <PixelButton
-              label={role === 'child' ? '🛡️ PARENT' : '👾 CHILD'}
+              icon="sword"
+              label={role === 'child' ? 'PARENT' : 'CHILD'}
               onPress={toggleRole}
               color={role === 'child' ? theme.colors.enchanted : theme.colors.emerald}
               style={{ marginBottom: 0 }}
@@ -218,7 +266,7 @@ export default function App() {
           ) : childTab === 'logs' ? (
             <ChildLogsScreen onGoToQuests={() => setChildTab('dashboard')} />
           ) : (
-            <ChildSettingsScreen childName={childName} onLogOut={logOut} />
+            <ChildSettingsScreen childName={childName} onLogOut={logOut} activeThemeId={activeThemeId} onThemeChange={onThemeChange} />
           )
         ) : (
           <ParentDashboardScreen
@@ -272,6 +320,11 @@ export default function App() {
                 alignItems: 'center',
               }}
             >
+              <PixelIcon
+                name={tab.icon as PixelIconName}
+                size={18}
+                style={{ marginTop: theme.spacing.xs }}
+              />
               <Text
                 onPress={() =>
                   role === 'child'
@@ -284,18 +337,13 @@ export default function App() {
                   fontWeight: '700',
                   letterSpacing: 1,
                   textAlign: 'center',
-                  paddingTop: theme.spacing.sm,
-                  paddingBottom: theme.spacing.sm,
+                  paddingTop: 2,
+                  paddingBottom: theme.spacing.xs,
                   color: isActive ? theme.colors.gold : theme.colors.textSecondary,
                 }}
               >
                 {tab.label}
               </Text>
-              <PixelIcon
-                name={tab.icon as PixelIconName}
-                size={16}
-                style={{ marginBottom: theme.spacing.xs }}
-              />
             </View>
           );
         })}

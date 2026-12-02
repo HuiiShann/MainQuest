@@ -1,20 +1,25 @@
 import React from 'react';
 import { Text, TextStyle, View, ViewStyle } from 'react-native';
 import { PixelIcon, PixelIconName } from './PixelIcon';
-import { PixelDarkTheme } from '../theme/pixelDarkTheme';
+import { useAppTheme } from '../theme/ThemeContext';
+import { AppTheme } from '../theme/pixelDarkTheme';
 
-const theme = PixelDarkTheme;
+// Re-exported so screens can import every pixel primitive from one module.
+export { PixelIcon, PixelIconName };
 
 interface PixelCardProps {
   title?: string;
   badge?: string;
   badgeColor?: string;
+  /** Optional pixel sprite shown before the title. */
+  icon?: PixelIconName;
   children?: React.ReactNode;
   style?: ViewStyle;
 }
 
 /** Dark game-panel container: single chunky outline, no nested double frame. */
-export function PixelCard({ title, badge, badgeColor, children, style }: PixelCardProps) {
+export function PixelCard({ title, badge, badgeColor, icon, children, style }: PixelCardProps) {
+  const theme = useAppTheme();
   const badgeStyle: ViewStyle = {
     backgroundColor: badgeColor ?? theme.colors.emerald,
     paddingHorizontal: theme.spacing.sm,
@@ -43,13 +48,15 @@ export function PixelCard({ title, badge, badgeColor, children, style }: PixelCa
           }}
         >
           {title ? (
-            <Text style={hudTitleText}>{title}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+              {icon ? <PixelIcon name={icon} size={16} style={{ marginRight: theme.spacing.xs }} /> : null}
+              <Text style={hudTitleStyle(theme)}>{title}</Text>            </View>
           ) : (
             <View />
           )}
           {badge ? (
             <View style={badgeStyle}>
-              <Text style={[hudLabelText, { color: '#0A1428' }]}>{badge}</Text>
+              <Text style={[hudLabelStyle(theme), { color: theme.colors.slotSurface }]}>{badge}</Text>
             </View>
           ) : null}
         </View>
@@ -61,6 +68,7 @@ export function PixelCard({ title, badge, badgeColor, children, style }: PixelCa
 
 /** Inner slot container (slightly lighter inset surface). */
 export function PixelSlot({ children, style }: { children?: React.ReactNode; style?: ViewStyle }) {
+  const theme = useAppTheme();
   return (
     <View
       style={[
@@ -71,8 +79,8 @@ export function PixelSlot({ children, style }: { children?: React.ReactNode; sty
           borderLeftColor: theme.colors.slotShadowBorder,
           borderBottomColor: theme.colors.slotHighlightBorder,
           borderRightColor: theme.colors.slotHighlightBorder,
-          padding: theme.spacing.sm,
-          marginBottom: theme.spacing.sm,
+          padding: theme.spacing.md,
+          marginBottom: theme.spacing.md,
         },
         style,
       ]}
@@ -91,6 +99,7 @@ interface PixelProgressBarProps {
 
 /** Segmented 12-block progress bar in the emerald palette. */
 export function PixelProgressBar({ value, max, color, blocks = 12 }: PixelProgressBarProps) {
+  const theme = useAppTheme();
   const ratio = max > 0 ? Math.max(0, Math.min(1, value / max)) : 0;
   const filled = Math.round(ratio * blocks);
   return (
@@ -127,6 +136,7 @@ interface PixelButtonProps {
 
 /** Beveled pressable pixel button. */
 export function PixelButton({ label, onPress, color, disabled, style, textStyle, icon }: PixelButtonProps) {
+  const theme = useAppTheme();
   const bg = disabled ? theme.colors.slotSurface : color ?? theme.colors.emerald;
   return (
     <View
@@ -168,7 +178,7 @@ export function PixelButton({ label, onPress, color, disabled, style, textStyle,
               fontSize: theme.typography.body,
               fontWeight: '700',
               textAlign: 'center',
-              color: disabled ? theme.colors.textMuted : '#0A1428',
+              color: disabled ? theme.colors.textMuted : theme.colors.slotSurface,
             },
             textStyle,
           ]}
@@ -180,37 +190,71 @@ export function PixelButton({ label, onPress, color, disabled, style, textStyle,
   );
 }
 
-export const hudTitleText: TextStyle = {
-  fontFamily: theme.typography.mono,
-  fontSize: theme.typography.hudTitle,
-  fontWeight: '700',
-  color: theme.colors.textPrimary,
-  letterSpacing: 1,
-};
+// ---- Theme-aware text styles ----
+// usePixelStyles() is the single hook screens call; it returns all five
+// style objects pre-bound to the active theme. Screens destructure:
+//   const { hudTitleText, bodyText } = usePixelStyles();
 
-export const hudLabelText: TextStyle = {
-  fontFamily: theme.typography.mono,
-  fontSize: theme.typography.hudLabel,
-  fontWeight: '700',
-  color: theme.colors.textSecondary,
-  letterSpacing: 1,
-};
+export interface PixelStyles {
+  hudTitleText: TextStyle;
+  hudLabelText: TextStyle;
+  hudValueText: TextStyle;
+  bodyText: TextStyle;
+  captionText: TextStyle;
+}
 
-export const hudValueText: TextStyle = {
-  fontFamily: theme.typography.mono,
-  fontSize: theme.typography.hudValue,
-  fontWeight: '700',
-  color: theme.colors.gold,
-};
+export function usePixelStyles(): PixelStyles {
+  const theme = useAppTheme();
+  return {
+    hudTitleText: hudTitleStyle(theme),
+    hudLabelText: hudLabelStyle(theme),
+    hudValueText: hudValueStyle(theme),
+    bodyText: bodyStyle(theme),
+    captionText: captionStyle(theme),
+  };
+}
 
-export const bodyText: TextStyle = {
-  fontFamily: theme.typography.mono,
-  fontSize: theme.typography.body,
-  color: theme.colors.textSecondary,
-};
+export function hudTitleStyle(theme: AppTheme): TextStyle {
+  return {
+    fontFamily: theme.typography.mono,
+    fontSize: theme.typography.hudTitle,
+    fontWeight: '700',
+    color: theme.colors.textPrimary,
+    letterSpacing: 1,
+  };
+}
 
-export const captionText: TextStyle = {
-  fontFamily: theme.typography.mono,
-  fontSize: theme.typography.caption,
-  color: theme.colors.textMuted,
-};
+export function hudLabelStyle(theme: AppTheme): TextStyle {
+  return {
+    fontFamily: theme.typography.mono,
+    fontSize: theme.typography.hudLabel,
+    fontWeight: '700',
+    color: theme.colors.textSecondary,
+    letterSpacing: 1,
+  };
+}
+
+export function hudValueStyle(theme: AppTheme): TextStyle {
+  return {
+    fontFamily: theme.typography.mono,
+    fontSize: theme.typography.hudValue,
+    fontWeight: '700',
+    color: theme.colors.gold,
+  };
+}
+
+export function bodyStyle(theme: AppTheme): TextStyle {
+  return {
+    fontFamily: theme.typography.mono,
+    fontSize: theme.typography.body,
+    color: theme.colors.textSecondary,
+  };
+}
+
+export function captionStyle(theme: AppTheme): TextStyle {
+  return {
+    fontFamily: theme.typography.mono,
+    fontSize: theme.typography.caption,
+    color: theme.colors.textMuted,
+  };
+}

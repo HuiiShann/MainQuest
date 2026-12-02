@@ -3,25 +3,20 @@ import { Alert, ScrollView, Text, TextInput, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { File } from 'expo-file-system';
-import {
-  PixelButton,
+import { usePixelStyles, PixelButton,
   PixelCard,
+  PixelIcon,
   PixelProgressBar,
-  PixelSlot,
-  bodyText,
-  captionText,
-  hudLabelText,
-  hudTitleText,
-} from '../components/PixelCard';
-import { PixelDarkTheme } from '../theme/pixelDarkTheme';
+  PixelSlot } from '../components/PixelCard';
+import { AppTheme } from '../theme/pixelDarkTheme';
+import { useAppTheme } from '../theme/ThemeContext';
 import { ChapterRoadmap } from '../components/ChapterRoadmap';
 import { NpcChapter, NpcQuestion, NpcSubject } from '../types/database';
 import { GeneratedNpcStage, generateNpcStage } from '../services/ilmuAi';
 import { addChapter, loadAppData, markChapterCleared } from '../services/storageService';
 
-const theme = PixelDarkTheme;
 
-const attachmentChipStyle = {
+const attachmentChipStyle = (theme: AppTheme) => ({
   flexDirection: 'row' as const,
   justifyContent: 'space-between' as const,
   alignItems: 'center' as const,
@@ -30,7 +25,7 @@ const attachmentChipStyle = {
   borderColor: theme.colors.enchanted,
   padding: theme.spacing.sm,
   marginBottom: theme.spacing.sm,
-};
+});
 
 interface BattleState {
   chapter: NpcChapter;
@@ -42,6 +37,8 @@ interface BattleState {
 }
 
 export function TextbookNpcScreen() {
+  const theme = useAppTheme();
+  const { hudTitleText, hudLabelText, bodyText, captionText } = usePixelStyles();
   const [chapters, setChapters] = useState<NpcChapter[]>([]);
   const [subject, setSubject] = useState<NpcSubject>('Math');
   const [notesInput, setNotesInput] = useState('');
@@ -247,35 +244,39 @@ export function TextbookNpcScreen() {
           ]}
         />
         {pdfName ? (
-          <View style={attachmentChipStyle}>
+          <View style={attachmentChipStyle(theme)}>
             <Text style={[captionText, { flex: 1 }]} numberOfLines={1}>
-              📄 {pdfName}
+              {pdfName}
             </Text>
             <Text
               onPress={() => setPdfName(null)}
               style={[hudLabelText, { color: theme.colors.redstone, marginLeft: theme.spacing.sm }]}
             >
-              ✕ REMOVE
+              REMOVE
             </Text>
           </View>
         ) : null}
         {photoBase64 ? (
-          <View style={attachmentChipStyle}>
-            <Text style={[captionText, { flex: 1 }]} numberOfLines={1}>
-              📸 Textbook page captured — AI will read it when forging.
-            </Text>
+          <View style={attachmentChipStyle(theme)}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+              <PixelIcon name="camera" size={14} style={{ marginRight: theme.spacing.xs }} />
+              <Text style={[captionText, { flex: 1 }]} numberOfLines={1}>
+                Textbook page captured — AI will read it when forging.
+              </Text>
+            </View>
             <Text
               onPress={() => setPhotoBase64(null)}
               style={[hudLabelText, { color: theme.colors.redstone, marginLeft: theme.spacing.sm }]}
             >
-              ✕ REMOVE
+              REMOVE
             </Text>
           </View>
         ) : null}
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: theme.spacing.sm }}>
           <View style={{ flex: 1, marginRight: theme.spacing.sm }}>
             <PixelButton
-              label="📄 PICK PDF"
+              icon="old_script"
+              label="PICK PDF"
               onPress={pickChapterPdf}
               color={theme.colors.slotSurface}
               textStyle={{ color: theme.colors.textPrimary }}
@@ -284,7 +285,8 @@ export function TextbookNpcScreen() {
           </View>
           <View style={{ flex: 1 }}>
             <PixelButton
-              label="📷 SNAP TEXTBOOK"
+              icon="camera"
+              label="SNAP TEXTBOOK"
               onPress={snapTextbookPage}
               color={theme.colors.slotSurface}
               textStyle={{ color: theme.colors.textPrimary }}
@@ -293,7 +295,8 @@ export function TextbookNpcScreen() {
           </View>
         </View>
         <PixelButton
-          label={forging ? '⚙️ FORGING BOSS...' : '🔮 FORGE BOSS STAGE'}
+          icon="pixel_monster"
+          label={forging ? 'FORGING BOSS...' : 'FORGE BOSS STAGE'}
           onPress={forgeStage}
           color={theme.colors.enchanted}
           disabled={forging}
@@ -302,7 +305,8 @@ export function TextbookNpcScreen() {
 
       {/* World map — Mario-style horizontal roadmap */}
       <PixelCard
-        title="🗺️ STORY ROADMAP"
+        icon="map"
+        title="STORY ROADMAP"
         badge={`${chapters.filter((c) => c.cleared).length}/${chapters.length} CLEARED`}
         badgeColor={theme.colors.emerald}
       >

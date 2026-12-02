@@ -1,18 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
-import {
-  PixelButton,
+import { usePixelStyles, PixelButton,
   PixelCard,
-  PixelSlot,
-  captionText,
-  hudLabelText,
-  hudTitleText,
-} from '../components/PixelCard';
-import { PixelDarkTheme } from '../theme/pixelDarkTheme';
+  PixelIcon,
+  PixelSlot } from '../components/PixelCard';
+import { useAppTheme } from '../theme/ThemeContext';
 import { NpcChapter, Quest } from '../types/database';
 import { loadAppData } from '../services/storageService';
 
-const theme = PixelDarkTheme;
 
 function formatDate(iso: string): string {
   if (!iso) return '—';
@@ -20,6 +15,8 @@ function formatDate(iso: string): string {
 }
 
 export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: () => void }) {
+  const theme = useAppTheme();
+  const { hudLabelText, captionText } = usePixelStyles();
   const [quests, setQuests] = useState<Quest[]>([]);
   const [chapters, setChapters] = useState<NpcChapter[]>([]);
 
@@ -41,22 +38,28 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: () => void }) 
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: theme.colors.canvas }} contentContainerStyle={{ padding: theme.spacing.md }}>
-      <PixelCard title="📜 ADVENTURE LOG" badge={`${verified.length} QUESTS DONE`} badgeColor={theme.colors.emerald}>
-        <Text style={[captionText, { color: theme.colors.textSecondary, marginBottom: theme.spacing.sm }]}>
-          Total earned all-time: 💰 {totalCoinsEarned} coins · {cleared.length} NPC stages cleared
-        </Text>
+      <PixelCard icon="old_script" title="ADVENTURE LOG" badge={`${verified.length} QUESTS DONE`} badgeColor={theme.colors.emerald}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: theme.spacing.sm }}>
+          <PixelIcon name="coins" size={12} style={{ marginRight: 4 }} />
+          <Text style={[captionText, { color: theme.colors.textSecondary }]}>
+            Total earned all-time: {totalCoinsEarned} coins · {cleared.length} NPC stages cleared
+          </Text>
+        </View>
         {verified.length === 0 ? (
           <PixelSlot>
             <Text style={captionText}>No completed quests yet — your legend starts on the Dashboard!</Text>
-            <PixelButton label="⚔️ GO TO QUESTS" onPress={onGoToQuests} color={theme.colors.enchanted} style={{ marginTop: theme.spacing.xs, marginBottom: 0 }} />
+            <PixelButton icon="sword" label="GO TO QUESTS" onPress={onGoToQuests} color={theme.colors.enchanted} style={{ marginTop: theme.spacing.xs, marginBottom: 0 }} />
           </PixelSlot>
         ) : (
           verified.map((q) => (
             <PixelSlot key={q.id}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <Text style={[hudTitleText, { flex: 1, fontSize: theme.typography.body }]} numberOfLines={1}>
-                  ✅ {q.title}
-                </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                  <PixelIcon name="sword" size={14} style={{ marginRight: theme.spacing.xs }} />
+                  <Text style={[{ flex: 1, fontSize: theme.typography.body }]} numberOfLines={1}>
+                    {q.title}
+                  </Text>
+                </View>
                 <Text style={[hudLabelText, { color: theme.colors.textMuted, marginLeft: theme.spacing.sm }]}>
                   {formatDate(q.created_at)}
                 </Text>
@@ -64,7 +67,7 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: () => void }) 
               <Text style={[captionText, { color: theme.colors.gold }]}>+{q.xp_coins} coins · +{q.reward_mins} mins</Text>
               {q.ai_feedback ? (
                 <Text style={[captionText, { color: theme.colors.textSecondary }]} numberOfLines={2}>
-                  💬 {q.ai_feedback}
+                  {q.ai_feedback}
                 </Text>
               ) : null}
             </PixelSlot>
@@ -73,15 +76,15 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: () => void }) 
       </PixelCard>
 
       {rejected.length > 0 ? (
-        <PixelCard title="💀 FAILED QUESTS" badge={`${rejected.length}`} badgeColor={theme.colors.redstone}>
+        <PixelCard icon="question_mark" title="FAILED QUESTS" badge={`${rejected.length}`} badgeColor={theme.colors.redstone}>
           {rejected.map((q) => (
             <PixelSlot key={q.id}>
-              <Text style={[hudTitleText, { fontSize: theme.typography.body }]} numberOfLines={1}>
-                ❌ {q.title}
+              <Text style={[{ fontSize: theme.typography.body }]} numberOfLines={1}>
+                {q.title}
               </Text>
               {q.ai_feedback ? (
                 <Text style={[captionText, { color: theme.colors.textSecondary }]} numberOfLines={2}>
-                  💬 {q.ai_feedback}
+                  {q.ai_feedback}
                 </Text>
               ) : null}
             </PixelSlot>
@@ -90,13 +93,16 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: () => void }) 
       ) : null}
 
       {cleared.length > 0 ? (
-        <PixelCard title="🏆 CLEARED NPC STAGES" badge={`${cleared.length} CLEARED`} badgeColor={theme.colors.gold}>
+        <PixelCard icon="pixel_monster" title="CLEARED NPC STAGES" badge={`${cleared.length} CLEARED`} badgeColor={theme.colors.gold}>
           {cleared.map((c) => (
             <PixelSlot key={c.id}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <Text style={[hudTitleText, { flex: 1, fontSize: theme.typography.body }]} numberOfLines={1}>
-                  🏆 {c.chapter_title}
-                </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                  <PixelIcon name="pixel_monster" size={14} style={{ marginRight: theme.spacing.xs }} />
+                  <Text style={[{ flex: 1, fontSize: theme.typography.body }]} numberOfLines={1}>
+                    {c.chapter_title}
+                  </Text>
+                </View>
                 <Text style={[hudLabelText, { color: theme.colors.textMuted, marginLeft: theme.spacing.sm }]}>
                   {formatDate(c.created_at)}
                 </Text>

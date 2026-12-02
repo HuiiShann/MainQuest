@@ -1,18 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Modal, ScrollView, Text, TextInput, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import {
-  PixelButton,
+import { usePixelStyles, PixelButton,
   PixelCard,
   PixelProgressBar,
-  PixelSlot,
-  bodyText,
-  captionText,
-  hudLabelText,
-  hudTitleText,
-  hudValueText,
-} from '../components/PixelCard';
-import { PixelDarkTheme } from '../theme/pixelDarkTheme';
+  PixelSlot } from '../components/PixelCard';
+import { useAppTheme } from '../theme/ThemeContext';
 import { PixelIcon, PixelIconName } from '../components/PixelIcon';
 import { Quest } from '../types/database';
 import { GeneratedQuest, breakdownHomework, normalizeSubject, verifyHomeworkPhoto } from '../services/ilmuAi';
@@ -30,7 +23,6 @@ import {
   triggerOvertimeLockOverlay,
 } from '../native/androidMonitor';
 
-const theme = PixelDarkTheme;
 const FOCUS_SECONDS = 25 * 60;
 
 function formatClock(totalSeconds: number): string {
@@ -58,6 +50,8 @@ export const ChildQuestScreen = function ChildQuestScreen(
     view?: 'full' | 'timer';
   },
 ) {
+  const theme = useAppTheme();
+  const { hudTitleText, hudLabelText, hudValueText, bodyText, captionText } = usePixelStyles();
   const [coins, setCoins] = useState(0);
   const [unlockedSeconds, setUnlockedSeconds] = useState(0);
   const [streakDays, setStreakDays] = useState(0);
@@ -367,13 +361,13 @@ export const ChildQuestScreen = function ChildQuestScreen(
   // ---- Render helpers shared by the dashboard and timer views ----
 
   const renderShieldCard = () => (
-    <PixelCard title="FOCUS & PLAYTIME SHIELD" badge="SHIELD v2" badgeColor={theme.colors.diamond}>
+    <PixelCard icon="timer" title="FOCUS & PLAYTIME SHIELD" badge="SHIELD v2" badgeColor={theme.colors.diamond}>
       <PixelSlot>
         <Text style={hudLabelText}>FOCUS LOCK — DIAMOND MODE</Text>
         <Text style={[captionText, { marginBottom: theme.spacing.sm }]}>
           25-minute deep-focus session with Do-Not-Disturb enabled.
         </Text>
-        <PixelButton label={`⏳ FOCUS LOCK (25M)`} onPress={startFocusLock} color={theme.colors.diamond} disabled={focusVisible} />
+        <PixelButton icon="timer" label={`FOCUS LOCK (25M)`} onPress={startFocusLock} color={theme.colors.diamond} disabled={focusVisible} />
       </PixelSlot>
       <PixelSlot>
         <Text style={hudLabelText}>GAME TIME BANK</Text>
@@ -384,7 +378,8 @@ export const ChildQuestScreen = function ChildQuestScreen(
           Spending counts down in real time. At 00:00 the lock triggers.
         </Text>
         <PixelButton
-          label={gameTimerVisible ? `⏸ STOP (${formatClock(unlockedSeconds)})` : `🎮 USE GAME TIME (${formatClock(unlockedSeconds)})`}
+          icon="controller"
+          label={gameTimerVisible ? `STOP (${formatClock(unlockedSeconds)})` : `USE GAME TIME (${formatClock(unlockedSeconds)})`}
           onPress={gameTimerVisible ? stopGameTime : startGameTime}
           color={theme.colors.gold}
         />
@@ -395,9 +390,12 @@ export const ChildQuestScreen = function ChildQuestScreen(
   const renderFocusOverlay = () => (
     <Modal visible={focusVisible} transparent animationType="fade">
       <View style={{ flex: 1, backgroundColor: theme.colors.overlayScrim, justifyContent: 'center', alignItems: 'center' }}>
-        <Text style={[hudLabelText, { color: theme.colors.diamond, marginBottom: theme.spacing.md }]}>
-          💎 FOCUS LOCK ACTIVE — DND ON
-        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: theme.spacing.md }}>
+          <PixelIcon name="timer" size={16} style={{ marginRight: theme.spacing.xs }} />
+          <Text style={[hudLabelText, { color: theme.colors.diamond }]}>
+            FOCUS LOCK ACTIVE — DND ON
+          </Text>
+        </View>
         <Text style={{ fontFamily: theme.typography.mono, fontSize: 56, fontWeight: '700', color: theme.colors.textPrimary }}>
           {formatClock(focusSeconds)}
         </Text>
@@ -414,9 +412,12 @@ export const ChildQuestScreen = function ChildQuestScreen(
   const renderGameTimeOverlay = () => (
     <Modal visible={gameTimerVisible} transparent animationType="fade">
       <View style={{ flex: 1, backgroundColor: theme.colors.overlayScrim, justifyContent: 'center', alignItems: 'center' }}>
-        <Text style={[hudLabelText, { color: theme.colors.gold, marginBottom: theme.spacing.md }]}>
-          🎮 GAME TIME SPENDING
-        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: theme.spacing.md }}>
+          <PixelIcon name="controller" size={16} style={{ marginRight: theme.spacing.xs }} />
+          <Text style={[hudLabelText, { color: theme.colors.gold }]}>
+            GAME TIME SPENDING
+          </Text>
+        </View>
         <Text style={{ fontFamily: theme.typography.mono, fontSize: 56, fontWeight: '700', color: theme.colors.gold }}>
           {formatClock(unlockedSeconds)}
         </Text>
@@ -493,14 +494,17 @@ export const ChildQuestScreen = function ChildQuestScreen(
               marginBottom: theme.spacing.sm,
             }}
           >
-            <Text style={[captionText, { flex: 1 }]} numberOfLines={1}>
-              📸 Homework photo captured — AI will read it when forging.
-            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+              <PixelIcon name="camera" size={14} style={{ marginRight: theme.spacing.xs }} />
+              <Text style={[captionText, { flex: 1 }]} numberOfLines={1}>
+                Homework photo captured — AI will read it when forging.
+              </Text>
+            </View>
             <Text
               onPress={() => setHomeworkPhotoBase64(null)}
               style={[hudLabelText, { color: theme.colors.redstone, marginLeft: theme.spacing.sm }]}
             >
-              ✕ REMOVE
+              REMOVE
             </Text>
           </View>
         ) : null}
@@ -529,11 +533,11 @@ export const ChildQuestScreen = function ChildQuestScreen(
       </PixelCard>
 
       {/* Quest log — active work only; verified quests live in the LOGS tab */}
-      <PixelCard title="TODAY'S QUEST LOG" badge={`${verifiedCount}/${quests.length} DONE`} badgeColor={theme.colors.emerald}>
+      <PixelCard icon="sword" title="TODAY'S QUEST LOG" badge={`${verifiedCount}/${quests.length} DONE`} badgeColor={theme.colors.emerald}>
         <PixelProgressBar value={verifiedCount} max={Math.max(quests.length, 1)} color={theme.colors.emerald} />
         {verifiedCount > 0 ? (
           <Text style={[captionText, { color: theme.colors.textMuted, marginTop: theme.spacing.xs }]}>
-            {verifiedCount} verified quest{verifiedCount === 1 ? '' : 's'} moved to the LOGS tab. 🎉
+            {verifiedCount} verified quest{verifiedCount === 1 ? '' : 's'} moved to the LOGS tab.
           </Text>
         ) : null}
         {activeQuests.length === 0 ? (
@@ -549,20 +553,25 @@ export const ChildQuestScreen = function ChildQuestScreen(
             return (
               <PixelSlot key={quest.id}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <Text style={[hudTitleText, { flex: 1, fontSize: theme.typography.body }]} numberOfLines={2}>
-                    {quest.status === 'rejected' ? '❌ ' : '⬜ '}
-                    {quest.title}
-                  </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                    <PixelIcon name={quest.status === 'rejected' ? 'question_mark' : 'sword'} size={14} style={{ marginRight: theme.spacing.xs }} />
+                    <Text style={[hudTitleText, { flex: 1, fontSize: theme.typography.body }]} numberOfLines={2}>
+                      {quest.title}
+                    </Text>
+                  </View>
                   <View style={{ backgroundColor: theme.colors.enchantedDeep, paddingHorizontal: theme.spacing.xs, marginLeft: theme.spacing.xs }}>
                     <Text style={[hudLabelText, { color: theme.colors.enchanted }]}>{normalizeSubject(quest.subject, quest.title)}</Text>
                   </View>
                 </View>
-                <Text style={[captionText, { marginTop: 2 }]}>
-                  💰 {quest.xp_coins} coins · ⏱ +{quest.reward_mins} mins
-                </Text>
-                {quest.ai_feedback ? <Text style={[captionText, { color: theme.colors.textSecondary, marginTop: 2 }]}>{quest.ai_feedback}</Text> : null}
+                <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: theme.spacing.sm }}>
+                  <PixelIcon name="coins" size={12} style={{ marginRight: 4 }} />
+                  <Text style={[captionText, { flex: 1 }]}>
+                    {quest.xp_coins} coins · +{quest.reward_mins} mins
+                  </Text>
+                </View>
+                {quest.ai_feedback ? <Text style={[captionText, { color: theme.colors.textSecondary, marginTop: theme.spacing.xs }]}>{quest.ai_feedback}</Text> : null}
                 {quest.status === 'rejected' ? (
-                  <Text style={[captionText, { color: theme.colors.redstone, marginTop: 2 }]}>
+                  <Text style={[captionText, { color: theme.colors.redstone, marginTop: theme.spacing.xs }]}>
                     Add or retake photos, then submit proof again.
                   </Text>
                 ) : null}
@@ -570,9 +579,12 @@ export const ChildQuestScreen = function ChildQuestScreen(
                 {/* Staged proof photos — removable before submission */}
                 {staged.length > 0 ? (
                   <View style={{ marginTop: theme.spacing.xs }}>
-                    <Text style={[hudLabelText, { color: theme.colors.emerald }]}>
-                      📎 {staged.length} PHOTO{staged.length === 1 ? '' : 'S'} STAGED
-                    </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                      <PixelIcon name="photo" size={14} style={{ marginRight: theme.spacing.xs }} />
+                      <Text style={[hudLabelText, { color: theme.colors.emerald }]}>
+                        {staged.length} PHOTO{staged.length === 1 ? '' : 'S'} STAGED
+                      </Text>
+                    </View>
                     {staged.map((photo, i) => (
                       <View
                         key={`${i}-${photo.uri}`}
@@ -588,13 +600,13 @@ export const ChildQuestScreen = function ChildQuestScreen(
                         }}
                       >
                         <Text style={[captionText, { flex: 1 }]} numberOfLines={1}>
-                          🖼 Photo {i + 1}
+                          Photo {i + 1}
                         </Text>
                         <Text
                           onPress={() => removeStagedProof(quest.id, i)}
                           style={[hudLabelText, { color: theme.colors.redstone, marginLeft: theme.spacing.sm }]}
                         >
-                          ✕ REMOVE
+                          REMOVE
                         </Text>
                       </View>
                     ))}
@@ -602,7 +614,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
                 ) : null}
 
                 {/* Add/retake photos — available on pending AND rejected quests */}
-                <View style={{ flexDirection: 'row', alignItems: 'stretch' }}>
+                <View style={{ flexDirection: 'row', alignItems: 'stretch', marginTop: theme.spacing.sm }}>
                   <View style={{ flex: 1, marginRight: theme.spacing.xs }}>
                     <PixelButton
                       icon="camera"
@@ -631,7 +643,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
                   onPress={() => verifyProof(quest)}
                   color={theme.colors.emerald}
                   disabled={busy || staged.length === 0}
-                  style={{ marginTop: theme.spacing.xs, marginBottom: 0 }}
+                  style={{ marginTop: theme.spacing.sm, marginBottom: 0 }}
                 />
               </PixelSlot>
             );
