@@ -24,7 +24,7 @@ import {
 } from '../components/PixelCard';
 import { AppTheme } from '../theme/pixelDarkTheme';
 import { useAppTheme } from '../theme/ThemeContext';
-import { ExpertArticle, Quest, RewardRule } from '../types/database';
+import { ExpertArticle, Quest, Redemption, RewardRule } from '../types/database';
 import { RESEARCH_DETAILS } from '../data/expertResearch';
 import { addRewardRule, loadAppData, syncFromSupabase } from '../services/storageService';
 import { AnalyticsSummary, fetchParentAnalytics } from '../services/analyticsService';
@@ -50,6 +50,7 @@ export function ParentDashboardScreen({
   const [quests, setQuests] = useState<Quest[]>([]);
   const [articles, setArticles] = useState<ExpertArticle[]>([]);
   const [rewards, setRewards] = useState<RewardRule[]>([]);
+  const [redemptions, setRedemptions] = useState<Redemption[]>([]);
   const [coins, setCoins] = useState(0);
   const [gameMinutes, setGameMinutes] = useState(0);
   const [gameLogs, setGameLogs] = useState<{ app_name: string; minutes_used: number }[]>([]);
@@ -70,6 +71,7 @@ export function ParentDashboardScreen({
     setQuests(data.quests);
     setArticles(data.articles);
     setRewards(data.rewards.filter((r) => r.is_active));
+    setRedemptions(data.redemptions ?? []);
     setCoins(data.profile.coins);
     setGameMinutes(await getTodayGameMinutes(dailyLimitMins));
     setGameLogs(await getTodayGameLogs(dailyLimitMins));
@@ -77,7 +79,7 @@ export function ParentDashboardScreen({
   }, [dailyLimitMins]);
 
   useEffect(() => {
-    refresh();
+    void Promise.resolve().then(refresh);
   }, [refresh]);
 
   useEffect(() => {
@@ -416,6 +418,35 @@ export function ParentDashboardScreen({
           </View>
         </View>
         <PixelButton label="➕ ADD REWARD RULE" onPress={addRule} color={theme.colors.gold} />
+      </PixelCard>
+      ) : null}
+
+      {/* Recent reward redemptions — what the child actually claimed */}
+      {activeSection === 'reward' ? (
+      <PixelCard icon="coins" title="RECENT REDEMPTIONS" badge={`${redemptions.length} TOTAL`} badgeColor={theme.colors.enchanted}>
+        {redemptions.length === 0 ? (
+          <Text style={captionText}>No rewards redeemed yet.</Text>
+        ) : (
+          redemptions.slice(0, 10).map((r) => (
+            <PixelSlot key={r.id}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                  <PixelIcon name={r.reward_type === 'playtime' ? 'timer' : 'present'} size={14} style={{ marginRight: theme.spacing.xs }} />
+                  <Text style={[bodyText, { flex: 1, color: theme.colors.textPrimary }]} numberOfLines={2}>
+                    {r.title}
+                  </Text>
+                </View>
+                <Text style={[hudLabelText, { color: theme.colors.textMuted, marginLeft: theme.spacing.sm }]}>
+                  {r.created_at.slice(0, 10)}
+                </Text>
+              </View>
+              <Text style={[captionText, { color: theme.colors.gold, marginTop: 2 }]}>
+                -{r.cost_coins} coins
+                {r.reward_type === 'playtime' && r.playtime_mins ? ` · +${r.playtime_mins} game mins` : ''}
+              </Text>
+            </PixelSlot>
+          ))
+        )}
       </PixelCard>
       ) : null}
 

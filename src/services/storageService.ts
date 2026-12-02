@@ -19,6 +19,7 @@ import {
   NpcChapter,
   Profile,
   Quest,
+  Redemption,
   RewardRule,
   UserRole,
 } from '../types/database';
@@ -163,6 +164,7 @@ function defaultData(): AppData {
       },
     ],
     articles: defaultArticles(),
+    redemptions: [],
   };
 }
 
@@ -196,8 +198,14 @@ async function mirrorToSupabase(data: AppData): Promise<void> {
   }
 }
 
-async function persist(data: AppData): Promise<void> {
+/** Write local storage only — no cloud mirror. */
+async function persistLocal(data: AppData): Promise<void> {
   await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+}
+
+/** Write local storage and mirror the full state to Supabase (fire-and-forget). */
+async function persist(data: AppData): Promise<void> {
+  await persistLocal(data);
   mirrorToSupabase(data);
 }
 
@@ -259,6 +267,8 @@ export async function syncFromSupabase(): Promise<AppData> {
         chapters: [...localOnlyChapters, ...cloudChapters],
         rewards: [...localOnlyRewards, ...cloudRewards],
         articles: mergeCuratedArticles((articles ?? data.articles) as ExpertArticle[]),
+        // Redemptions are local-only history — never overwritten by cloud rows.
+        redemptions: data.redemptions ?? [],
       };
       await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(cache));
       // Push anything that only exists locally up to the cloud.
@@ -280,6 +290,8 @@ export async function loadAppData(): Promise<AppData> {
       cache = {
         ...parsed,
         articles: mergeCuratedArticles(parsed.articles ?? []),
+        // Older snapshots predate the redemptions feature — default to [].
+        redemptions: parsed.redemptions ?? [],
       };
       return cache;
     }
@@ -308,6 +320,7 @@ export async function loadAppData(): Promise<AppData> {
           chapters: (chapters ?? []) as NpcChapter[],
           rewards: (rewards ?? []) as RewardRule[],
           articles: (articles?.length ? articles : defaultArticles()) as ExpertArticle[],
+          redemptions: [],
         };
         await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(cache));
         return cache;
@@ -348,6 +361,36 @@ export async function spendCoins(coins: number): Promise<Profile> {
   return data.profile;
 }
 
+/**
+ * Redeem a reward: spends the coins, grants playtime minutes when the rule
+ * is a playtime reward, and records the redemption so parents can see what
+ * was claimed. Returns an error message instead of throwing when the coins
+ * are insufficient.
+ */
+export async function redeemReward(rule: RewardRule): Promise<{ ok: true; profile: Profile } | { ok: false; error: string }> {
+  const data = await loadAppData();
+  if (data.profile.coins < rule.cost_coins) {
+    return { ok: false, error: `You need ${rule.cost_coins - data.profile.coins} more coins. Defeat more quests first!` };
+  }
+  data.profile.coins -= rule.cost_coins;
+  if (rule.reward_type === 'playtime' && rule.playtime_mins && rule.playtime_mins > 0) {
+    data.profile.unlocked_playtime_mins += rule.playtime_mins;
+  }
+  const redemption: Redemption = {
+    id: uid(),
+    profile_id: data.profile.id,
+    reward_id: rule.id,
+    title: rule.title,
+    reward_type: rule.reward_type,
+    cost_coins: rule.cost_coins,
+    playtime_mins: rule.reward_type === 'playtime' ? rule.playtime_mins : null,
+    created_at: new Date().toISOString(),
+  };
+  data.redemptions = [redemption, ...(data.redemptions ?? [])];
+  await persist(data);
+  return { ok: true, profile: data.profile };
+}
+
 // ---------------------------------------------------------------------------
 // Quests
 // ---------------------------------------------------------------------------
@@ -356,6 +399,10 @@ export async function addQuests(quests: Omit<Quest, 'id' | 'profile_id' | 'statu
   const data = await loadAppData();
   const created: Quest[] = quests.map((q) => ({
     ...q,
+    // Clamp rewards to the same range the AI prompt promises (10–25 coins,
+    // 5–20 minutes) so a hallucinating model can't mint huge rewards.
+    xp_coins: Math.min(25, Math.max(10, Math.round(q.xp_coins))),
+    reward_mins: Math.min(20, Math.max(5, Math.round(q.reward_mins))),
     id: uid(),
     profile_id: data.profile.id,
     status: 'pending',
@@ -465,17 +512,20 @@ export async function syncPlaytimeToBackend(
   if (durationMins <= 0) return null;
   const data = await loadAppData();
 
-  // Keep the local cache in step with the server-side deduction.
-  const prevRemaining = data.profile.unlocked_playtime_mins;
-  const localRemaining = Math.max(0, prevRemaining - Math.round(durationMins));
-  const localOvertime = localRemaining <= 0;
-  data.profile.unlocked_playtime_mins = localRemaining;
-  await persist(data);
-
   if (!supabase) {
-    // Offline mode: no RPC, the local deduction above is authoritative.
+    // Offline mode: the local deduction is authoritative.
+    const prevRemaining = data.profile.unlocked_playtime_mins;
+    const localRemaining = Math.max(0, prevRemaining - Math.round(durationMins));
+    const localOvertime = localRemaining <= 0;
+    data.profile.unlocked_playtime_mins = localRemaining;
+    await persistLocal(data);
     return { remaining_game_mins: localRemaining, is_overtime: localOvertime, should_lock: localOvertime };
   }
+
+  // Cloud mode: RPC FIRST. The server deducts atomically; we then adopt its
+  // returned balance locally WITHOUT triggering mirrorToSupabase — mirroring
+  // here would upsert the already-deducted profile and the RPC would have
+  // deducted it again server-side (double deduction).
   try {
     const { data: result, error } = await supabase.rpc('sync_playtime_usage', {
       p_profile_id: data.profile.id,
@@ -485,15 +535,19 @@ export async function syncPlaytimeToBackend(
     });
     if (error) {
       logSupabaseError('playtime', error);
-      // Server state may now disagree with local — refresh in the background.
-      void syncFromSupabase();
+      // RPC failed — fall back to a local-only deduction so the session
+      // still counts offline. Server will reconcile on the next sync.
+      const prevRemaining = data.profile.unlocked_playtime_mins;
+      const localRemaining = Math.max(0, prevRemaining - Math.round(durationMins));
+      data.profile.unlocked_playtime_mins = localRemaining;
+      await persistLocal(data);
       return null;
     }
     const rpcResult = Array.isArray(result) ? result[0] : result;
     if (rpcResult && typeof rpcResult.remaining_game_mins === 'number') {
-      // Adopt the server's authoritative balance.
+      // Adopt the server's authoritative balance — local write only.
       data.profile.unlocked_playtime_mins = rpcResult.remaining_game_mins;
-      await persist(data);
+      await persistLocal(data);
       return {
         remaining_game_mins: rpcResult.remaining_game_mins,
         is_overtime: Boolean(rpcResult.is_overtime),
@@ -503,6 +557,11 @@ export async function syncPlaytimeToBackend(
     return null;
   } catch (err) {
     logSupabaseError('playtime', err);
+    // Network-level failure — same local-only fallback.
+    const prevRemaining = data.profile.unlocked_playtime_mins;
+    const localRemaining = Math.max(0, prevRemaining - Math.round(durationMins));
+    data.profile.unlocked_playtime_mins = localRemaining;
+    await persistLocal(data);
     return null;
   }
 }

@@ -24,7 +24,6 @@ import {
   uploadHomeworkProof,
 } from '../services/storageService';
 import {
-  getTodayGameMinutes,
   triggerOvertimeLockOverlay,
 } from '../native/androidMonitor';
 
@@ -93,7 +92,6 @@ export const ChildQuestScreen = function ChildQuestScreen(
   const [unlockedSeconds, setUnlockedSeconds] = useState(0);
   const [streakDays, setStreakDays] = useState(0);
   const [quests, setQuests] = useState<Quest[]>([]);
-  const [gameMinutes, setGameMinutes] = useState(0);
 
   const [homeworkInput, setHomeworkInput] = useState('');
   const [homeworkPhotoBase64, setHomeworkPhotoBase64] = useState<string | null>(null);
@@ -115,8 +113,6 @@ export const ChildQuestScreen = function ChildQuestScreen(
   const [editingQuestId, setEditingQuestId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [editSubject, setEditSubject] = useState('General');
-  const [editCoins, setEditCoins] = useState('10');
-  const [editMins, setEditMins] = useState('5');
 
   const refresh = useCallback(async () => {
     const data = await loadAppData();
@@ -124,12 +120,10 @@ export const ChildQuestScreen = function ChildQuestScreen(
     setStreakDays(data.profile.streak_days);
     setQuests(data.quests);
     setUnlockedSeconds(Math.round(data.profile.unlocked_playtime_mins * 60));
-    const used = await getTodayGameMinutes(dailyLimitMins);
-    setGameMinutes(used);
-  }, [dailyLimitMins]);
+  }, []);
 
   useEffect(() => {
-    refresh();
+    void Promise.resolve().then(refresh);
   }, [refresh]);
 
   // ---------------- Verification progress ticker ----------------
@@ -138,12 +132,14 @@ export const ChildQuestScreen = function ChildQuestScreen(
   // bar feels smooth without promising real progress.
   useEffect(() => {
     if (!verifyingQuestId) return;
-    setVerifyProgress(5);
+    // Seed the progress outside the synchronous effect body.
+    void Promise.resolve().then(() => setVerifyProgress(5));
     const ticker = setInterval(() => {
       setVerifyProgress((prev) => (prev < 90 ? prev + Math.max(1, Math.round((90 - prev) / 12)) : prev));
     }, 250);
     return () => clearInterval(ticker);
   }, [verifyingQuestId]);
+
 
   /**
    * A game session just burned `minutesSpent` of the balance: report it to the
@@ -355,8 +351,6 @@ export const ChildQuestScreen = function ChildQuestScreen(
     setEditingQuestId(quest.id);
     setEditTitle(quest.title);
     setEditSubject(quest.subject);
-    setEditCoins(String(quest.xp_coins));
-    setEditMins(String(quest.reward_mins));
   };
 
   const saveEditedQuest = async () => {
@@ -366,13 +360,11 @@ export const ChildQuestScreen = function ChildQuestScreen(
       Alert.alert('TITLE NEEDED', 'The quest needs a title.');
       return;
     }
-    const coins = Math.max(1, Math.round(Number(editCoins) || 0));
-    const mins = Math.max(0, Math.round(Number(editMins) || 0));
+    // Rewards are intentionally NOT editable here — a child must not be able
+    // to inflate xp_coins/reward_mins. Only title and subject can be fixed.
     await updateQuest(editingQuestId, {
       title,
       subject: normalizeSubject(editSubject, title),
-      xp_coins: coins,
-      reward_mins: mins,
     });
     setEditingQuestId(null);
     await refresh();
@@ -639,52 +631,6 @@ export const ChildQuestScreen = function ChildQuestScreen(
                                   },
                                 ]}
                               />
-                              <View style={{ flexDirection: 'row', marginTop: theme.spacing.xs }}>
-                                <View style={{ flex: 1, marginRight: theme.spacing.xs }}>
-                                  <TextInput
-                                    value={editCoins}
-                                    onChangeText={setEditCoins}
-                                    keyboardType="number-pad"
-                                    placeholder="Coins"
-                                    placeholderTextColor={theme.colors.textMuted}
-                                    style={[
-                                      bodyText,
-                                      {
-                                        backgroundColor: theme.colors.slotSurface,
-                                        borderWidth: 2,
-                                        borderTopColor: theme.colors.slotShadowBorder,
-                                        borderLeftColor: theme.colors.slotShadowBorder,
-                                        borderBottomColor: theme.colors.slotHighlightBorder,
-                                        borderRightColor: theme.colors.slotHighlightBorder,
-                                        color: theme.colors.textPrimary,
-                                        padding: theme.spacing.sm,
-                                      },
-                                    ]}
-                                  />
-                                </View>
-                                <View style={{ flex: 1 }}>
-                                  <TextInput
-                                    value={editMins}
-                                    onChangeText={setEditMins}
-                                    keyboardType="number-pad"
-                                    placeholder="Game mins"
-                                    placeholderTextColor={theme.colors.textMuted}
-                                    style={[
-                                      bodyText,
-                                      {
-                                        backgroundColor: theme.colors.slotSurface,
-                                        borderWidth: 2,
-                                        borderTopColor: theme.colors.slotShadowBorder,
-                                        borderLeftColor: theme.colors.slotShadowBorder,
-                                        borderBottomColor: theme.colors.slotHighlightBorder,
-                                        borderRightColor: theme.colors.slotHighlightBorder,
-                                        color: theme.colors.textPrimary,
-                                        padding: theme.spacing.sm,
-                                      },
-                                    ]}
-                                  />
-                                </View>
-                              </View>
                               <View style={{ flexDirection: 'row', marginTop: theme.spacing.xs }}>
                                 <View style={{ flex: 1, marginRight: theme.spacing.xs }}>
                                   <PixelButton

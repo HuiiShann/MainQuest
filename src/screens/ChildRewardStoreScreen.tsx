@@ -10,7 +10,7 @@ import {
 import { PixelCoin } from '../components/PixelCoin';
 import { useAppTheme } from '../theme/ThemeContext';
 import { RewardRule } from '../types/database';
-import { loadAppData, spendCoins } from '../services/storageService';
+import { loadAppData, redeemReward } from '../services/storageService';
 
 
 export function ChildRewardStoreScreen() {
@@ -26,7 +26,7 @@ export function ChildRewardStoreScreen() {
   }, []);
 
   useEffect(() => {
-    refresh();
+    void Promise.resolve().then(refresh);
   }, [refresh]);
 
   const redeem = async (rule: RewardRule) => {
@@ -42,9 +42,16 @@ export function ChildRewardStoreScreen() {
         {
           text: 'REDEEM',
           onPress: async () => {
-            await spendCoins(rule.cost_coins);
+            const result = await redeemReward(rule);
+            if (!result.ok) {
+              Alert.alert('NOT ENOUGH COINS', result.error);
+              return;
+            }
             await refresh();
-            Alert.alert('REWARD REDEEMED!', `"${rule.title}" is yours! Show this to your parents to claim it.`);
+            const minsNote = rule.reward_type === 'playtime' && rule.playtime_mins
+              ? `\n\n+${rule.playtime_mins} game minutes unlocked!`
+              : '';
+            Alert.alert('REWARD REDEEMED!', `"${rule.title}" is yours! Show this to your parents to claim it.${minsNote}`);
           },
         },
       ],

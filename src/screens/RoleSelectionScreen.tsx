@@ -43,7 +43,7 @@ export function RoleSelectionScreen({ onSelectRole }: RoleSelectionScreenProps) 
             textStyle={{ fontSize: 16 }}
           />
           <Text style={[hudLabelText, { textAlign: 'center' }]}>
-            Parents: PIN gate (default 1234) still applies when switching modes later.
+            Parents: the PIN gate still applies when switching modes later.
           </Text>
         </PixelCard>
 
