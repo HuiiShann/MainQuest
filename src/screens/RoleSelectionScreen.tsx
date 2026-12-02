@@ -1,0 +1,55 @@
+import React from 'react';
+import { SafeAreaView, ScrollView, Text, View } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { PixelButton, PixelCard, PixelSlot, hudLabelText } from '../components/PixelCard';
+import { PixelDarkTheme } from '../theme/pixelDarkTheme';
+import { UserRole } from '../types/database';
+import { MainQuestLogo } from '../components/MainQuestLogo';
+
+const theme = PixelDarkTheme;
+
+interface RoleSelectionScreenProps {
+  onSelectRole: (role: UserRole) => void;
+}
+
+/**
+ * Entry step 2: pick Child or Parent. No auth yet — the choice is handed
+ * straight to the info form.
+ */
+export function RoleSelectionScreen({ onSelectRole }: RoleSelectionScreenProps) {
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.canvas }}>
+      <StatusBar style="light" />
+      <ScrollView contentContainerStyle={{ padding: theme.spacing.md, flexGrow: 1, justifyContent: 'center' }}>
+        <View style={{ alignItems: 'center', marginBottom: theme.spacing.xl }}>
+          <MainQuestLogo tagline="WHO'S PLAYING TODAY?" />
+        </View>
+
+        <PixelCard title="CHOOSE YOUR ROLE" badge="START" badgeColor={theme.colors.gold}>
+          <PixelSlot>
+            <Text style={hudLabelText}>👾 Turn homework into RPG quests, earn game minutes.</Text>
+          </PixelSlot>
+          <PixelButton
+            label="👾 CHILD"
+            onPress={() => onSelectRole('child')}
+            color={theme.colors.emerald}
+            textStyle={{ fontSize: 16 }}
+          />
+          <PixelButton
+            label="🛡️ PARENT"
+            onPress={() => onSelectRole('parent')}
+            color={theme.colors.enchanted}
+            textStyle={{ fontSize: 16 }}
+          />
+          <Text style={[hudLabelText, { textAlign: 'center' }]}>
+            Parents: PIN gate (default 1234) still applies when switching modes later.
+          </Text>
+        </PixelCard>
+
+        <Text style={[hudLabelText, { textAlign: 'center', marginTop: theme.spacing.sm, letterSpacing: 1 }]}>
+          MAINQUEST · ANTI-GAMING-ADDICTION COMPANION
+        </Text>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
