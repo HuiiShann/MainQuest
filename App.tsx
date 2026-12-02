@@ -322,10 +322,8 @@ export default function App() {
           />
         )}
 
-        {/* Floating quick actions (Child Mode): ask mentor + timer */}
-        {role === 'child' ? (
-          <ChildQuickActions onOpenTimer={() => questRef.current?.openShieldChooser()} />
-        ) : null}
+        {/* Floating Mentor quick action (Child Mode) */}
+        {role === 'child' ? <ChildQuickActions /> : null}
       </View>
 
       {/* Bottom pixel navigation — 5 tabs per role, game-sized touch targets */}
