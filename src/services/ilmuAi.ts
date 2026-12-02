@@ -6,9 +6,19 @@
  * has a deterministic local fallback so testing never blocks offline.
  */
 
+import * as ImageManipulator from 'expo-image-manipulator';
+
 const BASE_URL = process.env.EXPO_PUBLIC_ILMU_API_BASE_URL || 'https://api.ytlailabs.tech/v1';
 const API_KEY = process.env.EXPO_PUBLIC_ILMU_API_KEY || '';
 const MODEL = process.env.EXPO_PUBLIC_ILMU_MODEL || 'ilmu-text';
+
+/** How a verification result was produced — surfaced in feedback so kids/parents know. */
+export type VerificationSource = 'ai' | 'ai-text-fallback' | 'offline-fallback';
+
+export interface VerificationOutcome {
+  result: VerificationResult;
+  source: VerificationSource;
+}
 
 export interface GeneratedQuest {
   title: string;
@@ -59,37 +69,69 @@ function safeParse<T>(raw: string): T | null {
   }
 }
 
-async function chatCompletion(messages: ChatMessage[], maxTokens = 1200): Promise<string | null> {
+async function chatCompletion(messages: ChatMessage[], maxTokens = 1200, timeoutMs = 45000): Promise<string | null> {
   if (!API_KEY) {
     return null;
   }
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 30000);
-    const res = await fetch(`${BASE_URL}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${API_KEY}`,
-      },
-      body: JSON.stringify({
-        model: MODEL,
-        messages,
-        max_tokens: maxTokens,
-        temperature: 0.7,
-      }),
-      signal: controller.signal,
-    });
-    clearTimeout(timer);
-    if (!res.ok) {
+  // One retry so a transient timeout/slow response doesn't instantly drop to
+  // the offline fallback. Only genuine repeated failure returns null.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      const res = await fetch(`${BASE_URL}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${API_KEY}`,
+        },
+        body: JSON.stringify({
+          model: MODEL,
+          messages,
+          max_tokens: maxTokens,
+          temperature: 0.7,
+        }),
+        signal: controller.signal,
+      });
+      clearTimeout(timer);
+      if (!res.ok) {
+        // 4xx (bad key/model) won't fix itself on retry — bail out.
+        if (res.status >= 400 && res.status < 500) {
+          return null;
+        }
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const json = (await res.json()) as {
+        choices?: { message?: { content?: string } }[];
+      };
+      return json.choices?.[0]?.message?.content ?? null;
+    } catch {
+      if (attempt === 0) continue; // retry once on network/timeout/5xx
       return null;
     }
-    const json = (await res.json()) as {
-      choices?: { message?: { content?: string } }[];
-    };
-    return json.choices?.[0]?.message?.content ?? null;
+  }
+  return null;
+}
+
+/**
+ * Resize + compress a proof photo before upload/verification: max ~1200px on
+ * the long edge at JPEG quality 0.65, so multi-page homework sends fast.
+ * Returns the original base64 when manipulation fails (never blocks).
+ */
+export async function compressProofPhoto(base64: string): Promise<string> {
+  try {
+    const source = `data:image/jpeg;base64,${base64}`;
+    const rendered = await ImageManipulator.ImageManipulator.manipulate(source)
+      .resize({ width: 1200 })
+      .renderAsync();
+    const result = await rendered.saveAsync({
+      compress: 0.65,
+      format: ImageManipulator.SaveFormat.JPEG,
+      base64: true,
+    });
+    return result.base64 ?? base64;
   } catch {
-    return null;
+    return base64;
   }
 }
 
@@ -284,18 +326,22 @@ export async function breakdownHomework(
  * The check is practical: genuine handwritten/completed schoolwork must be
  * visible (not blank paper, walls/ceilings, or random screens), but showing
  * fewer pages than a long quest description mentions is NOT penalized.
+ * Photos are compressed first so multi-page submissions send quickly.
+ * Returns the verdict plus HOW it was produced (`source`), so the UI can
+ * distinguish a live AI check from a text-only or offline fallback.
  */
 export async function verifyHomeworkPhoto(
   questTitle: string,
   base64Images: string[],
-): Promise<VerificationResult> {
-  const images = base64Images.filter(Boolean);
+): Promise<VerificationOutcome> {
+  const compressed = await Promise.all(
+    base64Images.filter(Boolean).map((b64) => compressProofPhoto(b64)),
+  );
+  const images = compressed;
   const system =
-    'You verify whether student homework photo(s) show completed schoolwork for the given quest. ' +
-    'Reply ONLY with JSON: {"verified":boolean,"feedback":string}. feedback is one encouraging sentence for kids. ' +
-    'Verify practically: pass when genuine handwritten or completed schoolwork is clearly visible in at least one photo. ' +
-    'Reject blank paper, walls, ceilings, floors, random objects, or unrelated screenshots. ' +
-    'Do NOT fail just because fewer pages are shown than the quest description mentions — partial proof of real completed work passes.';
+    'Verify student homework photos. Reply ONLY JSON: {"verified":boolean,"feedback":string}. ' +
+    'One short kid-friendly sentence. Pass if real handwritten/completed schoolwork is visible in any photo. ' +
+    'Reject blank paper, walls, or unrelated screens. Partial pages are fine.';
   const dataUrls = images.map((b64) => `data:image/jpeg;base64,${b64}`);
 
   // Attempt vision-capable completion first (all staged photos in one message).
@@ -307,7 +353,7 @@ export async function verifyHomeworkPhoto(
         content: [
           {
             type: 'text',
-            text: `Quest: "${questTitle}". ${images.length} proof photo(s) attached. Is the homework completed?`,
+            text: `Quest: "${questTitle}". ${images.length} proof photo(s). Completed?`,
           },
           ...dataUrls.map((url) => ({ type: 'image_url', image_url: { url } })),
         ],
@@ -318,7 +364,7 @@ export async function verifyHomeworkPhoto(
   if (raw) {
     const parsed = safeParse<VerificationResult>(raw);
     if (parsed && typeof parsed.verified === 'boolean') {
-      return parsed;
+      return { result: parsed, source: 'ai' };
     }
     // Model may be text-only and reject the image payload. Try a text-only pass.
     const textRaw = await chatCompletion(
@@ -333,10 +379,13 @@ export async function verifyHomeworkPhoto(
     );
     const textParsed = textRaw ? safeParse<VerificationResult>(textRaw) : null;
     if (textParsed && typeof textParsed.verified === 'boolean') {
-      return textParsed;
+      return { result: textParsed, source: 'ai-text-fallback' };
     }
   }
-  return localVerify(questTitle);
+  return {
+    result: localVerify(questTitle),
+    source: 'offline-fallback',
+  };
 }
 
 /** Generate a 4-question NPC boss stage from chapter notes (optionally a textbook photo). */
