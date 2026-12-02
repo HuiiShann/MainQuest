@@ -1,22 +1,24 @@
 import React, { useState } from 'react';
-import { Alert, SafeAreaView, ScrollView, Text, TextInput, View } from 'react-native';
+import { Alert, Platform, SafeAreaView, ScrollView, Text, TextInput, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import {
   PixelButton,
   PixelCard,
   PixelSlot,
   bodyText,
+  captionText,
   hudLabelText,
 } from '../components/PixelCard';
 import { PixelDarkTheme } from '../theme/pixelDarkTheme';
 import { UserRole } from '../types/database';
+import { signInWithGoogleOAuth } from '../services/storageService';
 
 const theme = PixelDarkTheme;
 
 interface SignInFormScreenProps {
   role: UserRole;
   onBack: () => void;
-  onSubmit: (name: string) => void;
+  onSubmit: (name: string, email: string, provider: 'google' | 'local') => void;
 }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -41,28 +43,55 @@ export function SignInFormScreen({ role, onBack, onSubmit }: SignInFormScreenPro
   const [name, setName] = useState('');
   const [age, setAge] = useState('');
   const [gmail, setGmail] = useState('');
+  const [googleLoading, setGoogleLoading] = useState(false);
+  const [statusError, setStatusError] = useState('');
 
   const isChild = role === 'child';
 
+  const notify = (title: string, message: string) => {
+    setStatusError(message);
+    if (Platform.OS !== 'web') {
+      Alert.alert(title, message);
+    }
+  };
+
+  const handleGoogleSignIn = async () => {
+    setGoogleLoading(true);
+    setStatusError('');
+    try {
+      const res = await signInWithGoogleOAuth(role);
+      if (!res.ok) {
+        notify('GOOGLE SIGN-IN', res.reason);
+        return;
+      }
+      if (!res.redirecting) {
+        onSubmit(res.user.name, res.user.email, 'google');
+      }
+    } finally {
+      setGoogleLoading(false);
+    }
+  };
+
   const submit = () => {
+    setStatusError('');
     const trimmedName = name.trim();
     const trimmedGmail = gmail.trim();
     if (!trimmedName) {
-      Alert.alert('INPUT NEEDED', 'Enter your name to continue.');
+      notify('INPUT NEEDED', 'Enter your name to continue.');
       return;
     }
     if (isChild) {
       const parsedAge = parseInt(age, 10);
       if (!age.trim() || Number.isNaN(parsedAge) || parsedAge < 3 || parsedAge > 19) {
-        Alert.alert('INVALID AGE', 'Enter an age between 3 and 19.');
+        notify('INVALID AGE', 'Enter an age between 3 and 19.');
         return;
       }
     }
     if (!EMAIL_RE.test(trimmedGmail)) {
-      Alert.alert('INVALID EMAIL', 'Enter a valid email address (e.g. hero@gmail.com).');
+      notify('INVALID EMAIL', 'Enter a valid email address (e.g. hero@gmail.com).');
       return;
     }
-    onSubmit(trimmedName);
+    onSubmit(trimmedName, trimmedGmail, 'local');
   };
 
   return (
@@ -77,10 +106,27 @@ export function SignInFormScreen({ role, onBack, onSubmit }: SignInFormScreenPro
           <PixelSlot>
             <Text style={hudLabelText}>
               {isChild
-                ? 'Tell us about the hero so quests and rewards feel personal.'
-                : 'Tell us who is watching over the quests today.'}
+                ? 'Sign in with Google Gmail or enter your hero profile below.'
+                : 'Sign in with Google Gmail or enter your parent profile below.'}
             </Text>
           </PixelSlot>
+
+          <PixelButton
+            label={googleLoading ? '⚙️ CONNECTING GOOGLE...' : '🔐 SIGN IN WITH GOOGLE (GMAIL)'}
+            onPress={handleGoogleSignIn}
+            color={theme.colors.diamond}
+            disabled={googleLoading}
+          />
+
+          <Text style={[hudLabelText, { textAlign: 'center', color: theme.colors.textMuted, marginBottom: theme.spacing.sm }]}>
+            — OR ENTER PROFILE MANUALLY —
+          </Text>
+
+          {statusError ? (
+            <Text style={[captionText, { color: theme.colors.redstone, marginBottom: theme.spacing.sm }]}>
+              {statusError}
+            </Text>
+          ) : null}
 
           <Text style={[hudLabelText, { marginBottom: theme.spacing.xs }]}>NAME</Text>
           <TextInput
@@ -128,7 +174,7 @@ export function SignInFormScreen({ role, onBack, onSubmit }: SignInFormScreenPro
         </PixelCard>
 
         <Text style={[hudLabelText, { textAlign: 'center', letterSpacing: 1, color: theme.colors.textMuted }]}>
-          {isChild ? 'NO REAL ACCOUNT YET — SIGN-IN IS LOCAL FOR NOW' : 'PARENT MODE USES THE PIN GATE (DEFAULT 1234)'}
+          {isChild ? 'LAST LOGIN IS REMEMBERED FOR QUICK SIGN-IN' : 'PARENT MODE USES THE PIN GATE (DEFAULT 1234)'}
         </Text>
       </ScrollView>
     </SafeAreaView>
