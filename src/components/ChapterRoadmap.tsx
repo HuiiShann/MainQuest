@@ -4,7 +4,7 @@ import { usePixelStyles } from '../components/PixelCard';
 import { useAppTheme } from '../theme/ThemeContext';
 import { NpcChapter, NpcSubject } from '../types/database';
 
-const NODE_SIZE = 84;
+const NODE_SIZE = 96;
 const NODE_GAP = 26;
 
 interface ChapterRoadmapProps {
@@ -110,22 +110,22 @@ export function ChapterRoadmap({ chapters, onEnterStage }: ChapterRoadmapProps) 
                           <Text
                             style={{
                               fontFamily: theme.typography.mono,
-                              fontSize: 8,
+                              fontSize: theme.typography.micro + 1,
                               fontWeight: '700',
                               color: isCleared ? theme.colors.emerald : theme.colors.textPrimary,
                               textAlign: 'center',
                               marginTop: 2,
-                              height: 30,
+                              minHeight: 30,
                             }}
-                            numberOfLines={3}
+                            numberOfLines={2}
                           >
-                            {chapter.chapter_title.slice(0, 34)}
+                            {chapter.chapter_title}
                           </Text>
                           <Text
                             onPress={() => !locked && onEnterStage(chapter)}
                             style={{
                               fontFamily: theme.typography.mono,
-                              fontSize: 8,
+                              fontSize: theme.typography.micro,
                               fontWeight: '700',
                               color: locked ? theme.colors.textMuted : theme.colors.onAccent,
                               backgroundColor: locked ? theme.colors.slotSurface : isCleared ? theme.colors.emerald : theme.colors.gold,

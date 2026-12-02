@@ -50,6 +50,7 @@ export interface AppTheme {
     hudValue: number;
     body: number;
     caption: number;
+    micro: number;
   };
   spacing: {
     xs: number;
@@ -105,6 +106,7 @@ export const PixelDarkTheme: AppTheme = {
     hudValue: 20,
     body: 14,
     caption: 12,
+    micro: 10,
   },
   spacing: {
     xs: 5,
@@ -165,6 +167,7 @@ export const PixelPinkTheme: AppTheme = {
     hudValue: 20,
     body: 14,
     caption: 12,
+    micro: 10,
   },
   spacing: {
     xs: 5,
