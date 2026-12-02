@@ -1,5 +1,6 @@
 import React from 'react';
 import { Text, TextStyle, View, ViewStyle } from 'react-native';
+import { PixelIcon, PixelIconName } from './PixelIcon';
 import { PixelDarkTheme } from '../theme/pixelDarkTheme';
 
 const theme = PixelDarkTheme;
@@ -120,10 +121,12 @@ interface PixelButtonProps {
   disabled?: boolean;
   style?: ViewStyle;
   textStyle?: TextStyle;
+  /** Optional pixel-art sprite shown before the label. */
+  icon?: PixelIconName;
 }
 
 /** Beveled pressable pixel button. */
-export function PixelButton({ label, onPress, color, disabled, style, textStyle }: PixelButtonProps) {
+export function PixelButton({ label, onPress, color, disabled, style, textStyle, icon }: PixelButtonProps) {
   const bg = disabled ? theme.colors.slotSurface : color ?? theme.colors.emerald;
   return (
     <View
@@ -137,33 +140,42 @@ export function PixelButton({ label, onPress, color, disabled, style, textStyle 
         style,
       ]}
     >
-      <Text
-        onPress={disabled ? undefined : onPress}
-        style={[
-          {
-            fontFamily: theme.typography.mono,
-            fontSize: theme.typography.body,
-            fontWeight: '700',
-            textAlign: 'center',
-            color: disabled ? theme.colors.textMuted : '#0A1428',
-            backgroundColor: bg,
-            borderTopWidth: 2,
-            borderTopColor: 'rgba(255,255,255,0.35)',
-            borderLeftWidth: 2,
-            borderLeftColor: 'rgba(255,255,255,0.25)',
-            borderBottomWidth: 2,
-            borderBottomColor: 'rgba(0,0,0,0.45)',
-            borderRightWidth: 2,
-            borderRightColor: 'rgba(0,0,0,0.45)',
-            paddingVertical: theme.spacing.sm + 2,
-            paddingHorizontal: theme.spacing.md,
-            opacity: disabled ? 0.6 : 1,
-          },
-          textStyle,
-        ]}
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: bg,
+          borderTopWidth: 2,
+          borderTopColor: 'rgba(255,255,255,0.35)',
+          borderLeftWidth: 2,
+          borderLeftColor: 'rgba(255,255,255,0.25)',
+          borderBottomWidth: 2,
+          borderBottomColor: 'rgba(0,0,0,0.45)',
+          borderRightWidth: 2,
+          borderRightColor: 'rgba(0,0,0,0.45)',
+          paddingVertical: theme.spacing.sm + 2,
+          paddingHorizontal: theme.spacing.md,
+          opacity: disabled ? 0.6 : 1,
+        }}
       >
-        {label}
-      </Text>
+        {icon ? <PixelIcon name={icon} size={16} style={{ marginRight: theme.spacing.xs }} /> : null}
+        <Text
+          onPress={disabled ? undefined : onPress}
+          style={[
+            {
+              fontFamily: theme.typography.mono,
+              fontSize: theme.typography.body,
+              fontWeight: '700',
+              textAlign: 'center',
+              color: disabled ? theme.colors.textMuted : '#0A1428',
+            },
+            textStyle,
+          ]}
+        >
+          {label}
+        </Text>
+      </View>
     </View>
   );
 }

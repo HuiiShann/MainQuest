@@ -1,14 +1,15 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { Platform, SafeAreaView, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { RolePinModal } from './src/components/RolePinModal';
 import { ChildQuickActions } from './src/components/ChildQuickActions';
 import { PixelButton, hudTitleText } from './src/components/PixelCard';
+import { PixelIcon, PixelIconName } from './src/components/PixelIcon';
 import { PixelDarkTheme } from './src/theme/pixelDarkTheme';
 import { UserRole } from './src/types/database';
 import { loadAppData, syncFromSupabase } from './src/services/storageService';
-import { ChildQuestScreen, ChildQuestHandle } from './src/screens/ChildQuestScreen';
+import { ChildQuestScreen } from './src/screens/ChildQuestScreen';
 import { TextbookNpcScreen } from './src/screens/TextbookNpcScreen';
 import { ChildRewardStoreScreen } from './src/screens/ChildRewardStoreScreen';
 import { ChildLogsScreen } from './src/screens/ChildLogsScreen';
@@ -69,7 +70,6 @@ export default function App() {
   const [pinModalVisible, setPinModalVisible] = useState(false);
   const [childTab, setChildTab] = useState<ChildTab>('dashboard');
   const [parentTab, setParentTab] = useState<ParentTab>('dashboard');
-  const questRef = useRef<ChildQuestHandle>(null);
   const [ready, setReady] = useState(false);
 
   const init = useCallback(async () => {
@@ -206,7 +206,6 @@ export default function App() {
         {role === 'child' ? (
           childTab === 'dashboard' ? (
             <ChildQuestScreen
-              ref={questRef}
               childName={childName}
               dailyLimitMins={dailyLimitMins}
             />
@@ -229,10 +228,9 @@ export default function App() {
           />
         )}
 
-        {/* Floating quick actions (Child Mode): ask mentor + timer */}
-        {role === 'child' ? (
-          <ChildQuickActions onOpenTimer={() => questRef.current?.openShieldChooser()} />
-        ) : null}
+        {/* Floating quick action (Child Mode): homework mentor chatbot.
+            Timer lives in the nav bar's TIMER tab, so no floating timer. */}
+        {role === 'child' ? <ChildQuickActions /> : null}
       </View>
 
       {/* Bottom pixel navigation — 5 tabs per role, game-sized touch targets */}
@@ -247,19 +245,19 @@ export default function App() {
       >
         {(role === 'child'
           ? [
-              { key: 'dashboard', label: '🏠\nDASH' },
-              { key: 'timer', label: '⏱\nTIMER' },
-              { key: 'story', label: '🗺️\nSTORY' },
-              { key: 'reward', label: '🎁\nREWARD' },
-              { key: 'logs', label: '📜\nLOGS' },
-              { key: 'settings', label: '⚙️\nMENU' },
+              { key: 'dashboard', label: 'DASH', icon: 'old_script' },
+              { key: 'timer', label: 'TIMER', icon: 'timer' },
+              { key: 'story', label: 'STORY', icon: 'map' },
+              { key: 'reward', label: 'REWARD', icon: 'present' },
+              { key: 'logs', label: 'LOGS', icon: 'abacus' },
+              { key: 'settings', label: 'MENU', icon: 'question_mark' },
             ]
           : [
-              { key: 'dashboard', label: '🏠\nDASH' },
-              { key: 'summary', label: '📊\nSUM' },
-              { key: 'reward', label: '🎁\nREWARD' },
-              { key: 'guides', label: '📚\nGUIDES' },
-              { key: 'settings', label: '⚙️\nMENU' },
+              { key: 'dashboard', label: 'DASH', icon: 'old_script' },
+              { key: 'summary', label: 'SUM', icon: 'abacus' },
+              { key: 'reward', label: 'REWARD', icon: 'present' },
+              { key: 'guides', label: 'GUIDES', icon: 'map' },
+              { key: 'settings', label: 'MENU', icon: 'question_mark' },
             ]
         ).map((tab) => {
           const activeTab = role === 'child' ? childTab : parentTab;
@@ -271,6 +269,7 @@ export default function App() {
                 flex: 1,
                 borderTopWidth: 2,
                 borderTopColor: isActive ? theme.colors.gold : 'transparent',
+                alignItems: 'center',
               }}
             >
               <Text
@@ -288,11 +287,15 @@ export default function App() {
                   paddingTop: theme.spacing.sm,
                   paddingBottom: theme.spacing.sm,
                   color: isActive ? theme.colors.gold : theme.colors.textSecondary,
-                  lineHeight: 17,
                 }}
               >
                 {tab.label}
               </Text>
+              <PixelIcon
+                name={tab.icon as PixelIconName}
+                size={16}
+                style={{ marginBottom: theme.spacing.xs }}
+              />
             </View>
           );
         })}

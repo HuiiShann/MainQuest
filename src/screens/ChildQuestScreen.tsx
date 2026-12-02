@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Modal, ScrollView, Text, TextInput, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import {
@@ -13,6 +13,7 @@ import {
   hudValueText,
 } from '../components/PixelCard';
 import { PixelDarkTheme } from '../theme/pixelDarkTheme';
+import { PixelIcon, PixelIconName } from '../components/PixelIcon';
 import { Quest } from '../types/database';
 import { GeneratedQuest, breakdownHomework, normalizeSubject, verifyHomeworkPhoto } from '../services/ilmuAi';
 import {
@@ -42,14 +43,10 @@ interface StatCell {
   label: string;
   value: string;
   color: string;
+  icon: PixelIconName;
 }
 
-export interface ChildQuestHandle {
-  /** Opens the focus/game-time shield chooser (used by the floating TIMER button). */
-  openShieldChooser: () => void;
-}
-
-export const ChildQuestScreen = React.forwardRef(function ChildQuestScreen(
+export const ChildQuestScreen = function ChildQuestScreen(
   {
     childName,
     dailyLimitMins,
@@ -60,7 +57,6 @@ export const ChildQuestScreen = React.forwardRef(function ChildQuestScreen(
     /** 'full' = dashboard (quests + forge); 'timer' = shield controls only. */
     view?: 'full' | 'timer';
   },
-  ref: React.Ref<ChildQuestHandle>,
 ) {
   const [coins, setCoins] = useState(0);
   const [unlockedSeconds, setUnlockedSeconds] = useState(0);
@@ -76,7 +72,6 @@ export const ChildQuestScreen = React.forwardRef(function ChildQuestScreen(
   const [verifyingQuestId, setVerifyingQuestId] = useState<string | null>(null);
   const [snappingQuestId, setSnappingQuestId] = useState<string | null>(null);
   const [pickingQuestId, setPickingQuestId] = useState<string | null>(null);
-  const [shieldChooserVisible, setShieldChooserVisible] = useState(false);
 
   const [focusVisible, setFocusVisible] = useState(false);
   const [focusSeconds, setFocusSeconds] = useState(FOCUS_SECONDS);
@@ -163,9 +158,6 @@ export const ChildQuestScreen = React.forwardRef(function ChildQuestScreen(
       void finishGameSession(1);
     }
   };
-
-  // Floating TIMER button entry point: choose focus lock or game time.
-  useImperativeHandle(ref, () => ({ openShieldChooser: () => setShieldChooserVisible(true) }));
 
   /**
    * A game session just burned `minutesSpent` of the balance: report it to the
@@ -366,10 +358,10 @@ export const ChildQuestScreen = React.forwardRef(function ChildQuestScreen(
   // Dashboard active list: only remaining work. Verified quests move to LOGS.
   const activeQuests = quests.filter((q) => q.status !== 'verified');
   const statCells: StatCell[] = [
-    { label: 'GOLD COINS', value: `${coins}`, color: theme.colors.gold },
-    { label: 'QUESTS DONE', value: `${verifiedCount}/${quests.length}`, color: theme.colors.emerald },
-    { label: 'GAME TIME', value: `${Math.floor(unlockedSeconds / 60)}m`, color: theme.colors.diamond },
-    { label: 'STREAK', value: `${streakDays}d`, color: theme.colors.enchanted },
+    { label: 'GOLD COINS', value: `${coins}`, color: theme.colors.gold, icon: 'coins' },
+    { label: 'QUESTS DONE', value: `${verifiedCount}/${quests.length}`, color: theme.colors.emerald, icon: 'sword' },
+    { label: 'GAME TIME', value: `${Math.floor(unlockedSeconds / 60)}m`, color: theme.colors.diamond, icon: 'controller' },
+    { label: 'STREAK', value: `${streakDays}d`, color: theme.colors.enchanted, icon: 'fire' },
   ];
 
   // ---- Render helpers shared by the dashboard and timer views ----
@@ -438,41 +430,12 @@ export const ChildQuestScreen = React.forwardRef(function ChildQuestScreen(
     </Modal>
   );
 
-  const renderShieldChooser = () => (
-    <Modal visible={shieldChooserVisible} transparent animationType="fade">
-      <View style={{ flex: 1, backgroundColor: theme.colors.overlayScrim, justifyContent: 'center', alignItems: 'center', padding: theme.spacing.lg }}>
-        <View style={{ width: '100%', maxWidth: 340 }}>
-          <PixelCard title="⏱ FOCUS & PLAYTIME SHIELD" badge="TIMER" badgeColor={theme.colors.gold} style={{ marginBottom: 0 }}>
-            <PixelButton
-              label={`💎 START FOCUS LOCK (25M)`}
-              onPress={() => {
-                setShieldChooserVisible(false);
-                startFocusLock();
-              }}
-              color={theme.colors.diamond}
-            />
-            <PixelButton
-              label={`🎮 USE GAME TIME (${formatClock(unlockedSeconds)})`}
-              onPress={() => {
-                setShieldChooserVisible(false);
-                startGameTime();
-              }}
-              color={theme.colors.gold}
-            />
-            <PixelButton label="✕ CLOSE" onPress={() => setShieldChooserVisible(false)} color={theme.colors.slotSurface} textStyle={{ color: theme.colors.textPrimary }} style={{ marginBottom: 0 }} />
-          </PixelCard>
-        </View>
-      </View>
-    </Modal>
-  );
-
   if (view === 'timer') {
     return (
       <ScrollView style={{ flex: 1, backgroundColor: theme.colors.canvas }} contentContainerStyle={{ padding: theme.spacing.md }}>
         {renderShieldCard()}
         {renderFocusOverlay()}
         {renderGameTimeOverlay()}
-        {renderShieldChooser()}
       </ScrollView>
     );
   }
@@ -486,9 +449,7 @@ export const ChildQuestScreen = React.forwardRef(function ChildQuestScreen(
             <PixelCard style={{ marginBottom: 0, minHeight: 76, justifyContent: 'center', alignItems: 'center' }}>
               <Text style={[hudLabelText, { color: cell.color }]}>{cell.label}</Text>
               <Text style={[hudValueText, { color: cell.color }]}>{cell.value}</Text>
-              <Text style={{ fontSize: 14, marginTop: 2 }}>
-                {cell.label === 'GOLD COINS' ? '🪙' : cell.label === 'QUESTS DONE' ? '⚔️' : cell.label === 'GAME TIME' ? '🎮' : '🔥'}
-              </Text>
+              <PixelIcon name={cell.icon} size={16} style={{ marginTop: 2 }} />
             </PixelCard>
           </View>
         ))}
@@ -543,23 +504,25 @@ export const ChildQuestScreen = React.forwardRef(function ChildQuestScreen(
             </Text>
           </View>
         ) : null}
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+        <View style={{ flexDirection: 'row', alignItems: 'stretch' }}>
           <View style={{ flex: 1, marginRight: theme.spacing.sm }}>
             <PixelButton
-              label="📷 SNAP HOMEWORK"
+              icon="camera"
+              label="SNAP HOMEWORK"
               onPress={snapHomeworkList}
               color={theme.colors.slotSurface}
               textStyle={{ color: theme.colors.textPrimary }}
-              style={{ marginBottom: 0 }}
+              style={{ marginBottom: 0, flex: 1 }}
             />
           </View>
           <View style={{ flex: 1 }}>
             <PixelButton
-              label={generating ? '⚙️ FORGING...' : '⚔️ FORGE QUESTS'}
+              icon="sword"
+              label={generating ? 'FORGING...' : 'FORGE QUESTS'}
               onPress={generateQuests}
               color={theme.colors.enchanted}
               disabled={generating}
-              style={{ marginBottom: 0 }}
+              style={{ marginBottom: 0, flex: 1 }}
             />
           </View>
         </View>
@@ -639,30 +602,32 @@ export const ChildQuestScreen = React.forwardRef(function ChildQuestScreen(
                 ) : null}
 
                 {/* Add/retake photos — available on pending AND rejected quests */}
-                <View style={{ flexDirection: 'row', marginTop: theme.spacing.xs }}>
+                <View style={{ flexDirection: 'row', alignItems: 'stretch' }}>
                   <View style={{ flex: 1, marginRight: theme.spacing.xs }}>
                     <PixelButton
-                      label={snappingQuestId === quest.id ? '📷 SNAPPING...' : '📷 SNAP PROOF'}
+                      icon="camera"
+                      label={snappingQuestId === quest.id ? 'SNAPPING...' : 'SNAP PROOF'}
                       onPress={() => snapProof(quest)}
                       color={theme.colors.slotSurface}
                       textStyle={{ color: theme.colors.textPrimary }}
                       disabled={busy}
-                      style={{ marginBottom: 0 }}
+                      style={{ marginBottom: 0, flex: 1 }}
                     />
                   </View>
                   <View style={{ flex: 1 }}>
                     <PixelButton
-                      label={pickingQuestId === quest.id ? '🖼 PICKING...' : '🖼 PICK PHOTO'}
+                      icon="photo"
+                      label={pickingQuestId === quest.id ? 'PICKING...' : 'PICK PHOTO'}
                       onPress={() => pickProofFromLibrary(quest)}
                       color={theme.colors.slotSurface}
                       textStyle={{ color: theme.colors.textPrimary }}
                       disabled={busy}
-                      style={{ marginBottom: 0 }}
+                      style={{ marginBottom: 0, flex: 1 }}
                     />
                   </View>
                 </View>
                 <PixelButton
-                  label={verifyingQuestId === quest.id ? '⚙️ VERIFYING...' : `✅ VERIFY PROOF${staged.length > 0 ? ` (${staged.length})` : ''}`}
+                  label={verifyingQuestId === quest.id ? 'VERIFYING...' : `VERIFY PROOF${staged.length > 0 ? ` (${staged.length})` : ''}`}
                   onPress={() => verifyProof(quest)}
                   color={theme.colors.emerald}
                   disabled={busy || staged.length === 0}
@@ -674,10 +639,9 @@ export const ChildQuestScreen = React.forwardRef(function ChildQuestScreen(
         )}
       </PixelCard>
 
-      {/* Focus & game-time overlays + floating-timer chooser */}
+      {/* Focus & game-time overlays */}
       {renderFocusOverlay()}
       {renderGameTimeOverlay()}
-      {renderShieldChooser()}
     </ScrollView>
   );
-});
+}

@@ -1,22 +1,23 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, Alert, Modal, ScrollView, Text, TextInput, View } from 'react-native';
 import { PixelButton, PixelCard, bodyText, captionText, hudLabelText, hudTitleText } from './PixelCard';
+import { PixelIcon } from './PixelIcon';
 import { PixelDarkTheme } from '../theme/pixelDarkTheme';
 import { askHomeworkQuestion } from '../services/ilmuAi';
 
 const theme = PixelDarkTheme;
 
 interface FloatingButtonProps {
+  icon: Parameters<typeof PixelIcon>[0]['name'];
   label: string;
   color: string;
   onPress: () => void;
-  position: { bottom: number; left?: number; right?: number };
 }
 
-function FloatingButton({ label, color, onPress, position }: FloatingButtonProps) {
+function FloatingButton({ icon, label, color, onPress }: FloatingButtonProps) {
   return (
     // Hard-offset shadow block: the pixel-art way to make a button float.
-    <View style={{ position: 'absolute', bottom: position.bottom, left: position.left, right: position.right }}>
+    <View style={{ position: 'absolute', bottom: 100, right: theme.spacing.md }}>
       <View
         style={{
           position: 'absolute',
@@ -35,9 +36,11 @@ function FloatingButton({ label, color, onPress, position }: FloatingButtonProps
           paddingHorizontal: theme.spacing.lg,
           paddingVertical: theme.spacing.md,
           minWidth: 84,
+          flexDirection: 'row',
           alignItems: 'center',
         }}
       >
+        <PixelIcon name={icon} size={16} style={{ marginRight: theme.spacing.sm }} />
         <Text
           onPress={onPress}
           style={{
@@ -59,16 +62,11 @@ interface ChatMessageItem {
   text: string;
 }
 
-interface ChildQuickActionsProps {
-  /** Opens the focus/game-time shield popup (owned by the dashboard screen). */
-  onOpenTimer: () => void;
-}
-
 /**
- * Two floating quick-action buttons for Child Mode: bottom-right timer pops
- * the Focus & Playtime shield; bottom-left opens the homework-help chatbot.
+ * Floating quick-action button for Child Mode: opens the homework-help
+ * chatbot. (The timer moved to the nav bar's TIMER tab.)
  */
-export function ChildQuickActions({ onOpenTimer }: ChildQuickActionsProps) {
+export function ChildQuickActions() {
   const [chatVisible, setChatVisible] = useState(false);
   const [question, setQuestion] = useState('');
   const [messages, setMessages] = useState<ChatMessageItem[]>([
@@ -98,8 +96,7 @@ export function ChildQuickActions({ onOpenTimer }: ChildQuickActionsProps) {
 
   return (
     <>
-      <FloatingButton label="❓ ASK" color={theme.colors.enchanted} position={{ bottom: 100, left: theme.spacing.md }} onPress={() => setChatVisible(true)} />
-      <FloatingButton label="⏱ TIMER" color={theme.colors.gold} position={{ bottom: 100, right: theme.spacing.md }} onPress={onOpenTimer} />
+      <FloatingButton icon="question_mark" label="ASK" color={theme.colors.enchanted} onPress={() => setChatVisible(true)} />
 
       <Modal visible={chatVisible} transparent animationType="slide">
         <View style={{ flex: 1, backgroundColor: theme.colors.overlayScrim, paddingTop: 60, paddingBottom: 20, paddingHorizontal: theme.spacing.md }}>
