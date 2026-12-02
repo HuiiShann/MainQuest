@@ -464,7 +464,7 @@ export function ParentDashboardScreen({
         </PixelSlot>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           <Text style={[captionText, { marginRight: 5 }]}>Current coin balance:</Text>
-          <PixelCoin size={14} style={{ marginRight: 4 }} />
+          <PixelCoin size={16} style={{ marginRight: 4 }} />
           <Text style={[captionText, { color: theme.colors.gold }]}>{coins}</Text>
         </View>
       </PixelCard>
@@ -494,37 +494,33 @@ export function ParentDashboardScreen({
             )}
           </PixelSlot>
         ))}
-        <Text style={[hudLabelText, { marginTop: theme.spacing.sm }]}>+ ADD NEW RULE</Text>
+                <Text style={[hudLabelText, { marginTop: theme.spacing.sm }]}>+ ADD NEW RULE</Text>
+        <Text style={[captionText, { color: theme.colors.textMuted, marginBottom: theme.spacing.xs }]}>REWARD NAME</Text>
         <TextInput
           value={ruleTitle}
           onChangeText={setRuleTitle}
-          placeholder="Reward title (e.g. Ice cream trip)"
+          placeholder="Ice cream trip"
           placeholderTextColor={theme.colors.textMuted}
           style={[bodyText, slotInputStyle(theme)]}
         />
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-          <View style={{ flex: 1, marginRight: theme.spacing.sm }}>
-            <TextInput
-              value={ruleCost}
-              onChangeText={setRuleCost}
-              placeholder="Cost coins"
-              placeholderTextColor={theme.colors.textMuted}
-              keyboardType="number-pad"
-              style={[bodyText, slotInputStyle(theme)]}
-            />
-          </View>
-          <View style={{ flex: 1 }}>
-            <TextInput
-              value={ruleMins}
-              onChangeText={setRuleMins}
-              placeholder="Playtime mins (optional)"
-              placeholderTextColor={theme.colors.textMuted}
-              keyboardType="number-pad"
-              style={[bodyText, slotInputStyle(theme)]}
-            />
-          </View>
-        </View>
-        <PixelButton label="➕ ADD REWARD RULE" onPress={addRule} color={theme.colors.gold} />
+        <Text style={[captionText, { color: theme.colors.textMuted, marginTop: theme.spacing.xs, marginBottom: theme.spacing.xs }]}>COST (COINS)</Text>
+        <TextInput
+          value={ruleCost}
+          onChangeText={setRuleCost}
+          placeholder="40"
+          placeholderTextColor={theme.colors.textMuted}
+          keyboardType="number-pad"
+          style={[bodyText, slotInputStyle(theme)]}
+        />
+        <Text style={[captionText, { color: theme.colors.textMuted, marginTop: theme.spacing.xs, marginBottom: theme.spacing.xs }]}>BONUS GAME MINUTES (OPTIONAL)</Text>
+        <TextInput
+          value={ruleMins}
+          onChangeText={setRuleMins}
+          placeholder="30"
+          placeholderTextColor={theme.colors.textMuted}
+          keyboardType="number-pad"
+          style={[bodyText, slotInputStyle(theme)]}
+        /><PixelButton label="➕ ADD REWARD RULE" onPress={addRule} color={theme.colors.gold} />
       </PixelCard>
       ) : null}
 
@@ -604,14 +600,14 @@ export function ParentDashboardScreen({
           <Text style={hudLabelText}>MANAGED CHILD PROFILE</Text>
           <Text style={bodyText}>{childName}</Text>
           <Text style={[captionText, { color: theme.colors.textMuted }]}>
-            Child devices link to this account automatically on the same Supabase project.
+            Linked child: {childName}
           </Text>
         </PixelSlot>
         <PixelSlot>
           <Text style={hudLabelText}>DAILY GAME LIMIT</Text>
           <Text style={[hudValueText, { color: theme.colors.gold }]}>{dailyLimitMins} min</Text>
           <Text style={[captionText, { color: theme.colors.textMuted }]}>
-            Change the limit from the profile settings (coming with multi-child support).
+
           </Text>
         </PixelSlot>
         {onLogOut ? (
