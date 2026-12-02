@@ -231,14 +231,14 @@ export default function App() {
                 }
                 style={{
                   fontFamily: theme.typography.mono,
-                  fontSize: theme.typography.body,
+                  fontSize: theme.typography.hudLabel,
                   fontWeight: '700',
                   letterSpacing: 1,
                   textAlign: 'center',
                   paddingTop: theme.spacing.sm,
                   paddingBottom: theme.spacing.sm,
                   color: isActive ? theme.colors.gold : theme.colors.textSecondary,
-                  lineHeight: 20,
+                  lineHeight: 17,
                 }}
               >
                 {tab.label}
