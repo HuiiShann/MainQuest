@@ -284,7 +284,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
   if (!ready) {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.canvas, justifyContent: 'center', alignItems: 'center' }}>
-        <StatusBar style="light" />
+        <StatusBar style={theme.statusBarStyle} />
         <Text style={[hudTitleText, { color: theme.colors.emerald }]}>LOADING MAINQUEST...</Text>
       </SafeAreaView>
     );
@@ -320,7 +320,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.canvas }}>
-      <StatusBar style="light" />
+      <StatusBar style={theme.statusBarStyle} />
 
       {/* Top HUD header — slim single-line bar */}
       <View

@@ -20,7 +20,7 @@ export function RoleSelectionScreen({ onSelectRole }: RoleSelectionScreenProps) 
   const { hudLabelText } = usePixelStyles();
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.canvas }}>
-      <StatusBar style="light" />
+      <StatusBar style={theme.statusBarStyle} />
       <ScrollView contentContainerStyle={{ padding: theme.spacing.md, flexGrow: 1, justifyContent: 'center' }}>
         <View style={{ alignItems: 'center', marginBottom: theme.spacing.xl }}>
           <MainQuestLogo tagline="WHO'S PLAYING TODAY?" />

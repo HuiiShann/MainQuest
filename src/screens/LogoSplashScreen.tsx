@@ -45,7 +45,7 @@ export function LogoSplashScreen({ onFinished }: LogoSplashScreenProps) {
         opacity,
       }}
     >
-      <ExpoStatusBar style="light" />
+      <ExpoStatusBar style={theme.statusBarStyle} />
       <MainQuestLogo />
       <Text style={[hudLabelText, { marginTop: theme.spacing.xl, letterSpacing: 2, color: theme.colors.textMuted }]}>
         LOADING QUEST...
