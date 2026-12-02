@@ -10,6 +10,7 @@ import {
   hudTitleText,
   hudValueText,
 } from '../components/PixelCard';
+import { PixelCoin } from '../components/PixelCoin';
 import { PixelDarkTheme } from '../theme/pixelDarkTheme';
 import { RewardRule } from '../types/database';
 import { loadAppData, spendCoins } from '../services/storageService';
@@ -54,7 +55,11 @@ export function ChildRewardStoreScreen() {
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: theme.colors.canvas }} contentContainerStyle={{ padding: theme.spacing.md }}>
-      <PixelCard title="💰 COIN PURSE" badge={`${coins} COINS`} badgeColor={theme.colors.gold}>
+      <PixelCard title="COIN PURSE" badge={`${coins} COINS`} badgeColor={theme.colors.gold}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: theme.spacing.xs }}>
+          <PixelCoin size={24} style={{ marginRight: theme.spacing.sm }} />
+          <Text style={[hudValueText, { color: theme.colors.gold }]}>{coins} COINS</Text>
+        </View>
         <Text style={[captionText, { color: theme.colors.textSecondary }]}>
           Earn coins by completing homework quests and clearing NPC stages, then trade them for rewards here.
         </Text>
@@ -73,9 +78,12 @@ export function ChildRewardStoreScreen() {
                     {rule.reward_type === 'playtime' ? '⏱ ' : '🎁 '}
                     {rule.title}
                   </Text>
-                  <Text style={[hudValueText, { color: theme.colors.gold, marginLeft: theme.spacing.sm }]}>
-                    {rule.cost_coins} 💰
-                  </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', marginLeft: theme.spacing.sm }}>
+                    <Text style={[hudValueText, { color: theme.colors.gold, marginRight: 5 }]}>
+                      {rule.cost_coins}
+                    </Text>
+                    <PixelCoin size={16} />
+                  </View>
                 </View>
                 <Text style={[captionText, { marginTop: 2, color: theme.colors.textSecondary }]}>
                   {rule.reward_type === 'playtime' && rule.playtime_mins

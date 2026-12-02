@@ -13,6 +13,7 @@ import {
   View,
 } from 'react-native';
 import { PixelBarChart } from '../components/PixelBarChart';
+import { PixelCoin } from '../components/PixelCoin';
 import {
   PixelButton,
   PixelCard,
@@ -215,9 +216,15 @@ export function ParentDashboardScreen({
                     >
                       {statusIcon} {q.title}
                     </Text>
-                    <Text style={[hudLabelText, { color: theme.colors.textMuted, marginTop: 2 }]}>
-                      {q.subject} · 💰 {q.xp_coins} · ⏱ +{q.reward_mins}m
-                    </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 3 }}>
+                      <Text style={[hudLabelText, { color: theme.colors.textMuted, marginRight: 5 }]}>
+                        {q.subject} ·
+                      </Text>
+                      <PixelCoin size={11} style={{ marginRight: 3 }} />
+                      <Text style={[hudLabelText, { color: theme.colors.textMuted }]}>
+                        {q.xp_coins} · ⏱ +{q.reward_mins}m
+                      </Text>
+                    </View>
                   </View>
                   <View
                     style={{
@@ -341,7 +348,11 @@ export function ParentDashboardScreen({
           <Text style={[hudValueText, { color: theme.colors.diamond }]}>{Math.round(disciplineScore * 100)}/100</Text>
           <PixelProgressBar value={disciplineScore * 100} max={100} color={theme.colors.diamond} />
         </PixelSlot>
-        <Text style={captionText}>Current coin balance: 💰 {coins}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <Text style={[captionText, { marginRight: 5 }]}>Current coin balance:</Text>
+          <PixelCoin size={14} style={{ marginRight: 4 }} />
+          <Text style={[captionText, { color: theme.colors.gold }]}>{coins}</Text>
+        </View>
       </PixelCard>
       ) : null}
 
@@ -355,7 +366,10 @@ export function ParentDashboardScreen({
                 {rule.reward_type === 'playtime' ? '⏱ ' : '🎁 '}
                 {rule.title}
               </Text>
-              <Text style={[hudValueText, { fontSize: 14, marginLeft: theme.spacing.sm }]}>{rule.cost_coins} 💰</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', marginLeft: theme.spacing.sm }}>
+                <Text style={[hudValueText, { fontSize: 14, marginRight: 4 }]}>{rule.cost_coins}</Text>
+                <PixelCoin size={14} />
+              </View>
             </View>
             {rule.reward_type === 'playtime' && rule.playtime_mins ? (
               <Text style={captionText}>Unlocks +{rule.playtime_mins} game minutes</Text>
@@ -485,9 +499,15 @@ export function ParentDashboardScreen({
               <ScrollView>
                 <PixelSlot>
                   <Text style={[hudTitleText, { fontSize: theme.typography.body }]}>{selectedQuest.title}</Text>
-                  <Text style={[captionText, { color: theme.colors.textSecondary, marginTop: 4 }]}>
-                    {selectedQuest.subject} · 💰 {selectedQuest.xp_coins} coins · ⏱ +{selectedQuest.reward_mins} mins
-                  </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4 }}>
+                    <Text style={[captionText, { color: theme.colors.textSecondary, marginRight: 5 }]}>
+                      {selectedQuest.subject} ·
+                    </Text>
+                    <PixelCoin size={13} style={{ marginRight: 4 }} />
+                    <Text style={[captionText, { color: theme.colors.textSecondary }]}>
+                      {selectedQuest.xp_coins} coins · ⏱ +{selectedQuest.reward_mins} mins
+                    </Text>
+                  </View>
                 </PixelSlot>
 
                 <PixelSlot>

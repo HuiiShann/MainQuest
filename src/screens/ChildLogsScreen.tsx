@@ -8,6 +8,7 @@ import {
   hudLabelText,
   hudTitleText,
 } from '../components/PixelCard';
+import { PixelCoin } from '../components/PixelCoin';
 import { PixelDarkTheme } from '../theme/pixelDarkTheme';
 import { NpcChapter, Quest } from '../types/database';
 import { loadAppData } from '../services/storageService';
@@ -42,9 +43,13 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: () => void }) 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: theme.colors.canvas }} contentContainerStyle={{ padding: theme.spacing.md }}>
       <PixelCard title="📜 ADVENTURE LOG" badge={`${verified.length} QUESTS DONE`} badgeColor={theme.colors.emerald}>
-        <Text style={[captionText, { color: theme.colors.textSecondary, marginBottom: theme.spacing.sm }]}>
-          Total earned all-time: 💰 {totalCoinsEarned} coins · {cleared.length} NPC stages cleared
-        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', marginBottom: theme.spacing.sm }}>
+          <Text style={[captionText, { color: theme.colors.textSecondary, marginRight: 5 }]}>Total earned all-time:</Text>
+          <PixelCoin size={13} style={{ marginRight: 4 }} />
+          <Text style={[captionText, { color: theme.colors.gold }]}>
+            {totalCoinsEarned} coins · {cleared.length} NPC stages cleared
+          </Text>
+        </View>
         {verified.length === 0 ? (
           <PixelSlot>
             <Text style={captionText}>No completed quests yet — your legend starts on the Dashboard!</Text>
