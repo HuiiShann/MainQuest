@@ -21,10 +21,12 @@ export function ParentDashboardScreen({
   dailyLimitMins,
   childName = 'Little Bro',
   activeSection = 'dashboard',
+  onLogOut,
 }: {
   dailyLimitMins: number;
   childName?: string;
   activeSection?: ParentSection;
+  onLogOut?: () => void;
 }) {
   const theme = useAppTheme();
   const { hudTitleText, hudLabelText, hudValueText, bodyText, captionText } = usePixelStyles();
@@ -358,6 +360,9 @@ export function ParentDashboardScreen({
             Change the limit from the profile settings (coming with multi-child support).
           </Text>
         </PixelSlot>
+        {onLogOut ? (
+          <PixelButton label="🚪 LOG OUT" onPress={onLogOut} color={theme.colors.redstone} style={{ marginBottom: 0 }} />
+        ) : null}
       </PixelCard>
       ) : null}
     </ScrollView>

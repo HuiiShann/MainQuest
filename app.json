@@ -2,6 +2,7 @@
   "expo": {
     "name": "mainQuest-app",
     "slug": "mainQuest-app",
+    "scheme": "mainquest",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -30,6 +31,9 @@
     "web": {
       "favicon": "./assets/favicon.png"
     },
+    "plugins": [
+      "expo-web-browser"
+    ],
     "extra": {
       "eas": {
         "projectId": "f02d5be6-71a8-4525-a410-71fd76dfd1d3"

@@ -8,7 +8,18 @@ import { usePixelStyles, PixelButton } from './src/components/PixelCard';
 import { PixelIcon, PixelIconName } from './src/components/PixelIcon';
 import { DEFAULT_THEME_ID, THEMES, ThemeProvider, useAppTheme } from './src/theme/ThemeContext';
 import { UserRole } from './src/types/database';
-import { loadAppData, syncFromSupabase } from './src/services/storageService';
+import {
+  RememberedUser,
+  clearRememberedUser,
+  consumePendingOAuthRole,
+  getActiveGoogleUser,
+  loadAppData,
+  loadRememberedUser,
+  saveRememberedUser,
+  signOutSupabaseSession,
+  syncFromSupabase,
+  updateProfile,
+} from './src/services/storageService';
 import { ChildQuestScreen } from './src/screens/ChildQuestScreen';
 import { TextbookNpcScreen } from './src/screens/TextbookNpcScreen';
 import { ChildRewardStoreScreen } from './src/screens/ChildRewardStoreScreen';
@@ -17,12 +28,13 @@ import { ChildSettingsScreen } from './src/screens/ChildSettingsScreen';
 import { ParentDashboardScreen } from './src/screens/ParentDashboardScreen';
 import { LogoSplashScreen } from './src/screens/LogoSplashScreen';
 import { RoleSelectionScreen } from './src/screens/RoleSelectionScreen';
+import { QuickReauthScreen } from './src/screens/QuickReauthScreen';
 import { SignInFormScreen } from './src/screens/SignInFormScreen';
 
 
 type ChildTab = 'dashboard' | 'timer' | 'story' | 'reward' | 'logs' | 'settings';
 type ParentTab = 'dashboard' | 'summary' | 'reward' | 'guides' | 'settings';
-type EntryStage = 'splash' | 'roleSelection' | 'signInForm' | 'mainApp';
+type EntryStage = 'splash' | 'roleSelection' | 'quickConfirm' | 'signInForm' | 'mainApp';
 
 const SESSION_KEY = 'mainquest_session_v1';
 
@@ -107,6 +119,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
   const { hudTitleText } = usePixelStyles();
   const [entryStage, setEntryStage] = useState<EntryStage>('splash');
   const [pendingRole, setPendingRole] = useState<UserRole>('child');
+  const [rememberedUser, setRememberedUser] = useState<RememberedUser | null>(null);
   const [role, setRole] = useState<UserRole>('child');
   const [childName, setChildName] = useState('Little Bro');
   const [parentPin, setParentPin] = useState('1234');
@@ -121,6 +134,34 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
     setChildName(data.profile.child_name);
     setParentPin(data.profile.parent_pin);
     setDailyLimitMins(data.profile.daily_game_limit_mins);
+
+    const savedRemembered = await loadRememberedUser();
+    if (savedRemembered) {
+      setRememberedUser(savedRemembered);
+    }
+
+    // Complete Web OAuth redirect if returning from Google sign-in.
+    const pendingOAuthRole = await consumePendingOAuthRole();
+    const googleUser = await getActiveGoogleUser(pendingOAuthRole ?? 'child');
+    if (googleUser) {
+      const resolvedRole = pendingOAuthRole ?? googleUser.role;
+      const updatedUser: RememberedUser = { ...googleUser, role: resolvedRole };
+      setRememberedUser(updatedUser);
+      await saveRememberedUser(updatedUser);
+      setRole(resolvedRole);
+      if (resolvedRole === 'child') {
+        setChildName(updatedUser.name);
+        await updateProfile({ child_name: updatedUser.name });
+      }
+      await saveSession({
+        role: resolvedRole,
+        childName: resolvedRole === 'child' ? updatedUser.name : data.profile.child_name,
+      });
+      setEntryStage('mainApp');
+      setReady(true);
+      return;
+    }
+
     // Restore a persisted sign-in so the entry flow is skipped on relaunch.
     const session = await loadSession();
     if (session) {
@@ -137,22 +178,60 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
     init();
   }, [init]);
 
-  const completeSignIn = (name: string) => {
-    // Local-only for now — real auth comes later.
-    if (pendingRole === 'child') {
-      setChildName(name);
-    }
-    setRole(pendingRole);
-    setEntryStage('mainApp');
-    void saveSession({ role: pendingRole, childName: pendingRole === 'child' ? name : childName });
-  };
+  const completeSignIn = useCallback(
+    (name: string, email: string, provider: 'google' | 'local') => {
+      const nextName = name.trim() || 'Hero';
+      const remembered: RememberedUser = {
+        name: nextName,
+        email: email.trim(),
+        role: pendingRole,
+        provider,
+        updatedAt: new Date().toISOString(),
+      };
+      setRememberedUser(remembered);
+      void saveRememberedUser(remembered);
+
+      if (pendingRole === 'child') {
+        setChildName(nextName);
+        void updateProfile({ child_name: nextName });
+      }
+      setRole(pendingRole);
+      setEntryStage('mainApp');
+      void saveSession({ role: pendingRole, childName: pendingRole === 'child' ? nextName : childName });
+    },
+    [pendingRole, childName],
+  );
 
   // Stable callbacks so re-renders (e.g. init finishing mid-splash) never
   // restart the splash timer or retrigger the entry screens' effects.
   const handleSplashFinished = useCallback(() => setEntryStage('roleSelection'), []);
 
-  const handleSelectRole = useCallback((selectedRole: UserRole) => {
-    setPendingRole(selectedRole);
+  const handleSelectRole = useCallback(
+    async (selectedRole: UserRole) => {
+      setPendingRole(selectedRole);
+      const saved = rememberedUser ?? (await loadRememberedUser());
+      if (saved) {
+        setRememberedUser(saved);
+        setEntryStage('quickConfirm');
+      } else {
+        setEntryStage('signInForm');
+      }
+    },
+    [rememberedUser],
+  );
+
+  const confirmRememberedUser = useCallback(() => {
+    if (!rememberedUser) {
+      setEntryStage('signInForm');
+      return;
+    }
+    completeSignIn(rememberedUser.name, rememberedUser.email, rememberedUser.provider);
+  }, [rememberedUser, completeSignIn]);
+
+  const switchRememberedAccount = useCallback(() => {
+    setRememberedUser(null);
+    void clearRememberedUser();
+    void signOutSupabaseSession();
     setEntryStage('signInForm');
   }, []);
 
@@ -160,8 +239,10 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
 
   const logOut = useCallback(() => {
     void clearSession();
+    void signOutSupabaseSession();
     setRole('child');
     setChildTab('dashboard');
+    setParentTab('dashboard');
     setEntryStage('roleSelection');
   }, []);
 
@@ -198,12 +279,23 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
     );
   }
 
-  // ---- 3-step entry flow (splash → role selection → sign-in form) ----
+  // ---- Entry flow (splash → role selection → [Hi, Name confirm] → sign-in form) ----
   if (entryStage === 'splash') {
     return <LogoSplashScreen onFinished={handleSplashFinished} />;
   }
   if (entryStage === 'roleSelection') {
     return <RoleSelectionScreen onSelectRole={handleSelectRole} />;
+  }
+  if (entryStage === 'quickConfirm' && rememberedUser) {
+    return (
+      <QuickReauthScreen
+        role={pendingRole}
+        rememberedUser={rememberedUser}
+        onConfirm={confirmRememberedUser}
+        onSwitchAccount={switchRememberedAccount}
+        onBack={handleSignInBack}
+      />
+    );
   }
   if (entryStage === 'signInForm') {
     return (
@@ -273,6 +365,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
             dailyLimitMins={dailyLimitMins}
             childName={childName}
             activeSection={parentTab}
+            onLogOut={logOut}
           />
         )}
 

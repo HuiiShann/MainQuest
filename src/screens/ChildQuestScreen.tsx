@@ -1,12 +1,15 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Modal, ScrollView, Text, TextInput, View } from 'react-native';
+import { Alert, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { usePixelStyles, PixelButton,
+import {
+  PixelButton,
   PixelCard,
+  PixelIcon,
   PixelProgressBar,
-  PixelSlot } from '../components/PixelCard';
+  PixelSlot,
+  usePixelStyles,
+} from '../components/PixelCard';
 import { useAppTheme } from '../theme/ThemeContext';
-import { PixelIcon, PixelIconName } from '../components/PixelIcon';
 import { Quest } from '../types/database';
 import { GeneratedQuest, breakdownHomework, normalizeSubject, verifyHomeworkPhoto } from '../services/ilmuAi';
 import {
@@ -68,7 +71,6 @@ interface StatCell {
   label: string;
   value: string;
   color: string;
-  icon: PixelIconName;
 }
 
 export const ChildQuestScreen = function ChildQuestScreen(
@@ -81,7 +83,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
     dailyLimitMins: number;
     /** 'full' = dashboard (quests + forge); 'timer' = shield controls only. */
     view?: 'full' | 'timer';
-  },
+  }
 ) {
   const theme = useAppTheme();
   const { hudTitleText, hudLabelText, hudValueText, bodyText, captionText } = usePixelStyles();
@@ -101,6 +103,11 @@ export const ChildQuestScreen = function ChildQuestScreen(
   const [verifyProgress, setVerifyProgress] = useState(0);
   const [snappingQuestId, setSnappingQuestId] = useState<string | null>(null);
   const [pickingQuestId, setPickingQuestId] = useState<string | null>(null);
+  const [collapsedFolders, setCollapsedFolders] = useState<Record<string, boolean>>({});
+
+  const toggleFolder = (subject: string) => {
+    setCollapsedFolders((prev) => ({ ...prev, [subject]: !prev[subject] }));
+  };
 
   // ---------------- Quest edit / delete state ----------------
   const [editingQuestId, setEditingQuestId] = useState<string | null>(null);
@@ -208,6 +215,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
     }
   };
 
+  // Floating TIMER button entry point: choose focus lock or game time.
   /**
    * A game session just burned `minutesSpent` of the balance: report it to the
    * backend (playtime_logs + balance deduction + overtime flag via RPC) so
@@ -385,7 +393,8 @@ export const ChildQuestScreen = function ChildQuestScreen(
             ? '\n\n(Verified without vision — the AI model could not see the photos.)'
             : '';
       // Upload the last photo for the cloud proof record (local-first storage).
-      const proofUrl = await uploadHomeworkProof(staged[staged.length - 1].uri, quest.id);
+      const lastPhoto = staged[staged.length - 1];
+      const proofUrl = await uploadHomeworkProof(lastPhoto.uri, quest.id, lastPhoto.base64);
       await updateQuest(quest.id, {
         status: verdict.verified ? 'verified' : 'rejected',
         proof_image_url: proofUrl,
@@ -396,13 +405,13 @@ export const ChildQuestScreen = function ChildQuestScreen(
         clearStagedProofs(quest.id);
         await refresh();
         Alert.alert(
-          'QUEST VERIFIED!',
+          '✅ QUEST VERIFIED!',
           `${verdict.feedback}${sourceNote}\n\n+${quest.xp_coins} coins, +${quest.reward_mins} game minutes unlocked!`,
         );
       } else {
         // Keep the staged photos so the child can add/retry without re-snapping.
         await refresh();
-        Alert.alert('NOT VERIFIED', `${verdict.feedback}${sourceNote}\n\nYou can add or retake photos and submit again.`);
+        Alert.alert('❌ NOT VERIFIED', `${verdict.feedback}${sourceNote}\n\nYou can add or retake photos and submit again.`);
       }
     } catch {
       Alert.alert('VERIFY FAILED', 'Something went wrong. Try submitting again.');
@@ -443,7 +452,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
 
   const confirmDeleteQuest = (quest: Quest) => {
     Alert.alert(
-      'DELETE QUEST?',
+      '🗑 DELETE QUEST?',
       `"${quest.title.slice(0, 60)}" will be removed permanently.`,
       [
         { text: 'CANCEL', style: 'cancel' },
@@ -464,22 +473,22 @@ export const ChildQuestScreen = function ChildQuestScreen(
   // Dashboard active list: only remaining work. Verified quests move to LOGS.
   const activeQuests = quests.filter((q) => q.status !== 'verified');
   const statCells: StatCell[] = [
-    { label: 'GOLD COINS', value: `${coins}`, color: theme.colors.gold, icon: 'coins' },
-    { label: 'QUESTS DONE', value: `${verifiedCount}/${quests.length}`, color: theme.colors.emerald, icon: 'sword' },
-    { label: 'GAME TIME', value: `${Math.floor(unlockedSeconds / 60)}m`, color: theme.colors.diamond, icon: 'controller' },
-    { label: 'STREAK', value: `${streakDays}d`, color: theme.colors.enchanted, icon: 'fire' },
+    { label: 'GOLD COINS', value: `${coins}`, color: theme.colors.gold },
+    { label: 'QUESTS DONE', value: `${verifiedCount}/${quests.length}`, color: theme.colors.emerald },
+    { label: 'GAME TIME', value: `${Math.floor(unlockedSeconds / 60)}m`, color: theme.colors.diamond },
+    { label: 'STREAK', value: `${streakDays}d`, color: theme.colors.enchanted },
   ];
 
   // ---- Render helpers shared by the dashboard and timer views ----
 
   const renderShieldCard = () => (
-    <PixelCard icon="shield" title="FOCUS & PLAYTIME SHIELD" badge="SHIELD v2" badgeColor={theme.colors.diamond}>
+    <PixelCard title="FOCUS & PLAYTIME SHIELD" badge="SHIELD v2" badgeColor={theme.colors.diamond}>
       <PixelSlot>
         <Text style={hudLabelText}>FOCUS LOCK — DIAMOND MODE</Text>
         <Text style={[captionText, { marginBottom: theme.spacing.sm }]}>
           25-minute deep-focus session with Do-Not-Disturb enabled.
         </Text>
-        <PixelButton icon="hourglass" label={`FOCUS LOCK (25M)`} onPress={startFocusLock} color={theme.colors.diamond} disabled={focusVisible} />
+        <PixelButton label={`⏳ FOCUS LOCK (25M)`} onPress={startFocusLock} color={theme.colors.diamond} disabled={focusVisible} />
       </PixelSlot>
       <PixelSlot>
         <Text style={hudLabelText}>GAME TIME BANK</Text>
@@ -490,8 +499,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
           Spending counts down in real time. At 00:00 the lock triggers.
         </Text>
         <PixelButton
-          icon="controller"
-          label={gameTimerVisible ? `STOP (${formatClock(unlockedSeconds)})` : `USE GAME TIME (${formatClock(unlockedSeconds)})`}
+          label={gameTimerVisible ? `⏸ STOP (${formatClock(unlockedSeconds)})` : `🎮 USE GAME TIME (${formatClock(unlockedSeconds)})`}
           onPress={gameTimerVisible ? stopGameTime : startGameTime}
           color={theme.colors.gold}
         />
@@ -502,12 +510,9 @@ export const ChildQuestScreen = function ChildQuestScreen(
   const renderFocusOverlay = () => (
     <Modal visible={focusVisible} transparent animationType="fade">
       <View style={{ flex: 1, backgroundColor: theme.colors.overlayScrim, justifyContent: 'center', alignItems: 'center' }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: theme.spacing.md }}>
-          <PixelIcon name="hourglass" size={16} style={{ marginRight: theme.spacing.xs }} />
-          <Text style={[hudLabelText, { color: theme.colors.diamond }]}>
-            FOCUS LOCK ACTIVE — DND ON
-          </Text>
-        </View>
+        <Text style={[hudLabelText, { color: theme.colors.diamond, marginBottom: theme.spacing.md }]}>
+          💎 FOCUS LOCK ACTIVE — DND ON
+        </Text>
         <Text style={{ fontFamily: theme.typography.mono, fontSize: 56, fontWeight: '700', color: theme.colors.textPrimary }}>
           {formatClock(focusSeconds)}
         </Text>
@@ -524,12 +529,9 @@ export const ChildQuestScreen = function ChildQuestScreen(
   const renderGameTimeOverlay = () => (
     <Modal visible={gameTimerVisible} transparent animationType="fade">
       <View style={{ flex: 1, backgroundColor: theme.colors.overlayScrim, justifyContent: 'center', alignItems: 'center' }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: theme.spacing.md }}>
-          <PixelIcon name="controller" size={16} style={{ marginRight: theme.spacing.xs }} />
-          <Text style={[hudLabelText, { color: theme.colors.gold }]}>
-            GAME TIME SPENDING
-          </Text>
-        </View>
+        <Text style={[hudLabelText, { color: theme.colors.gold, marginBottom: theme.spacing.md }]}>
+          🎮 GAME TIME SPENDING
+        </Text>
         <Text style={{ fontFamily: theme.typography.mono, fontSize: 56, fontWeight: '700', color: theme.colors.gold }}>
           {formatClock(unlockedSeconds)}
         </Text>
@@ -562,7 +564,9 @@ export const ChildQuestScreen = function ChildQuestScreen(
             <PixelCard style={{ marginBottom: 0, minHeight: 76, justifyContent: 'center', alignItems: 'center' }}>
               <Text style={[hudLabelText, { color: cell.color }]}>{cell.label}</Text>
               <Text style={[hudValueText, { color: cell.color }]}>{cell.value}</Text>
-              <PixelIcon name={cell.icon} size={16} style={{ marginTop: 2 }} />
+              <Text style={{ fontSize: 14, marginTop: 2 }}>
+                {cell.label === 'GOLD COINS' ? '🪙' : cell.label === 'QUESTS DONE' ? '⚔️' : cell.label === 'GAME TIME' ? '🎮' : '🔥'}
+              </Text>
             </PixelCard>
           </View>
         ))}
@@ -606,50 +610,45 @@ export const ChildQuestScreen = function ChildQuestScreen(
               marginBottom: theme.spacing.sm,
             }}
           >
-            <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-              <PixelIcon name="camera" size={14} style={{ marginRight: theme.spacing.xs }} />
-              <Text style={[captionText, { flex: 1 }]} numberOfLines={1}>
-                Homework photo captured — AI will read it when forging.
-              </Text>
-            </View>
+            <Text style={[captionText, { flex: 1 }]} numberOfLines={1}>
+              📸 Homework photo captured — AI will read it when forging.
+            </Text>
             <Text
               onPress={() => setHomeworkPhotoBase64(null)}
               style={[hudLabelText, { color: theme.colors.redstone, marginLeft: theme.spacing.sm }]}
             >
-              REMOVE
+              ✕ REMOVE
             </Text>
           </View>
         ) : null}
-        <View style={{ flexDirection: 'row', alignItems: 'stretch' }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
           <View style={{ flex: 1, marginRight: theme.spacing.sm }}>
             <PixelButton
-              icon="camera"
-              label="SNAP HOMEWORK"
+              label="📷 SNAP HOMEWORK"
               onPress={snapHomeworkList}
               color={theme.colors.slotSurface}
               textStyle={{ color: theme.colors.textPrimary }}
-              style={{ marginBottom: 0, flex: 1 }}
+              style={{ marginBottom: 0 }}
             />
           </View>
           <View style={{ flex: 1 }}>
             <PixelButton
-              icon="sword"
-              label={generating ? 'FORGING...' : 'FORGE QUESTS'}
+              label={generating ? '⚙️ FORGING...' : '⚔️ FORGE QUESTS'}
               onPress={generateQuests}
               color={theme.colors.enchanted}
               disabled={generating}
-              style={{ marginBottom: 0, flex: 1 }}
+              style={{ marginBottom: 0 }}
             />
           </View>
         </View>
       </PixelCard>
 
       {/* Quest log — active work only; verified quests live in the LOGS tab */}
-      <PixelCard icon="sword" title="TODAY'S QUEST LOG" badge={`${verifiedCount}/${quests.length} DONE`} badgeColor={theme.colors.emerald}>
+      <PixelCard title="TODAY'S QUEST LOG" badge={`${verifiedCount}/${quests.length} DONE`} badgeColor={theme.colors.emerald}>
         <PixelProgressBar value={verifiedCount} max={Math.max(quests.length, 1)} color={theme.colors.emerald} />
         {verifiedCount > 0 ? (
           <Text style={[captionText, { color: theme.colors.textMuted, marginTop: theme.spacing.xs }]}>
-            {verifiedCount} verified quest{verifiedCount === 1 ? '' : 's'} moved to the LOGS tab.
+            {verifiedCount} verified quest{verifiedCount === 1 ? '' : 's'} moved to the LOGS tab. 🎉
           </Text>
         ) : null}
         {activeQuests.length === 0 ? (
@@ -667,7 +666,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
             if (isEditing) {
               return (
                 <PixelSlot key={quest.id}>
-                  <Text style={[hudLabelText, { color: theme.colors.enchanted }]}>EDIT QUEST</Text>
+                  <Text style={[hudLabelText, { color: theme.colors.enchanted }]}>✏️ EDIT QUEST</Text>
                   <TextInput
                     value={editTitle}
                     onChangeText={setEditTitle}
@@ -758,7 +757,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
                   <View style={{ flexDirection: 'row', marginTop: theme.spacing.xs }}>
                     <View style={{ flex: 1, marginRight: theme.spacing.xs }}>
                       <PixelButton
-                        label="CANCEL"
+                        label="✕ CANCEL"
                         onPress={() => setEditingQuestId(null)}
                         color={theme.colors.slotSurface}
                         textStyle={{ color: theme.colors.textPrimary }}
@@ -767,7 +766,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
                     </View>
                     <View style={{ flex: 2 }}>
                       <PixelButton
-                        label="SAVE QUEST"
+                        label="💾 SAVE QUEST"
                         onPress={saveEditedQuest}
                         color={theme.colors.emerald}
                         style={{ marginBottom: 0 }}
@@ -877,30 +876,6 @@ export const ChildQuestScreen = function ChildQuestScreen(
                   disabled={busy || staged.length === 0}
                   style={{ marginTop: theme.spacing.sm, marginBottom: 0 }}
                 />
-
-                {/* Fix typos or remove accidental quests */}
-                <View style={{ flexDirection: 'row', marginTop: theme.spacing.xs }}>
-                  <View style={{ flex: 1, marginRight: theme.spacing.xs }}>
-                    <PixelButton
-                      label="✏️ EDIT"
-                      onPress={() => startEditQuest(quest)}
-                      color={theme.colors.slotSurface}
-                      textStyle={{ color: theme.colors.textPrimary }}
-                      disabled={busy}
-                      style={{ marginBottom: 0 }}
-                    />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <PixelButton
-                      label="🗑 DELETE"
-                      onPress={() => confirmDeleteQuest(quest)}
-                      color={theme.colors.slotSurface}
-                      textStyle={{ color: theme.colors.redstone }}
-                      disabled={busy}
-                      style={{ marginBottom: 0 }}
-                    />
-                  </View>
-                </View>
               </PixelSlot>
             );
           })
