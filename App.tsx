@@ -5,7 +5,7 @@ import { RolePinModal } from './src/components/RolePinModal';
 import { PixelButton, hudLabelText, hudTitleText } from './src/components/PixelCard';
 import { PixelDarkTheme } from './src/theme/pixelDarkTheme';
 import { UserRole } from './src/types/database';
-import { loadAppData } from './src/services/storageService';
+import { loadAppData, syncFromSupabase } from './src/services/storageService';
 import { ChildQuestScreen } from './src/screens/ChildQuestScreen';
 import { TextbookNpcScreen } from './src/screens/TextbookNpcScreen';
 import { ParentDashboardScreen } from './src/screens/ParentDashboardScreen';
@@ -34,6 +34,15 @@ export default function App() {
   useEffect(() => {
     init();
   }, [init]);
+
+  const enterParentMode = useCallback(async () => {
+    // Pull the latest cloud state (Child Mode may have run on another device).
+    const data = await syncFromSupabase();
+    setChildName(data.profile.child_name);
+    setParentPin(data.profile.parent_pin);
+    setDailyLimitMins(data.profile.daily_game_limit_mins);
+    setRole('parent');
+  }, []);
 
   const toggleRole = () => {
     if (role === 'child') {
@@ -151,7 +160,7 @@ export default function App() {
         onCancel={() => setPinModalVisible(false)}
         onSuccess={() => {
           setPinModalVisible(false);
-          setRole('parent');
+          void enterParentMode();
         }}
       />
     </SafeAreaView>

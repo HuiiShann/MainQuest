@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, ScrollView, Text, TextInput, View } from 'react-native';
+import { Alert, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
 import {
   PixelButton,
   PixelCard,
@@ -13,10 +13,13 @@ import {
 } from '../components/PixelCard';
 import { PixelDarkTheme } from '../theme/pixelDarkTheme';
 import { ExpertArticle, Quest, RewardRule } from '../types/database';
-import { addRewardRule, loadAppData } from '../services/storageService';
+import { addRewardRule, loadAppData, syncFromSupabase } from '../services/storageService';
+import { AnalyticsSummary, fetchParentAnalytics } from '../services/analyticsService';
 import { getTodayGameLogs, getTodayGameMinutes } from '../native/androidMonitor';
 
 const theme = PixelDarkTheme;
+
+type AnalyticsRange = 7 | 30;
 
 export function ParentDashboardScreen({ dailyLimitMins }: { dailyLimitMins: number }) {
   const [quests, setQuests] = useState<Quest[]>([]);
@@ -28,19 +31,46 @@ export function ParentDashboardScreen({ dailyLimitMins }: { dailyLimitMins: numb
   const [ruleTitle, setRuleTitle] = useState('');
   const [ruleCost, setRuleCost] = useState('');
   const [ruleMins, setRuleMins] = useState('');
+  const [analyticsRange, setAnalyticsRange] = useState<AnalyticsRange>(7);
+  const [analytics, setAnalytics] = useState<AnalyticsSummary | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
   const refresh = useCallback(async () => {
-    const data = await loadAppData();
+    // Pull live state from Supabase first (no-op when offline) so Parent Mode
+    // reflects Child Mode changes from this or another device.
+    const data = await syncFromSupabase();
     setQuests(data.quests);
     setArticles(data.articles);
     setRewards(data.rewards.filter((r) => r.is_active));
     setCoins(data.profile.coins);
     setGameMinutes(await getTodayGameMinutes(dailyLimitMins));
     setGameLogs(await getTodayGameLogs(dailyLimitMins));
+    setAnalytics(await fetchParentAnalytics(data.profile.id, 7));
   }, [dailyLimitMins]);
 
   useEffect(() => {
     refresh();
+  }, [refresh]);
+
+  useEffect(() => {
+    // Re-query when the user toggles 7-day / 30-day.
+    let cancelled = false;
+    loadAppData().then(async (data) => {
+      const summary = await fetchParentAnalytics(data.profile.id, analyticsRange);
+      if (!cancelled) setAnalytics(summary);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [analyticsRange]);
+
+  const pullToRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await refresh();
+    } finally {
+      setRefreshing(false);
+    }
   }, [refresh]);
 
   const overtime = gameMinutes > dailyLimitMins;
@@ -71,7 +101,11 @@ export function ParentDashboardScreen({ dailyLimitMins }: { dailyLimitMins: numb
   };
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: theme.colors.canvas }} contentContainerStyle={{ padding: theme.spacing.md }}>
+    <ScrollView
+      style={{ flex: 1, backgroundColor: theme.colors.canvas }}
+      contentContainerStyle={{ padding: theme.spacing.md }}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={pullToRefresh} tintColor={theme.colors.diamond} />}
+    >
       {/* Today's monitor */}
       <PixelCard title="TODAY'S MONITOR" badge={overtime ? 'OVERTIME ALERT 🚨' : 'WITHIN LIMITS'} badgeColor={overtime ? theme.colors.redstone : theme.colors.emerald}>
         <PixelSlot>
@@ -113,11 +147,85 @@ export function ParentDashboardScreen({ dailyLimitMins }: { dailyLimitMins: numb
 
       {/* Weekly & monthly summary */}
       <PixelCard title="WEEKLY & MONTHLY SUMMARY" badge="ANALYTICS" badgeColor={theme.colors.diamond}>
+        <View style={{ flexDirection: 'row', marginBottom: theme.spacing.sm }}>
+          <View style={{ flex: 1, marginRight: theme.spacing.sm }}>
+            <PixelButton
+              label="7-DAY VIEW"
+              onPress={() => setAnalyticsRange(7)}
+              color={analyticsRange === 7 ? theme.colors.diamond : theme.colors.slotSurface}
+              textStyle={{ color: analyticsRange === 7 ? '#121412' : theme.colors.textSecondary }}
+              style={{ marginBottom: 0 }}
+            />
+          </View>
+          <View style={{ flex: 1 }}>
+            <PixelButton
+              label="30-DAY VIEW"
+              onPress={() => setAnalyticsRange(30)}
+              color={analyticsRange === 30 ? theme.colors.diamond : theme.colors.slotSurface}
+              textStyle={{ color: analyticsRange === 30 ? '#121412' : theme.colors.textSecondary }}
+              style={{ marginBottom: 0 }}
+            />
+          </View>
+        </View>
         <PixelSlot>
           <Text style={hudLabelText}>HOMEWORK COMPLETION RATE</Text>
-          <Text style={[hudValueText, { color: theme.colors.emerald }]}>{Math.round(homeworkRate * 100)}%</Text>
-          <PixelProgressBar value={verified.length} max={Math.max(quests.length, 1)} color={theme.colors.emerald} />
+          <Text style={[hudValueText, { color: theme.colors.emerald }]}>
+            {Math.round((analytics ? analytics.completion_rate : homeworkRate) * 100)}%
+          </Text>
+          <PixelProgressBar
+            value={analytics ? analytics.quests_verified : verified.length}
+            max={Math.max(analytics ? analytics.quests_total : quests.length, 1)}
+            color={theme.colors.emerald}
+          />
         </PixelSlot>
+        {analytics ? (
+          <>
+            <PixelSlot>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                <View>
+                  <Text style={hudLabelText}>QUESTS (LAST {analyticsRange} DAYS)</Text>
+                  <Text style={[hudValueText, { color: theme.colors.emerald }]}>
+                    {analytics.quests_verified}/{analytics.quests_total} VERIFIED
+                  </Text>
+                </View>
+                <View>
+                  <Text style={hudLabelText}>OVERTIME ALERTS</Text>
+                  <Text style={[hudValueText, { color: analytics.total_overtime_alerts > 0 ? theme.colors.redstone : theme.colors.emerald }]}>
+                    {analytics.total_overtime_alerts}
+                  </Text>
+                </View>
+              </View>
+            </PixelSlot>
+            <PixelSlot>
+              <Text style={hudLabelText}>TOTAL GAMING ({analyticsRange} DAYS)</Text>
+              <Text style={[hudValueText, { color: theme.colors.diamond }]}>{analytics.total_playtime_mins} min</Text>
+              <Text style={captionText}>Avg {analytics.avg_daily_playtime_mins} min/day · limit {dailyLimitMins} min/day</Text>
+              <PixelProgressBar
+                value={Math.min(analytics.avg_daily_playtime_mins, dailyLimitMins)}
+                max={dailyLimitMins}
+                color={analytics.avg_daily_playtime_mins > dailyLimitMins ? theme.colors.redstone : theme.colors.diamond}
+              />
+            </PixelSlot>
+            <PixelSlot>
+              <Text style={hudLabelText}>DAILY PLAYTIME (LAST {Math.min(analyticsRange, 14)} DAYS)</Text>
+              {analytics.days.slice(-Math.min(analyticsRange, 14)).map((d) => (
+                <View key={d.day} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                  <Text style={captionText}>
+                    {d.overtime_alerts > 0 ? '🚨 ' : '🎮 '}
+                    {d.day.slice(5)}
+                  </Text>
+                  <Text style={[captionText, { color: d.overtime_alerts > 0 ? theme.colors.redstone : theme.colors.textSecondary }]}>
+                    {d.playtime_mins}m · {d.quests_verified}/{d.quests_total} quests
+                  </Text>
+                </View>
+              ))}
+            </PixelSlot>
+          </>
+        ) : (
+          <Text style={captionText}>
+            Cloud analytics unavailable (offline or not configured) — showing all-time local stats.
+          </Text>
+        )}
         <PixelSlot>
           <Text style={hudLabelText}>SCREEN-TIME DISCIPLINE SCORE</Text>
           <Text style={[hudValueText, { color: theme.colors.diamond }]}>{Math.round(disciplineScore * 100)}/100</Text>

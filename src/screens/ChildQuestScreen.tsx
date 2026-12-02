@@ -19,6 +19,7 @@ import {
   addQuests,
   awardCoinsAndMinutes,
   loadAppData,
+  syncPlaytimeToBackend,
   updateQuest,
   uploadHomeworkProof,
 } from '../services/storageService';
@@ -124,7 +125,7 @@ export function ChildQuestScreen({ childName, dailyLimitMins }: { childName: str
         if (prev <= 1) {
           stopTimers();
           setGameTimerVisible(false);
-          triggerOvertimeLockOverlay(childName);
+          void finishGameSession(1);
           return 0;
         }
         return prev - 1;
@@ -135,6 +136,23 @@ export function ChildQuestScreen({ childName, dailyLimitMins }: { childName: str
   const stopGameTime = () => {
     stopTimers();
     setGameTimerVisible(false);
+    if (unlockedSeconds > 0) {
+      void finishGameSession(1);
+    }
+  };
+
+  /**
+   * A game session just burned `minutesSpent` of the balance: report it to the
+   * backend (playtime_logs + balance deduction + overtime flag via RPC) so
+   * Parent Mode and other devices see it, then trigger the lock overlay when
+   * the balance is exhausted. No-op backend-wise when offline.
+   */
+  const finishGameSession = async (minutesSpent: number) => {
+    const result = await syncPlaytimeToBackend('com.mainquest.playtime', 'MainQuest Game Time', minutesSpent);
+    await refresh();
+    if (result?.should_lock) {
+      triggerOvertimeLockOverlay(childName);
+    }
   };
 
   // ---------------- Homework quests ----------------
