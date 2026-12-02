@@ -60,6 +60,8 @@ export function ParentDashboardScreen({
   const [analyticsRange, setAnalyticsRange] = useState<AnalyticsRange>(7);
   const [analytics, setAnalytics] = useState<AnalyticsSummary | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  /** Dashboard quest list: first 8, expandable. */
+  const [showAllQuests, setShowAllQuests] = useState(false);
   const [selectedQuest, setSelectedQuest] = useState<Quest | null>(null);
   const [proofLoadError, setProofLoadError] = useState(false);
   const [selectedArticle, setSelectedArticle] = useState<ExpertArticle | null>(null);
@@ -167,30 +169,64 @@ export function ParentDashboardScreen({
               <Text style={[hudValueText, { color: theme.colors.gold }]}>{dailyLimitMins} min</Text>
             </View>
           </View>
-          <PixelProgressBar value={Math.min(gameMinutes, dailyLimitMins)} max={dailyLimitMins} color={overtime ? theme.colors.redstone : theme.colors.diamond} />
-          <PixelProgressBar value={Math.max(0, gameMinutes - dailyLimitMins)} max={dailyLimitMins} color={theme.colors.redstone} />
-          <Text style={captionText}>Second bar shows overtime beyond the daily limit.</Text>
-        </PixelSlot>
-        {gameLogs.map((log) => (
-          <PixelSlot key={log.app_name}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <PixelIcon name="controller" size={14} style={{ marginRight: theme.spacing.xs }} />
-                <Text style={bodyText}>{log.app_name}</Text>
-              </View>
-              <Text style={[bodyText, { color: theme.colors.gold }]}>{log.minutes_used}m</Text>
+                    {/* Single usage bar: in-limit part fills diamond (red when over),
+              overtime extends in redstone; a gold notch marks the limit. */}
+          <View style={{ position: 'relative', marginVertical: theme.spacing.xs }}>
+            <View style={{ flexDirection: 'row', height: 12, borderWidth: 1, borderColor: theme.colors.outline }}>
+              <View style={{ flex: dailyLimitMins, backgroundColor: overtime ? theme.colors.redstone : theme.colors.diamond }} />
+              {overtime ? <View style={{ flex: Math.max(1, gameMinutes - dailyLimitMins), backgroundColor: theme.colors.redstone }} /> : null}
             </View>
+            <View
+              style={{
+                position: 'absolute',
+                top: -3,
+                bottom: -3,
+                left: `${(dailyLimitMins / Math.max(gameMinutes, dailyLimitMins)) * 100}%`,
+                width: 2,
+                backgroundColor: theme.colors.gold,
+              }}
+            />
+          </View>        </PixelSlot>
+                {gameLogs.length > 0 ? (
+          <PixelSlot>
+            <Text style={[hudLabelText, { marginBottom: theme.spacing.xs }]}>GAME APPS TODAY</Text>
+            {gameLogs.map((log, idx) => (
+              <View
+                key={log.app_name}
+                style={{
+                  flexDirection: 'row',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  paddingVertical: theme.spacing.xs,
+                  borderTopWidth: idx > 0 ? 1 : 0,
+                  borderTopColor: theme.colors.outline,
+                }}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <PixelIcon name="controller" size={14} style={{ marginRight: theme.spacing.xs }} />
+                  <Text style={bodyText}>{log.app_name}</Text>
+                </View>
+                <Text style={[bodyText, { color: theme.colors.gold }]}>{log.minutes_used}m</Text>
+              </View>
+            ))}
           </PixelSlot>
-        ))}
+        ) : null}
         <PixelSlot>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: theme.spacing.xs }}>
-            <Text style={hudLabelText}>DAILY QUESTS ({verified.length}/{quests.length} VERIFIED)</Text>
-            <Text style={[hudLabelText, { color: theme.colors.diamond }]}>TAP TO VIEW PROOF</Text>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: theme.spacing.xs }}>
+            <Text style={hudLabelText}>QUESTS</Text>
+            <Text style={[hudLabelText, { color: theme.colors.emerald }]}>{verified.length}/{quests.length} ✓</Text>
           </View>
           {quests.length === 0 ? (
             <Text style={captionText}>No quests logged today yet.</Text>
           ) : (
-            quests.slice(0, 12).map((q) => {
+            (showAllQuests
+              ? [...quests].sort((a, b) => {
+                  // Photo-bearing unreviewed first, then pending, then the rest.
+                  const rank = (x: Quest) => (x.proof_image_url && x.status !== 'verified' ? 0 : x.status === 'pending' ? 1 : 2);
+                  return rank(a) - rank(b);
+                })
+              : quests.slice(0, 8)
+            ).map((q) => {
               const statusIcon = q.status === 'verified' ? 'check' : q.status === 'rejected' ? 'cross' : 'question_mark';
               const hasProof = Boolean(q.proof_image_url);
               return (
@@ -233,23 +269,38 @@ export function ParentDashboardScreen({
                       </Text>
                     </View>
                   </View>
-                  <View
-                    style={{
-                      backgroundColor: hasProof ? theme.colors.diamondDeep : theme.colors.slotSurface,
-                      borderWidth: 1,
-                      borderColor: hasProof ? theme.colors.diamond : theme.colors.outline,
-                      paddingHorizontal: theme.spacing.xs,
-                      paddingVertical: 2,
-                    }}
-                  >
-                    <Text style={[hudLabelText, { color: hasProof ? theme.colors.diamond : theme.colors.textMuted }]}>
-                      {hasProof ? 'PROOF ▸' : 'NO PHOTO ▸'}
-                    </Text>
-                  </View>
+                                    {hasProof ? (
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        backgroundColor: theme.colors.diamondDeep,
+                        borderWidth: 1,
+                        borderColor: theme.colors.diamond,
+                        paddingHorizontal: theme.spacing.xs,
+                        paddingVertical: 2,
+                      }}
+                    >
+                      <PixelIcon name="photo" size={11} style={{ marginRight: 4 }} />
+                      <Text style={[hudLabelText, { color: theme.colors.diamond }]}>VIEW</Text>
+                    </View>
+                  ) : null}
                 </Pressable>
               );
             })
           )}
+          {quests.length > 8 ? (
+            <PixelButton
+              label={showAllQuests ? 'SHOW LESS' : `SHOW ALL (${quests.length})`}
+              onPress={() => setShowAllQuests((v) => !v)}
+              color={theme.colors.slotSurface}
+              textStyle={{ color: theme.colors.textPrimary }}
+              style={{ marginTop: theme.spacing.xs, marginBottom: 0 }}
+            />
+          ) : null}
+          <Text style={[captionText, { color: theme.colors.textMuted, marginTop: theme.spacing.xs }]}>
+            Tap a quest to view its proof and AI feedback.
+          </Text>
         </PixelSlot>
       </PixelCard>
       ) : null}
