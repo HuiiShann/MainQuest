@@ -204,7 +204,7 @@ export function TextbookNpcScreen() {
   const currentQuestion = battle ? battle.chapter.questions[battle.questionIndex] : null;
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: theme.colors.canvas }} contentContainerStyle={{ padding: theme.spacing.md }}>
+    <ScrollView style={{ flex: 1, backgroundColor: theme.colors.canvas }} contentContainerStyle={{ padding: theme.spacing.md, paddingBottom: 96 }}>
       {/* Forge stage */}
       <PixelCard title="FORGE TEXTBOOK BOSS STAGE" badge="NPC SMITH" badgeColor={theme.colors.enchanted}>
         <View style={{ flexDirection: 'row', marginBottom: theme.spacing.sm }}>

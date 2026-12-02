@@ -41,7 +41,7 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: () => void }) 
     verified.reduce((sum, q) => sum + q.xp_coins, 0) + cleared.reduce((sum, c) => sum + c.reward_coins, 0);
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: theme.colors.canvas }} contentContainerStyle={{ padding: theme.spacing.md }}>
+    <ScrollView style={{ flex: 1, backgroundColor: theme.colors.canvas }} contentContainerStyle={{ padding: theme.spacing.md, paddingBottom: 96 }}>
       <PixelCard icon="old_script" title="ADVENTURE LOG" badge={`${verified.length} QUESTS DONE`} badgeColor={theme.colors.emerald}>
         <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', marginBottom: theme.spacing.sm }}>
           <Text style={[captionText, { color: theme.colors.textSecondary, marginRight: 5 }]}>Total earned all-time:</Text>

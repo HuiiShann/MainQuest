@@ -19,7 +19,7 @@ export function ChildSettingsScreen({ childName, onLogOut, activeThemeId, onThem
   const { hudLabelText, hudValueText, bodyText, captionText } = usePixelStyles();
   const isDark = activeThemeId !== 'pixel_pink';
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: theme.colors.canvas }} contentContainerStyle={{ padding: theme.spacing.md }}>
+    <ScrollView style={{ flex: 1, backgroundColor: theme.colors.canvas }} contentContainerStyle={{ padding: theme.spacing.md, paddingBottom: 96 }}>
       <PixelCard icon="pixel_monster" title="HERO PROFILE" badge="PLAYER" badgeColor={theme.colors.diamond}>
         <PixelSlot>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
