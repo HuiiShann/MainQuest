@@ -1,9 +1,10 @@
 import React from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { usePixelStyles, PixelButton,
   PixelCard,
   PixelSlot } from '../components/PixelCard';
-import { useAppTheme } from '../theme/ThemeContext';
+import { THEMES, useAppTheme } from '../theme/ThemeContext';
+import { PixelIcon } from '../components/PixelIcon';
 
 
 interface ChildSettingsScreenProps {
@@ -17,7 +18,6 @@ interface ChildSettingsScreenProps {
 export function ChildSettingsScreen({ childName, onLogOut, activeThemeId, onThemeChange }: ChildSettingsScreenProps) {
   const theme = useAppTheme();
   const { hudLabelText, hudValueText, bodyText, captionText } = usePixelStyles();
-  const isDark = activeThemeId !== 'pixel_pink';
   return (
     <ScrollView style={{ flex: 1, backgroundColor: theme.colors.canvas }} contentContainerStyle={{ padding: theme.spacing.md, paddingBottom: 96 }}>
       <PixelCard icon="pixel_monster" title="HERO PROFILE" badge="PLAYER" badgeColor={theme.colors.diamond}>
@@ -31,31 +31,48 @@ export function ChildSettingsScreen({ childName, onLogOut, activeThemeId, onThem
         </PixelSlot>
         <PixelSlot>
           <Text style={hudLabelText}>THEME</Text>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 }}>
-            <View style={{ flex: 1, marginRight: theme.spacing.sm }}>
-              <PixelButton
-                icon="sword"
-                label={isDark ? 'DEEP BLUE ON' : 'DEEP BLUE'}
-                onPress={() => onThemeChange('pixel_dark')}
-                color={isDark ? theme.colors.diamond : theme.colors.slotSurface}
-                textStyle={{ color: isDark ? theme.colors.slotSurface : theme.colors.textSecondary }}
-                style={{ marginBottom: 0 }}
-              />
-            </View>
-            <View style={{ flex: 1 }}>
-              <PixelButton
-                icon="present"
-                label={!isDark ? 'PINK ON' : 'PINK'}
-                onPress={() => onThemeChange('pixel_pink')}
-                color={!isDark ? theme.colors.enchanted : theme.colors.slotSurface}
-                textStyle={{ color: !isDark ? theme.colors.slotSurface : theme.colors.textSecondary }}
-                style={{ marginBottom: 0 }}
-              />
-            </View>
+          <View
+            style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: theme.spacing.xs }}
+            accessibilityRole="radiogroup"
+            accessibilityLabel="Theme"
+          >
+            {(['pixel_dark', 'pixel_pink'] as const).map((id, i) => {
+              const preview = THEMES[id];
+              const selected = activeThemeId === id;
+              const swatches = [preview.colors.canvas, preview.colors.cardSurface, preview.colors.gold, preview.colors.emerald];
+              return (
+                <Pressable
+                  key={id}
+                  onPress={() => onThemeChange(id)}
+                  accessibilityRole="radio"
+                  accessibilityLabel={preview.name}
+                  accessibilityState={{ selected }}
+                  style={{
+                    flex: 1,
+                    marginRight: i === 0 ? theme.spacing.sm : 0,
+                    backgroundColor: preview.colors.cardSurface,
+                    borderWidth: selected ? 3 : 2,
+                    borderColor: selected ? theme.colors.gold : theme.colors.outline,
+                    padding: theme.spacing.xs,
+                    minHeight: 90,
+                  }}
+                >
+                  {/* Preview strip: 4 squares straight from that theme */}
+                  <View style={{ flexDirection: 'row', height: 36 }}>
+                    {swatches.map((color, j) => (
+                      <View key={j} style={{ flex: 1, backgroundColor: color, borderWidth: 1, borderColor: preview.colors.outline }} />
+                    ))}
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: theme.spacing.xs }}>
+                    {selected ? <PixelIcon name="check" size={14} style={{ marginRight: theme.spacing.xs }} /> : null}
+                    <Text style={[hudLabelText, { color: preview.colors.textPrimary }]}>
+                      {id === 'pixel_dark' ? 'DEEP BLUE' : 'PINK'}
+                    </Text>
+                  </View>
+                </Pressable>
+              );
+            })}
           </View>
-          <Text style={[captionText, { marginTop: theme.spacing.xs, color: theme.colors.textMuted }]}>
-            Switch instantly — your choice is saved for next launch.
-          </Text>
         </PixelSlot>
       </PixelCard>
 
