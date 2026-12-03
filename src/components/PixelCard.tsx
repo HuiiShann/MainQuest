@@ -129,6 +129,12 @@ interface PixelButtonProps {
   onPress: () => void;
   color?: string;
   disabled?: boolean;
+  /**
+   * Not pressable but keeps the caller's colors/icon — for state readouts like
+   * battle answers after a reveal, where `disabled` styling (dashed outline,
+   * slot surface, muted label) would erase the green/red verdict.
+   */
+  inert?: boolean;
   style?: ViewStyle;
   textStyle?: TextStyle;
   /** Optional pixel-art sprite shown before the label. */
@@ -136,19 +142,21 @@ interface PixelButtonProps {
 }
 
 /** Beveled pressable pixel button. */
-export function PixelButton({ label, onPress, color, disabled, style, textStyle, icon }: PixelButtonProps) {
+export function PixelButton({ label, onPress, color, disabled, inert, style, textStyle, icon }: PixelButtonProps) {
   const theme = useAppTheme();
   // Disabled buttons: dashed outline on the slot surface, muted label, so
   // they read as "not pressable right now" instead of just dimmed.
-  const bg = disabled ? theme.colors.slotSurface : color ?? theme.colors.emerald;
-  const shownIcon = disabled && icon ? 'cross' : icon;
+  // `inert` keeps the caller's visuals and only blocks interaction.
+  const visuallyDisabled = disabled && !inert;
+  const bg = visuallyDisabled ? theme.colors.slotSurface : color ?? theme.colors.emerald;
+  const noPress = disabled || inert;
   return (
     <Pressable
-      onPress={disabled ? undefined : onPress}
-      disabled={disabled}
+      onPress={noPress ? undefined : onPress}
+      disabled={noPress}
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ disabled: !!disabled }}
+      accessibilityState={{ disabled: !!noPress }}
       style={({ pressed }) => [
         {
           overflow: 'hidden',
@@ -169,30 +177,35 @@ export function PixelButton({ label, onPress, color, disabled, style, textStyle,
             backgroundColor: bg,
             // Pressed: the pixel button sinks 2px — light bevels grow, dark
             // bevels vanish, mimicking a physical button bottoming out.
-            transform: [{ translateY: pressed ? 2 : 0 }],
-            borderTopWidth: pressed ? 4 : 2,
+            transform: [{ translateY: pressed && !noPress ? 2 : 0 }],
+            borderTopWidth: pressed && !noPress ? 4 : 2,
             borderTopColor: 'rgba(255,255,255,0.35)',
-            borderLeftWidth: pressed ? 4 : 2,
+            borderLeftWidth: pressed && !noPress ? 4 : 2,
             borderLeftColor: 'rgba(255,255,255,0.25)',
-            borderBottomWidth: pressed ? 0 : 2,
+            borderBottomWidth: pressed && !noPress ? 0 : 2,
             borderBottomColor: 'rgba(0,0,0,0.45)',
-            borderRightWidth: pressed ? 0 : 2,
+            borderRightWidth: pressed && !noPress ? 0 : 2,
             borderRightColor: 'rgba(0,0,0,0.45)',
             paddingVertical: theme.spacing.sm + 2,
             paddingHorizontal: theme.spacing.md,
-            ...(disabled
+            ...(visuallyDisabled
               ? {
+                  // Dashed outline: every edge color must be set explicitly —
+                  // per-edge rgba bevels would override a plain borderColor.
                   borderTopWidth: 1,
                   borderBottomWidth: 1,
                   borderLeftWidth: 1,
                   borderRightWidth: 1,
                   borderStyle: 'dashed' as const,
-                  borderColor: theme.colors.outline,
+                  borderTopColor: theme.colors.outline,
+                  borderBottomColor: theme.colors.outline,
+                  borderLeftColor: theme.colors.outline,
+                  borderRightColor: theme.colors.outline,
                 }
               : null),
           }}
         >
-          {shownIcon ? <PixelIcon name={shownIcon} size={16} style={{ marginRight: theme.spacing.xs }} /> : null}
+          {icon ? <PixelIcon name={icon} size={16} style={{ marginRight: theme.spacing.xs }} /> : null}
           <Text
             style={[
               {
@@ -202,7 +215,7 @@ export function PixelButton({ label, onPress, color, disabled, style, textStyle,
                 textAlign: 'center',
                 // onAccent: readable on every accent fill in both themes.
                 // A caller-provided textStyle color still wins.
-                color: disabled ? theme.colors.textMuted : theme.colors.onAccent,
+                color: visuallyDisabled ? theme.colors.textMuted : theme.colors.onAccent,
               },
               textStyle,
             ]}

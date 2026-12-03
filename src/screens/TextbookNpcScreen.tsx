@@ -163,7 +163,7 @@ export function TextbookNpcScreen() {
   };
 
   const answer = (index: number) => {
-    if (!battle || battle.revealed) return;
+    if (!battle || battle.revealed) return; // revealed: answers are inert
     const question: NpcQuestion = battle.chapter.questions[battle.questionIndex];
     const correct = index === question.correct_index;
     const correctCount = battle.correctCount + (correct ? 1 : 0);
@@ -377,7 +377,7 @@ export function TextbookNpcScreen() {
                         onPress={() => answer(i)}
                         color={color}
                         textStyle={{ color: textColor, textAlign: 'left' }}
-                        disabled={battle.revealed}
+                        inert={battle.revealed}
                       />
                     );
                   })}
