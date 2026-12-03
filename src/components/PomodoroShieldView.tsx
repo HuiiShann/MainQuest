@@ -583,6 +583,10 @@ export function PomodoroShieldView({
               <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
                 <Pressable
                   onPress={() => setSelectedQuestTitle(null)}
+                  accessibilityRole="radio"
+                  accessibilityLabel="Free study"
+                  accessibilityState={{ selected: selectedQuestTitle === null }}
+                  hitSlop={8}
                   style={{
                     backgroundColor: selectedQuestTitle === null ? theme.colors.enchanted : theme.colors.slotSurface,
                     borderWidth: 2,
@@ -591,6 +595,8 @@ export function PomodoroShieldView({
                     paddingVertical: 4,
                     marginRight: theme.spacing.xs,
                     marginBottom: theme.spacing.xs,
+                    minHeight: 36,
+                    justifyContent: 'center',
                   }}
                 >
                   <Text
@@ -608,6 +614,10 @@ export function PomodoroShieldView({
                     <Pressable
                       key={q.id}
                       onPress={() => setSelectedQuestTitle(q.title)}
+                      accessibilityRole="radio"
+                      accessibilityLabel={q.title}
+                      accessibilityState={{ selected: chosen }}
+                      hitSlop={8}
                       style={{
                         backgroundColor: chosen ? theme.colors.enchanted : theme.colors.slotSurface,
                         borderWidth: 2,
@@ -617,6 +627,8 @@ export function PomodoroShieldView({
                         marginRight: theme.spacing.xs,
                         marginBottom: theme.spacing.xs,
                         maxWidth: '100%',
+                        minHeight: 36,
+                        justifyContent: 'center',
                       }}
                     >
                       <Text
@@ -632,9 +644,12 @@ export function PomodoroShieldView({
                     </Pressable>
                   );
                 })}
-                {!showAllQuestChips && activeQuests.length > 6 ? (
+                {!showAllQuestChips && activeQuests.length > 5 ? (
                   <Pressable
                     onPress={() => setShowAllQuestChips(true)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Show ${activeQuests.length - 5} more quests`}
+                    hitSlop={8}
                     style={{
                       backgroundColor: theme.colors.cardSurface,
                       borderWidth: 2,
@@ -642,11 +657,32 @@ export function PomodoroShieldView({
                       paddingHorizontal: theme.spacing.sm,
                       paddingVertical: 4,
                       marginBottom: theme.spacing.xs,
+                      minHeight: 36,
+                      justifyContent: 'center',
                     }}
                   >
                     <Text style={[hudLabelText, { color: theme.colors.diamond }]}>
                       +{activeQuests.length - 5} MORE
                     </Text>
+                  </Pressable>
+                ) : showAllQuestChips && activeQuests.length > 5 ? (
+                  <Pressable
+                    onPress={() => setShowAllQuestChips(false)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Show fewer quests"
+                    hitSlop={8}
+                    style={{
+                      backgroundColor: theme.colors.cardSurface,
+                      borderWidth: 2,
+                      borderColor: theme.colors.outline,
+                      paddingHorizontal: theme.spacing.sm,
+                      paddingVertical: 4,
+                      marginBottom: theme.spacing.xs,
+                      minHeight: 36,
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <Text style={[hudLabelText, { color: theme.colors.diamond }]}>SHOW LESS</Text>
                   </Pressable>
                 ) : null}
               </View>
