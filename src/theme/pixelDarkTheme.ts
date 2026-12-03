@@ -34,6 +34,11 @@ export interface AppTheme {
     diamondDeep: string;
     enchanted: string;
     enchantedDeep: string;
+    /** Light accent-tinted fills (badges, bubbles, completed cells). Dark: same as Deep. */
+    emeraldTint: string;
+    diamondTint: string;
+    enchantedTint: string;
+    redstoneTint: string;
     overlayScrim: string;
   };
   borders: {
@@ -90,6 +95,10 @@ export const PixelDarkTheme: AppTheme = {
     diamondDeep: '#1E5C82',
     enchanted: '#9B6EF3',
     enchantedDeep: '#3A2A6B',
+    emeraldTint: '#1D6B3C',
+    diamondTint: '#1E5C82',
+    enchantedTint: '#3A2A6B',
+    redstoneTint: '#7A2A1E',
     overlayScrim: 'rgba(6, 10, 22, 0.96)',
   },
   borders: {
@@ -151,6 +160,10 @@ export const PixelPinkTheme: AppTheme = {
     diamondDeep: '#0D4356',
     enchanted: '#7A3FB0',
     enchantedDeep: '#4A2668',
+    emeraldTint: '#D4F2E3',
+    diamondTint: '#D3EEF7',
+    enchantedTint: '#EBDDF7',
+    redstoneTint: '#FAD9DF',
     overlayScrim: 'rgba(74, 35, 56, 0.55)',
   },
   borders: {

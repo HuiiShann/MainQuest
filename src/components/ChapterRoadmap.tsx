@@ -129,7 +129,7 @@ export function ChapterRoadmap({ chapters, onEnterStage }: ChapterRoadmapProps) 
                           style={{
                             width: NODE_SIZE,
                             alignItems: 'center',
-                            backgroundColor: isCleared ? theme.colors.emeraldDeep : theme.colors.slotSurface,
+                            backgroundColor: isCleared ? theme.colors.emeraldTint : theme.colors.slotSurface,
                             borderWidth: theme.borders.outline,
                             borderColor: isCleared ? theme.colors.emerald : locked ? theme.colors.slotShadowBorder : accent(subject),
                             padding: theme.spacing.xs,

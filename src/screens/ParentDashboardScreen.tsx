@@ -296,7 +296,7 @@ export function ParentDashboardScreen({
                       style={{
                         flexDirection: 'row',
                         alignItems: 'center',
-                        backgroundColor: theme.colors.diamondDeep,
+                        backgroundColor: theme.colors.diamondTint,
                         borderWidth: 1,
                         borderColor: theme.colors.diamond,
                         paddingHorizontal: theme.spacing.xs,
@@ -428,7 +428,7 @@ export function ParentDashboardScreen({
                       flexDirection: 'row',
                       alignItems: 'center',
                       justifyContent: 'space-between',
-                      backgroundColor: isOver ? theme.colors.redstoneDeep : undefined,
+                      backgroundColor: isOver ? theme.colors.redstoneTint : undefined,
                       paddingHorizontal: isOver ? theme.spacing.xs : 0,
                       paddingVertical: isOver ? 3 : 2,
                       marginTop: 2,
@@ -570,7 +570,7 @@ export function ParentDashboardScreen({
           >
             <PixelSlot>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
-                <View style={{ backgroundColor: theme.colors.enchantedDeep, paddingHorizontal: theme.spacing.xs }}>
+                <View style={{ backgroundColor: theme.colors.enchantedTint, paddingHorizontal: theme.spacing.xs }}>
                   <Text style={[hudLabelText, { color: theme.colors.enchanted }]}>{article.category}</Text>
                 </View>
                 <Text style={captionText}>{article.read_time_mins} min read</Text>

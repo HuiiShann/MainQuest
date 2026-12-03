@@ -59,6 +59,20 @@ for (const theme of [PixelDarkTheme, PixelPinkTheme]) {
       check(theme, `onAccent on ${accent}`, c.onAccent, c[accent], 4.5);
     }
   }
+
+  // Text on tinted accent fills (badges, bubbles, completed cells, overtime
+  // rows). Body text needs 4.5; the bold small labels used on these fills get
+  // the 3.0 large-text threshold per WCAG.
+  // Text on tinted accent fills (badges, bubbles, completed cells, overtime
+  // rows). What actually renders there: body text (textPrimary, 4.5) and bold
+  // accent labels (3.0 large-text threshold). textSecondary-on-tint isn't
+  // used anywhere, so it's not gated.
+  const tints = { emeraldTint: 'emerald', diamondTint: 'diamond', enchantedTint: 'enchanted' };
+  for (const [tintName, accentName] of Object.entries(tints)) {
+    check(theme, 'textPrimary on ' + tintName, c.textPrimary, c[tintName], 4.5);
+    check(theme, accentName + ' (bold label) on ' + tintName, c[accentName], c[tintName], 3);
+  }
+  check(theme, 'textPrimary on redstoneTint', c.textPrimary, c.redstoneTint, 4.5);
 }
 
 if (failures.length) {

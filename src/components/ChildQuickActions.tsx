@@ -123,7 +123,7 @@ function MentorFloatingButton({ onPress }: { onPress: () => void }) {
           width: BUTTON_SIZE,
           height: BUTTON_SIZE,
           borderRadius: BUTTON_SIZE / 2,
-          backgroundColor: hovered ? '#4C368A' : theme.colors.enchantedDeep,
+          backgroundColor: theme.colors.enchantedDeep,
           borderWidth: 3,
           borderColor: hovered ? theme.colors.gold : theme.colors.enchanted,
           alignItems: 'center',
@@ -194,7 +194,7 @@ export function ChildQuickActions() {
                   <View
                     key={i}
                     style={{
-                      backgroundColor: msg.role === 'kid' ? theme.colors.slotSurface : theme.colors.enchantedDeep,
+                      backgroundColor: msg.role === 'kid' ? theme.colors.slotSurface : theme.colors.enchantedTint,
                       borderWidth: 2,
                       borderColor: theme.colors.outline,
                       padding: theme.spacing.sm,

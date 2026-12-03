@@ -806,7 +806,7 @@ export function PomodoroShieldView({
                     marginHorizontal: 3,
                     borderWidth: 2,
                     borderColor: current ? theme.colors.gold : done ? theme.colors.emerald : theme.colors.outline,
-                    backgroundColor: done ? theme.colors.emeraldDeep : theme.colors.slotSurface,
+                    backgroundColor: done ? theme.colors.emeraldTint : theme.colors.slotSurface,
                   }}
                 >
                   <Text style={[hudLabelText, { color: done ? theme.colors.emerald : current ? theme.colors.gold : theme.colors.textMuted }]}>
