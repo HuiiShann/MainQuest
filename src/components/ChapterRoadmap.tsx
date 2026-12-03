@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { NativeScrollEvent, NativeSyntheticEvent, ScrollView, ScrollViewInstance, Text, View } from 'react-native';
+import { LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent, Pressable, ScrollView, ScrollViewInstance, Text, View } from 'react-native';
 import { PixelIcon, usePixelStyles } from '../components/PixelCard';
 import { useAppTheme } from '../theme/ThemeContext';
 import { NpcChapter, NpcSubject } from '../types/database';
@@ -24,6 +24,8 @@ export function ChapterRoadmap({ chapters, onEnterStage }: ChapterRoadmapProps) 
   const laneRefs = useRef<Record<string, ScrollViewInstance | null>>({});
   // Per lane: has the far edge been scrolled to (fade hidden)?
   const [edgeReached, setEdgeReached] = useState<Record<string, boolean>>({});
+  const laneLayoutWidth = useRef<Record<string, number>>({});
+  const laneContentWidth = useRef<Record<string, number>>({});
   const bySubject: { subject: NpcSubject; items: NpcChapter[] }[] = [];
   for (const subject of ['Math', 'English'] as NpcSubject[]) {
     const items = chapters.filter((c) => c.subject === subject);
@@ -63,6 +65,25 @@ export function ChapterRoadmap({ chapters, onEnterStage }: ChapterRoadmapProps) 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chapters]);
 
+  const evaluateLaneWidth = (subject: string) => {
+    const layout = laneLayoutWidth.current[subject] ?? 0;
+    const content = laneContentWidth.current[subject] ?? 0;
+    if (layout > 0 && content > 0) {
+      const fits = content <= layout + 4;
+      setEdgeReached((prev) => (prev[subject] === fits ? prev : { ...prev, [subject]: fits }));
+    }
+  };
+
+  const onLaneLayout = (subject: string) => (e: LayoutChangeEvent) => {
+    laneLayoutWidth.current[subject] = e.nativeEvent.layout.width;
+    evaluateLaneWidth(subject);
+  };
+
+  const onLaneContentSize = (subject: string) => (w: number) => {
+    laneContentWidth.current[subject] = w;
+    evaluateLaneWidth(subject);
+  };
+
   const onLaneScroll = (subject: string) =>
     (e: NativeSyntheticEvent<NativeScrollEvent>) => {
       const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent;
@@ -74,7 +95,7 @@ export function ChapterRoadmap({ chapters, onEnterStage }: ChapterRoadmapProps) 
     <ScrollView
       horizontal={false}
       style={{ flex: 1, backgroundColor: theme.colors.canvas }}
-      contentContainerStyle={{ padding: theme.spacing.md, paddingBottom: 96 }}
+      contentContainerStyle={{ padding: theme.spacing.md }}
     >
       {bySubject.length === 0 ? (
         <Text style={captionText}>
@@ -102,6 +123,8 @@ export function ChapterRoadmap({ chapters, onEnterStage }: ChapterRoadmapProps) 
                   laneRefs.current[subject] = r;
                 }}
                 onScroll={onLaneScroll(subject)}
+                onLayout={onLaneLayout(subject)}
+                onContentSizeChange={onLaneContentSize(subject)}
                 scrollEventThrottle={64}
               >
                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -125,7 +148,12 @@ export function ChapterRoadmap({ chapters, onEnterStage }: ChapterRoadmapProps) 
                             ))}
                           </View>
                         ) : null}
-                        <View
+                        <Pressable
+                          onPress={() => !locked && onEnterStage(chapter)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`${chapter.chapter_title}, ${locked ? 'locked' : isCleared ? 'cleared' : 'ready to fight'}`}
+                          accessibilityState={{ disabled: locked }}
+                          disabled={locked}
                           style={{
                             width: NODE_SIZE,
                             alignItems: 'center',
@@ -154,11 +182,11 @@ export function ChapterRoadmap({ chapters, onEnterStage }: ChapterRoadmapProps) 
                           >
                             {chapter.chapter_title}
                           </Text>
+                          {/* Status label is display-only — the whole node is the tap target. */}
                           <Text
-                            onPress={() => !locked && onEnterStage(chapter)}
                             style={{
                               fontFamily: theme.typography.mono,
-                              fontSize: theme.typography.micro,
+                              fontSize: theme.typography.micro + 1,
                               fontWeight: '700',
                               color: locked ? theme.colors.textMuted : theme.colors.onAccent,
                               backgroundColor: locked ? theme.colors.slotSurface : isCleared ? theme.colors.emerald : theme.colors.gold,
@@ -169,7 +197,7 @@ export function ChapterRoadmap({ chapters, onEnterStage }: ChapterRoadmapProps) 
                           >
                             {locked ? 'LOCKED' : isCleared ? 'AGAIN' : 'FIGHT'}
                           </Text>
-                        </View>
+                        </Pressable>
                       </React.Fragment>
                     );
                   })}
