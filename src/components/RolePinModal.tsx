@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Modal, Pressable, Text, View } from 'react-native';
 import { PixelIcon, PixelSlot, usePixelStyles } from './PixelCard';
 import { useAppTheme } from '../theme/ThemeContext';
@@ -49,9 +49,15 @@ export function RolePinModal({
   const { hudLabelText, hudTitleText } = usePixelStyles();
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
+  // Locks the keypad while the wrong-pin shake plays (~300ms) so digits
+  // can't pile into a mid-animation state.
+  const [shaking, setShaking] = useState(false);
   // Wrong-pin shake: one horizontal jolt, then reset. Held in state so the
   // value is created exactly once yet stays readable during render.
   const [shakeAnim] = useState(() => new Animated.Value(0));
+  // Deferred submit timer — cleared when the modal closes or unmounts so a
+  // fast cancel can never fire onSuccess/onError afterwards.
+  const submitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // A reopened modal always starts clean. State resets are deferred off the
   // synchronous effect body (lint rule: no setState during render/effect).
@@ -60,9 +66,16 @@ export function RolePinModal({
       void Promise.resolve().then(() => {
         setPin('');
         setError('');
+        setShaking(false);
         shakeAnim.setValue(0);
       });
     }
+    return () => {
+      if (submitTimerRef.current !== null) {
+        clearTimeout(submitTimerRef.current);
+        submitTimerRef.current = null;
+      }
+    };
   }, [visible, shakeAnim]);
 
   const submit = (value: string) => {
@@ -71,19 +84,26 @@ export function RolePinModal({
       onSuccess();
     } else {
       setError('ACCESS DENIED — WRONG PIN');
+      setShaking(true);
       Animated.sequence([
         Animated.timing(shakeAnim, { toValue: 8, duration: 100, useNativeDriver: true }),
         Animated.timing(shakeAnim, { toValue: -8, duration: 100, useNativeDriver: true }),
         Animated.timing(shakeAnim, { toValue: 0, duration: 100, useNativeDriver: true }),
-      ]).start(() => setPin(''));
+      ]).start(() => {
+        setShaking(false);
+        setPin('');
+      });
     }
   };
 
   const pressKey = (key: string) => {
+    if (shaking) return;
     if (key === 'cancel') {
       onCancel();
       return;
     }
+    // Any new input clears the previous error (dots return to gold).
+    if (error) setError('');
     if (key === 'back') {
       setPin((prev) => prev.slice(0, -1));
       return;
@@ -93,7 +113,11 @@ export function RolePinModal({
     setPin(next);
     if (next.length === 4) {
       // Let the fourth dot render before the verdict animation.
-      setTimeout(() => submit(next), 120);
+      if (submitTimerRef.current !== null) clearTimeout(submitTimerRef.current);
+      submitTimerRef.current = setTimeout(() => {
+        submitTimerRef.current = null;
+        submit(next);
+      }, 120);
     }
   };
 
@@ -151,8 +175,8 @@ export function RolePinModal({
           {/* 3x4 keypad */}
           <View>
             {KEYPAD_LAYOUT.map((row, rowIdx) => (
-              <View key={rowIdx} style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: rowIdx < 3 ? theme.spacing.xs : 0 }}>
-                {row.map((k) => {
+              <View key={rowIdx} style={{ flexDirection: 'row', marginBottom: rowIdx < 3 ? theme.spacing.xs : 0 }}>
+                {row.map((k, keyIdx) => {
                   const isDigit = k.key !== 'back' && k.key !== 'cancel';
                   return (
                     <Pressable
@@ -162,7 +186,7 @@ export function RolePinModal({
                       accessibilityLabel={k.a11y}
                       style={{
                         flex: 1,
-                        marginRight: theme.spacing.xs,
+                        marginRight: keyIdx < 2 ? theme.spacing.xs : 0,
                         height: 56,
                         justifyContent: 'center',
                         alignItems: 'center',
