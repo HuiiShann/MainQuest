@@ -329,20 +329,24 @@ export function TextbookNpcScreen() {
         <Modal visible transparent animationType="fade" onRequestClose={confirmExitBattle}>
           <View style={{ flex: 1, backgroundColor: theme.colors.overlayScrim, justifyContent: 'center', padding: theme.spacing.md }}>
             <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingTop: theme.spacing.xl }}>
-              <View style={{ position: 'relative' }}>
+              {/* Close lives on its own row above the card so it can't collide
+                  with the Q1/3 badge on the PixelCard title bar. */}
+              <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
                 <Pressable
                   onPress={confirmExitBattle}
                   accessibilityRole="button"
                   accessibilityLabel="Close battle"
-                  style={{ position: 'absolute', right: 0, top: 0, zIndex: 1, padding: theme.spacing.sm }}
+                  hitSlop={8}
+                  style={{ minHeight: 44, justifyContent: 'center', alignItems: 'center', paddingLeft: theme.spacing.lg }}
                 >
                   <Text style={[hudLabelText, { color: theme.colors.redstone }]}>✕ CLOSE</Text>
                 </Pressable>
-                <PixelCard
-                  icon="pixel_monster" title={battle.chapter.npc_name}
-                  badge={`Q${battle.questionIndex + 1}/${battle.chapter.questions.length}`}
-                  badgeColor={theme.colors.redstone}
-                >
+              </View>
+              <PixelCard
+                icon="pixel_monster" title={battle.chapter.npc_name}
+                badge={`Q${battle.questionIndex + 1}/${battle.chapter.questions.length}`}
+                badgeColor={theme.colors.redstone}
+              >
                   <Text style={[bodyText, { color: theme.colors.enchanted, marginBottom: theme.spacing.sm }]}>
                     {battle.questionIndex === 0 ? battle.chapter.npc_intro : 'The boss awaits your answer...'}
                   </Text>
@@ -393,7 +397,6 @@ export function TextbookNpcScreen() {
                     />
                   ) : null}
                 </PixelCard>
-              </View>
             </ScrollView>
           </View>
         </Modal>
