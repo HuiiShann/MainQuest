@@ -44,16 +44,19 @@ function defaultStoryData(): StoryData {
   };
 }
 
-/** Repair legacy data: any chapter/sub-chapter with an empty id gets a fresh one. */
+/** Repair legacy data: empty ids, duplicate "Chap 1"s, and empty chapters. */
 function sanitizeStoryData(data: StoryData): StoryData {
   data.maps = data.maps.map((m) => ({
     ...m,
     id: m.id || uid(),
-    chapters: m.chapters.map((c) => ({
+    // Dedupe duplicate chapters (TOC+body double detection) and re-label in
+    // ascending order so old saved maps heal on load.
+    chapters: dedupeStoredChapters(m.chapters).map((c, i) => ({
       ...c,
       id: c.id || uid(),
+      label: `Chap ${i + 1}`,
       subChapters: c.subChapters.map((s) => ({ ...s, id: s.id || uid() })),
-    })),
+    })).filter((c) => c.subChapters.length > 0 || (c.quiz?.length ?? 0) > 0),
   }));
   return data;
 }
@@ -105,25 +108,85 @@ export async function deleteSubjectMap(mapId: string): Promise<void> {
   await saveStoryData(data);
 }
 
+/**
+ * Merge + dedupe chapters by normalized chapter number / title, in ascending
+ * order. Duplicate "Chap 1" entries (TOC + body detection, repeated uploads)
+ * fold into ONE entry whose sub-chapters are concatenated and de-duplicated
+ * by title; chapters with no valid sub-chapters are rejected entirely (after
+ * the overview repair below, this can only happen for truly empty shells).
+ */
+function dedupeStoredChapters<T extends { title: string; label?: string; subChapters: { title: string }[]; quiz?: unknown[] }>(
+  chapters: T[],
+): T[] {
+  const numRe = /^(chapter|ch\.?|unit|lesson|module|part)\s*[.-]?\s*(\d+)|^chap\s*(\d+)/i;
+  const byKey = new Map<string, T>();
+  for (const ch of chapters) {
+    const m = numRe.exec(ch.title) ?? (ch.label ? /^chap\s*(\d+)/i.exec(ch.label) : null);
+    const key = m
+      ? `num:${m[2] ?? m[3]}`
+      : `title:${ch.title.replace(/\s+/g, ' ').toLowerCase()}`;
+    const existing = byKey.get(key);
+    if (!existing) {
+      byKey.set(key, { ...ch, subChapters: [...ch.subChapters] });
+      continue;
+    }
+    const subMap = new Map<string, T['subChapters'][number]>();
+    for (const s of [...existing.subChapters, ...ch.subChapters]) {
+      const sk = s.title.replace(/\s+/g, ' ').toLowerCase();
+      if (!subMap.has(sk)) subMap.set(sk, s);
+    }
+    existing.subChapters = Array.from(subMap.values());
+    const richer = ch.title.length > existing.title.length ? ch : existing;
+    existing.title = richer.title;
+    if (richer !== existing && richer.quiz) existing.quiz = richer.quiz;
+  }
+  // Ascending chapter-number order, unnumbered after, in first-seen order.
+  const list = Array.from(byKey.values());
+  return list.sort((a, b) => {
+    const ma = numRe.exec(a.title) ?? (a.label ? /^chap\s*(\d+)/i.exec(a.label) : null);
+    const mb = numRe.exec(b.title) ?? (b.label ? /^chap\s*(\d+)/i.exec(b.label) : null);
+    const na = ma ? parseInt(ma[2] ?? ma[3]!, 10) : Number.MAX_SAFE_INTEGER;
+    const nb = mb ? parseInt(mb[2] ?? mb[3]!, 10) : Number.MAX_SAFE_INTEGER;
+    return na - nb;
+  });
+}
+
 /** Append chapters (parsed from an upload) to an existing subject map. */
 export async function appendChapters(
   mapId: string,
   chapters: Omit<StoryChapter, 'id' | 'bossDefeated'>[],
 ): Promise<void> {
   await mutateMaps(mapId, (map) => {
+    // Reject empty shells up front: a chapter with no sub-chapters AND no
+    // quiz never reaches storage (fixes the circled empty "Chap 1").
+    const valid = chapters.filter((c) => c.subChapters.length > 0 || (c.quiz && c.quiz.length > 0));
     const start = map.chapters.length;
-    map.chapters = [
-      ...map.chapters,
-      ...chapters.map((c, i) => ({
-        ...c,
-        id: uid(),
-        label: c.label || `Chap ${start + i + 1}`,
-        // Parsed chapters arrive with placeholder empty ids — assign real
-        // unique ids to every nested sub-chapter (used as React keys).
-        subChapters: c.subChapters.map((s) => ({ ...s, id: uid() })),
-        bossDefeated: false,
-      })),
-    ];
+    const incoming = valid.map((c, i) => ({
+      ...c,
+      id: uid(),
+      label: c.label || `Chap ${start + i + 1}`,
+      // Parsed chapters arrive with placeholder empty ids — assign real
+      // unique ids to every nested sub-chapter (used as React keys).
+      subChapters: (c.subChapters.length > 0
+        ? c.subChapters
+        : [
+            {
+              label: `${start + i + 1}.1`,
+              title: `${c.title} — Overview`,
+              explanation: `This chapter covers ${c.title}. Read it slowly and try the examples in your book.`,
+              diagram: { caption: 'Overview of the chapter.' },
+              studied: false,
+            },
+          ]
+      ).map((s) => ({ ...s, id: uid() })),
+      bossDefeated: false,
+    }));
+    // Merge with existing chapters too: a repeated upload of the same PDF
+    // updates/merges instead of piling up duplicate "Chap 1" checkpoints.
+    map.chapters = dedupeStoredChapters([...map.chapters, ...incoming]).map((c, i) => ({
+      ...c,
+      label: `Chap ${i + 1}`,
+    }));
     return map;
   });
 }

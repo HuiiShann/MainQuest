@@ -68,7 +68,7 @@ function DownloadingOverlay({ progress, statusText, failed }: { progress: number
       <Text style={{ fontFamily: 'monospace', fontSize: 16, fontWeight: '700', color: failed ? C.bossRed : C.pathCream }}>
         {failed ? '✗' : `${Math.round(progress)}%`}
       </Text>
-      <Text style={{ fontFamily: 'monospace', fontSize: 10, color: C.pathCream, textAlign: 'center', paddingHorizontal: 8 }} numberOfLines={2}>
+      <Text style={{ fontFamily: 'monospace', fontSize: 10, color: C.pathCream, textAlign: 'center', paddingHorizontal: 8 }} numberOfLines={4}>
         {statusText}
       </Text>
     </View>
@@ -170,10 +170,29 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
     void refresh(); // pick up the created map row once the job lands it
   };
 
-  const removeMap = (map: SubjectMap) => {
-    Alert.alert('🗑 DELETE MAP?', `The "${map.subject}" map and all progress will be removed.`, [
+  /** Step 1 of the double confirmation: explain what will be removed. */
+  const requestDeleteMap = (map: SubjectMap) => {
+    const chapterCount = map.chapters.length;
+    const subCount = map.chapters.reduce((n, c) => n + c.subChapters.length, 0);
+    Alert.alert(
+      '🗑 DELETE MAP?',
+      `"${map.subject}" will be removed together with ${chapterCount} chapter(s), ${subCount} studied scroll(s), coins and progress earned inside it.`,
+      [
+        { text: 'CANCEL', style: 'cancel' },
+        { text: 'NEXT →', onPress: () => confirmDeleteMap(map) },
+      ],
+    );
+  };
+
+  /** Step 2 (final): irreversible confirmation. Deletes only after both. */
+  const confirmDeleteMap = (map: SubjectMap) => {
+    Alert.alert('⚠️ ARE YOU SURE?', 'This cannot be undone. The map and all its progress will be gone permanently.', [
       { text: 'CANCEL', style: 'cancel' },
-      { text: 'DELETE', style: 'destructive', onPress: () => void deleteSubjectMap(map.id).then(refresh) },
+      {
+        text: 'DELETE PERMANENTLY',
+        style: 'destructive',
+        onPress: () => void deleteSubjectMap(map.id).then(refresh),
+      },
     ]);
   };
 
@@ -240,10 +259,35 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
                   <AutumnTree scale={0.55} />
                 </View>
               </Pressable>
-              <View style={{ backgroundColor: job.status === 'error' ? C.bossRed : C.parchment, borderWidth: 3, borderColor: C.umberOutline, paddingVertical: 5, alignItems: 'center' }}>
-                <Text style={{ fontFamily: 'monospace', fontSize: 14, fontWeight: '700', color: job.status === 'error' ? C.pathCream : C.signText }} numberOfLines={1}>
-                  {job.status === 'error' ? '⚠️ Tap to retry' : `⏳ ${job.subject}`}
-                </Text>
+              <View style={{ backgroundColor: job.status === 'error' ? C.bossRed : C.parchment, borderWidth: 3, borderColor: C.umberOutline, paddingVertical: 5, paddingHorizontal: 4, alignItems: 'center' }}>
+                <Pressable
+                  onPress={() => {
+                    if (job.status === 'error') {
+                      // Full reason + remedies, with Retry / Dismiss actions.
+                      Alert.alert(
+                        '⚠️ MAP NOT CREATED',
+                        job.errorMessage ?? 'Generation failed.',
+                        [
+                          { text: 'DISMISS', style: 'cancel', onPress: () => dismissGenerationJob(job.id) },
+                          { text: 'RETRY', onPress: () => retryGenerationJob(job.id) },
+                        ],
+                      );
+                    }
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontFamily: 'monospace',
+                      fontSize: 13,
+                      fontWeight: '700',
+                      color: job.status === 'error' ? C.pathCream : C.signText,
+                      textAlign: 'center',
+                    }}
+                    numberOfLines={2}
+                  >
+                    {job.status === 'error' ? '⚠️ Tap for details' : `⏳ ${job.subject}`}
+                  </Text>
+                </Pressable>
               </View>
             </View>
           ))}
@@ -254,34 +298,47 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
             const done = map.chapters.filter((c) => c.bossDefeated).length;
             return (
               <View key={map.id} style={{ width: '48%', marginBottom: 18 }}>
-                <Pressable
-                  onLongPress={() => removeMap(map)}
-                  onPress={() => onOpenMap(map)}
-                  style={{
-                    height: 150,
-                    backgroundColor: tint,
-                    borderWidth: 4,
-                    borderColor: C.umberOutline,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    overflow: 'hidden',
-                  }}
-                >
-                  <View style={{ position: 'absolute', top: 6, left: 6 }}>
-                    <AutumnTree scale={0.55} />
-                  </View>
-                  <View style={{ position: 'absolute', bottom: 10, right: 8 }}>
-                    <Pond width={54} />
-                  </View>
-                  <View style={{ position: 'absolute', bottom: 8, left: 8 }}>
-                    <PlayerAvatar size={30} />
-                  </View>
-                  <View style={{ backgroundColor: 'rgba(59,34,22,0.35)', paddingVertical: 3, paddingHorizontal: 8 }}>
-                    <Text style={{ fontFamily: 'monospace', fontSize: 11, fontWeight: '700', color: C.pathCream }}>
-                      {done}/{map.chapters.length} 👑
-                    </Text>
-                  </View>
-                </Pressable>
+                <View style={{ height: 150, borderWidth: 4, borderColor: C.umberOutline, overflow: 'hidden' }}>
+                  <Pressable
+                    onPress={() => onOpenMap(map)}
+                    style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: tint, alignItems: 'center', justifyContent: 'center' }}
+                  >
+                    <View style={{ position: 'absolute', top: 6, left: 6 }}>
+                      <AutumnTree scale={0.55} />
+                    </View>
+                    <View style={{ position: 'absolute', bottom: 10, right: 8 }}>
+                      <Pond width={54} />
+                    </View>
+                    <View style={{ position: 'absolute', bottom: 8, left: 8 }}>
+                      <PlayerAvatar size={30} />
+                    </View>
+                    <View style={{ backgroundColor: 'rgba(59,34,22,0.35)', paddingVertical: 3, paddingHorizontal: 8 }}>
+                      <Text style={{ fontFamily: 'monospace', fontSize: 11, fontWeight: '700', color: C.pathCream }}>
+                        {done}/{map.chapters.length} 👑
+                      </Text>
+                    </View>
+                  </Pressable>
+                  {/* ⋮ menu — sits ABOVE the card pressable so it never opens the map */}
+                  <Pressable
+                    onPress={() => requestDeleteMap(map)}
+                    hitSlop={8}
+                    style={{
+                      position: 'absolute',
+                      top: 4,
+                      right: 4,
+                      zIndex: 30,
+                      width: 32,
+                      height: 32,
+                      backgroundColor: C.parchment,
+                      borderWidth: 3,
+                      borderColor: C.umberOutline,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <Text style={{ fontFamily: 'monospace', fontSize: 15, fontWeight: '700', color: C.signText, letterSpacing: -1 }}>⋮</Text>
+                  </Pressable>
+                </View>
                 <View style={{ backgroundColor: C.parchment, borderWidth: 3, borderColor: C.umberOutline, paddingVertical: 5, alignItems: 'center' }}>
                   <Text style={{ fontFamily: 'monospace', fontSize: 14, fontWeight: '700', color: C.signText }} numberOfLines={1}>
                     {map.subject}

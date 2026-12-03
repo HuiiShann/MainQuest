@@ -66,7 +66,11 @@ export function startGenerationJob(input: JobInputs): string {
   });
   emit();
 
-  // Smooth fake progress toward 90% while the AI request runs.
+  // Smooth progress toward 90% while generation runs. Chapter-by-chapter
+  // parsing of large PDFs is intentionally slow (accuracy over speed), so the
+  // ticker advances slowly and NEVER times out the job — only real success
+  // or failure ends it.
+  const hintCount = Math.max(1, input.chapterHints?.length ?? 0);
   const ticker = setInterval(() => {
     const job = jobs.get(id);
     if (!job || job.status !== 'processing') {
@@ -75,15 +79,17 @@ export function startGenerationJob(input: JobInputs): string {
     }
     if (job.progress < 90) {
       updateJob(id, {
-        progress: Math.min(90, job.progress + Math.max(1, Math.round((90 - job.progress) / 10))),
-        statusText: job.progress < 30
-          ? 'Scanning chapters…'
-          : job.progress < 60
-            ? 'Writing kid explanations…'
-            : 'Building boss quiz…',
+        progress: Math.min(90, job.progress + Math.max(0.5, Math.round(((90 - job.progress) / (hintCount * 4)) * 10) / 10)),
+        statusText: job.progress < 20
+          ? 'Scanning full document…'
+          : job.progress < 45
+            ? `Extracting chapters (0/${hintCount} detected)…`
+            : job.progress < 70
+              ? 'Writing kid explanations & visuals…'
+              : 'Building boss quizzes…',
       });
     }
-  }, 350);
+  }, 700);
 
   // Run the actual generation asynchronously — errors are contained.
   void (async () => {
@@ -95,6 +101,18 @@ export function startGenerationJob(input: JobInputs): string {
         input.pdfDescription,
         input.chapterHints ?? [],
       );
+      // Zero chapters = nothing usable was extracted (e.g. scanned PDF with
+      // no text layer). Surface the honest reason instead of a fake success.
+      if (parsed.chapters.length === 0) {
+        clearInterval(ticker);
+        updateJob(id, {
+          status: 'error',
+          progress: 100,
+          statusText: parsed.failureReason ?? 'No readable content found.',
+          errorMessage: parsed.failureReason ?? 'No readable content found.',
+        });
+        return;
+      }
       let mapId = input.targetMapId;
       if (!mapId) {
         mapId = (await createSubjectMap(input.subject)).id;
@@ -104,7 +122,7 @@ export function startGenerationJob(input: JobInputs): string {
       updateJob(id, {
         status: 'done',
         progress: 100,
-        statusText: `${parsed.chapters.length} chapters ready`,
+        statusText: `${parsed.chapters.length} chapters ready${parsed.usedAi ? '' : ' (offline mode)'}`,
         chapterCount: parsed.chapters.length,
       });
       // Auto-dismiss the finished tile after a short victory moment.

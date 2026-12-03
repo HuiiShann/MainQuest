@@ -129,7 +129,9 @@ export function ChapterBuildingScreen({
     setTimeout(() => setNearSubId(nearId ?? (nearBoss ? 'boss' : null)), 0);
     if (!nearId && !nearBoss) {
       // Out of any zone — cancel the dwell but KEEP held velocity so the
-      // avatar continues walking in the held direction.
+      // avatar continues walking in the held direction. The fired-set is
+      // cleared so walking back onto a checkpoint re-opens its scroll.
+      firedRef.current.clear();
       setTimeout(cancelDwell, 0);
       return;
     }
@@ -142,7 +144,9 @@ export function ChapterBuildingScreen({
         if (!st) return;
         const progress = Math.min(1, (Date.now() - st.start) / DWELL_MS);
         setDwell({ subId: st.subId, progress });
-        if (progress >= 1 && !firedRef.current.has(st.subId)) {
+        if (progress >= 1) {
+          // Dwell complete — open the scroll EVERY visit (studied state is
+          // display/progress only; it never blocks re-reading).
           firedRef.current.add(st.subId);
           // Action fired: cancel the dwell UI and zero velocity.
           cancelDwell();
