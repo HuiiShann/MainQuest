@@ -10,93 +10,72 @@ const PALETTE: Record<string, string | null> = {
   O: '#CC6F0A', // warm amber/orange shadow
 };
 
-// 6-frame 12x12 pixel-art gold coin spin cycle (front -> 3/4 -> edge -> 3/4)
-const FRAMES: string[][] = [
-  [
-    '....KKKK....',
-    '..KKYYYYKK..',
-    '.KYGGGGGGYK.',
-    '.KYGOOOOGOK.',
-    'KYGOYYYYOGOK',
-    'KYGOYGGYOGOK',
-    'KYGOYGGYOGOK',
-    'KYGOYYYYOGOK',
-    '.KGOOOOOGOK.',
-    '.KOGGGGGOGK.',
-    '..KKOOOOKK..',
-    '....KKKK....',
-  ],
-  [
-    '....KKKK....',
-    '...KYYYYK...',
-    '..KYGGWGYK..',
-    '..KYGWGGOK..',
-    '.KYGWGOOGOK.',
-    '.KYWGOYYOGK.',
-    '.KYGOYYOGOK.',
-    '.KGOOGWGOGK.',
-    '..KOGWGOGK..',
-    '..KOGGGOGK..',
-    '...KOOOOK...',
-    '....KKKK....',
-  ],
-  [
-    '....KKKK....',
-    '....KYYK....',
-    '...KYWWYK...',
-    '...KYWWGK...',
-    '...KYGGOK...',
-    '...KYGGOK...',
-    '...KYGGOK...',
-    '...KYGGOK...',
-    '...KOGGOK...',
-    '...KOGGOK...',
-    '....KOOK....',
-    '....KKKK....',
-  ],
-  [
-    '....KKKK....',
-    '....KYYK....',
-    '....KYYK....',
-    '....KWWK....',
-    '....KYYK....',
-    '....KGGK....',
-    '....KGGK....',
-    '....KGGK....',
-    '....KOOK....',
-    '....KOOK....',
-    '....KOOK....',
-    '....KKKK....',
-  ],
-  [
-    '....KKKK....',
-    '....KYYK....',
-    '...KYYWGK...',
-    '...KYWWGK...',
-    '...KYGGOK...',
-    '...KYGGOK...',
-    '...KYGGOK...',
-    '...KYGGOK...',
-    '...KOGGOK...',
-    '...KOGGOK...',
-    '....KOOK....',
-    '....KKKK....',
-  ],
-  [
-    '....KKKK....',
-    '...KYYYYK...',
-    '..KYGGGGYK..',
-    '..KYGOOOGK..',
-    '.KYGOYYWGOK.',
-    '.KYGOYWGOGK.',
-    '.KYGOYWGOGK.',
-    '.KYGOYYOGOK.',
-    '..KGOOOOGK..',
-    '..KOGGGGOK..',
-    '...KOOOOK...',
-    '....KKKK....',
-  ],
+// 12x12 pixel-art gold coin spin. Four base frames (full front face with
+// diamond emblem -> angled 3/4 -> half -> thin side edge); the loop appends
+// mirrored half/angled frames so the coin rotates continuously.
+const FRONT = [
+  '....KKKK....',
+  '..KKYYYYKK..',
+  '.KYGGGGGGYK.',
+  'KYWGGGGGGGYK',
+  'KYWWGGGGGOYK',
+  'KYGGGWWGGGYK',
+  'KYGGWWWWGGYK',
+  'KYGGGWWGGGYK',
+  'KYGGGGGGGOYK',
+  '.KYGOOOOGYK.',
+  '..KKOOOOKK..',
+  '....KKKK....',
 ];
+
+const ANGLED = [
+  '....KKKK....',
+  '...KYYYYK...',
+  '..KYGGGGYK..',
+  '..KYWGGGYK..',
+  '.KYGGWWGGYK.',
+  '.KYGWWWWGYK.',
+  '.KYGGWWGGYK.',
+  '.KYGGGGGGYK.',
+  '.KYGGGOOGYK.',
+  '..KYOOOGYK..',
+  '...KOOOOK...',
+  '....KKKK....',
+];
+
+const HALF = [
+  '....KKKK....',
+  '....KYYK....',
+  '...KYGGYK...',
+  '...KYWGYK...',
+  '...KYWWYK...',
+  '...KYWWYK...',
+  '...KYGGYK...',
+  '...KYGGYK...',
+  '...KYOOYK...',
+  '...KYOOYK...',
+  '....KOOK....',
+  '....KKKK....',
+];
+
+const EDGE = [
+  '....KKKK....',
+  '....KYYK....',
+  '....KYYK....',
+  '....KWYK....',
+  '....KGGK....',
+  '....KGGK....',
+  '....KGGK....',
+  '....KGGK....',
+  '....KOOK....',
+  '....KOOK....',
+  '....KOOK....',
+  '....KKKK....',
+];
+
+const mirror = (rows: string[]): string[] => rows.map((r) => r.split('').reverse().join(''));
+
+const FRAMES: string[][] = [FRONT, ANGLED, HALF, EDGE, mirror(HALF), mirror(ANGLED)];
 
 interface RunSegment {
   color: string | null;

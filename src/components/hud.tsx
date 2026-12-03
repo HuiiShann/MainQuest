@@ -141,18 +141,21 @@ export const Chip = ({ label, tone }: { label: string; tone: { fg: string; borde
   </View>
 );
 
-/** Button variants by importance. */
+/** Button variants by importance. Every variant gets a full 4-sided outline. */
 export type HudButtonVariant = 'verify' | 'primary' | 'secondary' | 'gold';
-const V: Record<HudButtonVariant, { bg: string; edge: string; fg: string; border?: string }> = {
+const V: Record<HudButtonVariant, { bg: string; edge: string; fg: string; border: string }> = {
   // Crisp white text on emerald — the old emeraldInk dark-on-green was low
   // contrast and hard to read on small buttons.
-  verify: { bg: colors.emerald, edge: colors.emeraldDark, fg: '#FFFFFF' },
-  primary: { bg: colors.cyan, edge: '#0369A1', fg: '#04132B' },
+  verify: { bg: colors.emerald, edge: colors.emeraldDark, fg: '#FFFFFF', border: colors.emeraldDark },
+  primary: { bg: colors.cyan, edge: '#0369A1', fg: '#04132B', border: '#0369A1' },
   secondary: { bg: '#0A1534', edge: '#050B1E', fg: colors.text, border: colors.border },
   gold: { bg: 'rgba(251,191,36,0.12)', edge: '#6B4E08', fg: colors.goldText, border: '#B8860B' },
 };
 
-/** Chunky button: 3px bottom edge that sinks on press. */
+/**
+ * Chunky button with a single crisp 2px outline on all four sides — no extra
+ * bottom edge/underlay. Pressing sinks the whole button 2px for feedback.
+ */
 export const HudButton = ({
   label,
   onPress,
@@ -184,11 +187,9 @@ export const HudButton = ({
             paddingHorizontal: 14,
             borderRadius: 8,
             backgroundColor: v.bg,
-            borderWidth: v.border ? 2 : 0,
+            borderWidth: 2,
             borderColor: v.border,
-            borderBottomWidth: pressed ? 0 : 3,
-            borderBottomColor: v.edge,
-            transform: [{ translateY: pressed ? 3 : 0 }],
+            transform: [{ translateY: pressed ? 2 : 0 }],
             flexDirection: 'row',
             alignItems: 'center',
             justifyContent: 'center',

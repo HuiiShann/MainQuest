@@ -160,10 +160,14 @@ export function DailyCheckInModal({ visible, onClose, onChanged }: DailyCheckInM
     }
   };
 
-  // Calendar cells: blanks before day 1, then 1..daysInMonth.
+  // Calendar cells: leading blanks before day 1, then 1..daysInMonth, then
+  // trailing blanks so the final week always holds exactly 7 cells — days
+  // 27–31 can never stretch wider than the rest of the grid.
+  const totalCells = Math.ceil((firstWeekday + daysInMonth) / 7) * 7;
   const cells: (number | null)[] = [
     ...Array.from({ length: firstWeekday }, () => null),
     ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
+    ...Array.from({ length: totalCells - firstWeekday - daysInMonth }, () => null),
   ];
 
   return (
@@ -187,28 +191,30 @@ export function DailyCheckInModal({ visible, onClose, onChanged }: DailyCheckInM
             {/* Milestone progress + chests */}
             <PixelProgressBar value={checkedCount} max={daysInMonth} color={theme.colors.gold} />
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: theme.spacing.xs }}>
-              {milestones.map((m) => {
-                const id = m.day === daysInMonth ? 'full' : `d${m.day}`;
-                const status = month.claimed.includes(id)
-                  ? 'claimed'
-                  : checkedCount >= m.day
-                    ? 'ready'
-                    : 'locked';
-                const chest = (
-                  <View key={id} style={{ alignItems: 'center', flex: 1 }}>
-                    <Pressable
-                      onPress={() => void claimChest(m)}
-                      disabled={status !== 'ready'}
-                      style={{ alignItems: 'center', opacity: status === 'locked' ? 0.75 : 1 }}
-                    >
-                      <PixelChest tier={m.tier} status={status} size={m.tier === 'grand' ? 34 : 22 + milestones.indexOf(m) * 4} />
-                      <Text style={[hudLabelText, { color: theme.colors.gold, marginTop: 2 }]}>+{m.coins}</Text>
-                      <Text style={[hudLabelText, { color: theme.colors.textMuted }]}>{m.day}d</Text>
-                    </Pressable>
-                  </View>
-                );
-                return chest;
-              })}
+            {milestones.map((m) => {
+              const id = m.day === daysInMonth ? 'full' : `d${m.day}`;
+              const status = month.claimed.includes(id)
+                ? 'claimed'
+                : checkedCount >= m.day
+                  ? 'ready'
+                  : 'locked';
+              const chest = (
+                <View key={id} style={{ alignItems: 'center', flex: 1 }}>
+                  <Pressable
+                    onPress={() => void claimChest(m)}
+                    disabled={status !== 'ready'}
+                    style={{ alignItems: 'center' }}
+                  >
+                    <PixelChest tier={m.tier} status={status} size={m.tier === 'grand' ? 34 : 22 + milestones.indexOf(m) * 4} />
+                    <Text style={[hudLabelText, { color: theme.colors.gold, marginTop: 2 }]}>+{m.coins}</Text>
+                    <Text style={[hudLabelText, { color: theme.colors.textMuted }]}>
+                      {m.day === daysInMonth ? 'Full' : `${m.day}d`}
+                    </Text>
+                  </Pressable>
+                </View>
+              );
+              return chest;
+            })}
             </View>
 
             {/* Calendar grid */}
@@ -219,19 +225,23 @@ export function DailyCheckInModal({ visible, onClose, onChanged }: DailyCheckInM
                 </View>
               ))}
             </View>
-            {Array.from({ length: Math.ceil(cells.length / 7) }, (_, week) => (
+            {Array.from({ length: cells.length / 7 }, (_, week) => (
               <View key={week} style={{ flexDirection: 'row' }}>
                 {cells.slice(week * 7, week * 7 + 7).map((day, i) => {
-                  if (day === null) return <View key={i} style={{ flex: 1, padding: 3 }} />;
+                  if (day === null) {
+                    // Invisible spacer cell — reserves the column width.
+                    return <View key={i} style={{ flex: 1, height: 36 }} />;
+                  }
                   const iso = `${key}-${String(day).padStart(2, '0')}`;
                   const isChecked = month.days.includes(iso);
                   const isToday = iso === today;
                   return (
-                    <View key={i} style={{ flex: 1, padding: 2 }}>
+                    <View key={i} style={{ flex: 1, height: 36, padding: 1 }}>
                       <View
                         style={{
+                          flex: 1,
                           alignItems: 'center',
-                          paddingVertical: 4,
+                          justifyContent: 'center',
                           backgroundColor: isChecked ? theme.colors.goldDeep : theme.colors.slotSurface,
                           borderWidth: isToday ? 2 : 1,
                           borderColor: isToday

@@ -7,70 +7,115 @@ import { useAppTheme } from '../theme/ThemeContext';
 /** Visual tier of a milestone chest — each tier renders a bigger sprite. */
 export type ChestTier = 'small' | 'medium' | 'large' | 'grand';
 
-/** Locked (gray wood), ready (gold highlight), or claimed (dimmed + check). */
+/**
+ * Chest milestone state. All chests render in their full-color sprite look;
+ * `ready` adds a gold glow frame, `claimed` shows a check indicator.
+ */
 export type ChestStatus = 'locked' | 'ready' | 'claimed';
 
+// Milestone chest sprites (Image 1, top row):
+//   small  — brown wood chest with silver lock (10x8)
+//   medium — purple/silver chest (12x9)
+//   large  — red/gold chest (14x10)
+//   grand  — blue/gold grand chest with cyan diamond emblem (16x12)
+const CHEST_SMALL = [
+  '..KKKKKK..',
+  '.KWWLLWWK.',
+  'KWWLLLLWWK',
+  'KPPPPPPPPK',
+  'KPPSSSSPPK',
+  'KPPSHHSPPK',
+  'KPPSSSSPPK',
+  '.KKKKKKKK.',
+];
+
+const CHEST_MEDIUM = [
+  '..KKKKKKKK..',
+  '.KWWLLLLWWK.',
+  'KWWLLLLLLWWK',
+  'KUUUUUUUUUUK',
+  'KUUMMMMMMUUK',
+  'KUUMSHHSMUUK',
+  'KUUMMMMMMUUK',
+  'KUUUUUUUUUUK',
+  '.KKKKKKKKKK.',
+];
+
+const CHEST_LARGE = [
+  '..KKKKKKKKKK..',
+  '.KWWGGGGGGWWK.',
+  'KWWGGGGGGGGWWK',
+  'KRRRRRRRRRRRRK',
+  'KRRGGGGGGGGRK.',
+  'KRRGSSHHSSGRK.',
+  'KRRGSSHHSSGRK.',
+  'KRRGGGGGGGGRK.',
+  'KRRRRRRRRRRRK.',
+  '.KKKKKKKKKKK..',
+];
+
+const CHEST_GRAND = [
+  '...KKKKKKKKKK...',
+  '..KWWGGGGGGWWK..',
+  '.KWWGGGGGGGGWWK.',
+  'KWWGGGGGGGGGGWWK',
+  'KBBBBBBBBBBBBBBK',
+  'KBBGGGGGGGGGGBBK',
+  'KBBGKCCPPCCKGBBK',
+  'KBBGCCPPPCCGBBK.',
+  'KBBGCCPPPCCGBBK.',
+  'KBBGKCCPPCCKGBBK',
+  'KBBGGGGGGGGGGBBK',
+  'KBBBBBBBBBBBBBBK',
+  '.KKKKKKKKKKKKK..',
+];
+
 const CHEST_SPRITES: Record<ChestTier, string[]> = {
-  // 10x8 small chest
-  small: [
-    '..KKKKKK..',
-    '.KLLLLLLK.',
-    'KLMMLMMMLK',
-    'KWWWWWWWWK',
-    'KWWKGGKWWK',
-    'KWWKGGKWWK',
-    'KWWWWWWWWK',
-    '.KKKKKKKK.',
-  ],
-  // 12x9 medium chest
-  medium: [
-    '..KKKKKKKK..',
-    '.KLLLLLLLLK.',
-    'KLMMLMMMMLK',
-    'KWWWWWWWWWWK',
-    'KWWKGGGGKWWK',
-    'KWWKGGGGKWWK',
-    'KWWKKKKKKWWK',
-    'KWWWWWWWWWWK',
-    '.KKKKKKKKKK.',
-  ],
-  // 14x10 large chest
-  large: [
-    '...KKKKKKKK...',
-    '..KLLLLLLLLK..',
-    '.KLLLLLLLLLLK.',
-    'KLMMLMMMMMMLK',
-    'KWWWWWWWWWWWWK',
-    'KWWKGGGGGGKWWK',
-    'KWWKGYGGYGKWWK',
-    'KWWKKKKKKKKWWK',
-    'KWWWWWWWWWWWWK',
-    '.KKKKKKKKKKKK.',
-  ],
-  // 16x12 grand chest with crown gem
-  grand: [
-    '.....KKKK.....',
-    '...KKYYYYKK...',
-    '....KYGGYK....',
-    '..KKKKKKKKKK..',
-    '.KLLLLLLLLLLK.',
-    'KLLLLLLLLLLLLK',
-    'KLMMLMMMMMMLK.',
-    'KWWWWWWWWWWWWK',
-    'KWWKGGYYGGYKWK',
-    'KWWKGYGGGGYKWK',
-    'KWWKKKKKKKKWWK',
-    '.KKKKKKKKKKKK.',
-  ],
+  small: CHEST_SMALL,
+  medium: CHEST_MEDIUM,
+  large: CHEST_LARGE,
+  grand: CHEST_GRAND,
 };
 
-const CHEST_PALETTE = {
-  K: '#0B0D0F', // outline
-  L: '#7A4A1E', // lid wood
-  M: '#5C3617', // lid shading
-  W: '#C98A3A', // body wood
-  G: '#FFE84D', // gold banding
-  Y: '#FFFFFF', // gem glints
+// Base palettes per tier — locked/claimed variants are derived below.
+const TIER_PALETTES: Record<ChestTier, Record<string, string>> = {
+  // Brown wood chest, light trim, silver lock.
+  small: {
+    K: '#0B0D0F',
+    W: '#9C6B33', // wood highlight
+    L: '#C98A3A', // wood fill
+    P: '#7A4A1E', // body wood
+    S: '#D9D9D9', // silver lock plate
+    H: '#4A4A4A', // keyhole
+  },
+  // Purple/silver chest.
+  medium: {
+    K: '#0B0D0F',
+    W: '#D9D9D9', // silver trim
+    L: '#AFAFAF', // silver band shading
+    U: '#7C5CBF', // purple body
+    M: '#9F83D9', // purple highlight band
+    S: '#E8F4FF', // silver lock plate
+    H: '#4A4A4A', // keyhole
+  },
+  // Red/gold chest.
+  large: {
+    K: '#0B0D0F',
+    W: '#FFE84D', // gold trim highlight
+    G: '#F7B11A', // gold bands
+    R: '#D24A43', // red body
+    S: '#FFD666', // gold lock plate
+    H: '#8A5A08', // keyhole
+  },
+  // Blue/gold grand chest with cyan diamond emblem.
+  grand: {
+    K: '#0B0D0F',
+    W: '#FFE84D', // gold trim highlight
+    G: '#F7B11A', // gold bands
+    B: '#2E6FD8', // blue body
+    C: '#4FC3F7', // cyan diamond
+    P: '#A5E8FF', // diamond light facet
+  },
 };
 
 interface PixelChestProps {
@@ -81,9 +126,9 @@ interface PixelChestProps {
 }
 
 /**
- * Pixel-art treasure chest for check-in milestones. Locked chests render in
- * muted wood, ready-to-claim chests get a gold glow frame, and claimed
- * chests dim with a check mark.
+ * Pixel-art milestone chest for daily check-ins. Every chest renders in its
+ * full-color sprite; ready-to-claim chests get a gold glow frame and a
+ * "CLAIM" tag, claimed chests show a ✓ indicator.
  */
 export function PixelChest({ tier, status, size = 32 }: PixelChestProps) {
   const theme = useAppTheme();
@@ -102,18 +147,9 @@ export function PixelChest({ tier, status, size = 32 }: PixelChestProps) {
           borderColor: theme.colors.gold,
           paddingHorizontal: 2,
           paddingVertical: 1,
-          opacity: claimed ? 0.5 : 1,
         }}
       >
-        <PixelSprite
-          rows={rows}
-          palette={
-            claimed || status === 'locked'
-              ? { ...CHEST_PALETTE, G: status === 'locked' ? '#8A6A2A' : '#B8933A', Y: '#B8B8B8' }
-              : CHEST_PALETTE
-          }
-          cellSize={cellSize}
-        />
+        <PixelSprite rows={rows} palette={TIER_PALETTES[tier]} cellSize={cellSize} />
       </View>
       {claimed ? (
         <Text style={[hudLabelText, { color: theme.colors.emerald, marginTop: 1 }]}>✓</Text>
