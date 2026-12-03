@@ -23,6 +23,7 @@ import {
 import { IconBook, IconFlask, IconScroll } from '../components/pixelIcons';
 import { colors, type as typeStyles } from '../theme/hudTheme';
 import { StudentAvatar, AvatarVariant } from '../components/StudentAvatar';
+import { AvatarConfig, defaultAvatarConfig } from '../components/avatarItems';
 import { DailyCheckInModal } from '../components/DailyCheckInModal';
 import { useAppTheme } from '../theme/ThemeContext';
 import { Quest } from '../types/database';
@@ -49,6 +50,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
     dailyLimitMins,
     view = 'full',
     avatarVariant = 'male',
+    avatarConfig,
     onNavigateToTimer,
     onNavigateToReward,
   }: {
@@ -58,6 +60,8 @@ export const ChildQuestScreen = function ChildQuestScreen(
     view?: 'full' | 'timer';
     /** Hero avatar shown in the dashboard HUD (owned by App). */
     avatarVariant?: AvatarVariant;
+    /** Full dress-up config — overrides avatarVariant when provided. */
+    avatarConfig?: AvatarConfig;
     /** GAME TIME stat tap → jump to the TIMER tab. */
     onNavigateToTimer?: () => void;
     /** Coin button tap → jump to the REWARD store. */
@@ -452,7 +456,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
       {/* Hero Panel — avatar frame + level/XP row (tappable stats below) */}
       <Panel style={{ marginBottom: 0 }}>
         <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
-          <StudentAvatar variant={avatarVariant} size={108} level={1} showBadge={false} />
+          <StudentAvatar config={avatarConfig ?? defaultAvatarConfig(avatarVariant)} size={108} level={1} showBadge={false} />
           <View style={{ flex: 1, gap: 7 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
               <Text style={typeStyles.level}>Lv 1 · Sprout</Text>
