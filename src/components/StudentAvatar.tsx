@@ -1,8 +1,7 @@
 import React from 'react';
 import { Text, View } from 'react-native';
 import { PixelSprite } from './PixelSprite';
-import { usePixelStyles } from './PixelCard';
-import { useAppTheme } from '../theme/ThemeContext';
+import { colors, type } from '../theme/hudTheme';
 
 export type AvatarVariant = 'male' | 'female';
 
@@ -81,31 +80,26 @@ interface StudentAvatarProps {
 }
 
 /**
- * Cute pixel-art student hero portrait in a framed square box with an
- * optional HERO / LVL badge underneath.
+ * Cute pixel-art student hero portrait in a HUD avatar frame (86x98 style
+ * from the reference: radius 9, 3px cyan border, light avatar background).
  */
 export function StudentAvatar({ variant = 'male', size = 108, level = 1, showBadge = true }: StudentAvatarProps) {
-  const theme = useAppTheme();
-  const { hudLabelText } = usePixelStyles();
   const rows = AVATAR_SPRITES[variant];
-  // Sprite fills the padded inner box; scale by the larger dimension so
-  // taller sprites never overflow the square frame.
-  const inner = size - 16;
-  const cellSize = inner / Math.max(rows.length, 16);
+  // Portrait box ratio 86:98 → height slightly taller than width.
+  const height = Math.round(size * 1.14);
+  const cellSize = size / 17;
 
   return (
     <View style={{ alignItems: 'center' }}>
       <View
         style={{
           width: size,
-          height: size,
-          backgroundColor: theme.colors.slotSurface,
-          borderWidth: 2,
-          borderColor: theme.colors.outline,
-          borderTopColor: theme.colors.slotHighlightBorder,
-          borderLeftColor: theme.colors.slotHighlightBorder,
-          borderBottomColor: theme.colors.slotShadowBorder,
-          borderRightColor: theme.colors.slotShadowBorder,
+          height,
+          borderRadius: 9,
+          borderWidth: 3,
+          borderColor: colors.cyan,
+          backgroundColor: colors.avatarBg,
+          overflow: 'hidden',
           alignItems: 'center',
           justifyContent: 'center',
         }}
@@ -117,16 +111,12 @@ export function StudentAvatar({ variant = 'male', size = 108, level = 1, showBad
           style={{
             flexDirection: 'row',
             alignItems: 'center',
-            backgroundColor: theme.colors.enchantedDeep,
-            borderWidth: 1,
-            borderColor: theme.colors.enchanted,
-            paddingHorizontal: theme.spacing.xs,
-            marginTop: theme.spacing.xs,
+            gap: 6,
+            marginTop: 6,
           }}
         >
-          <Text style={[hudLabelText, { color: theme.colors.gold }]}>HERO</Text>
-          <View style={{ width: 1, height: 10, backgroundColor: theme.colors.enchanted, marginHorizontal: theme.spacing.xs }} />
-          <Text style={[hudLabelText, { color: theme.colors.textPrimary }]}>LVL {level}</Text>
+          <Text style={type.level}>Lv {level}</Text>
+          <Text style={type.muted}>Sprout</Text>
         </View>
       ) : null}
     </View>

@@ -15,7 +15,7 @@ import { PixelButton, PixelCard, usePixelStyles } from './PixelCard';
 import { useAppTheme } from '../theme/ThemeContext';
 import { askHomeworkQuestion } from '../services/ilmuAi';
 
-const BUTTON_SIZE = 62;
+const BUTTON_SIZE = 52;
 
 /**
  * Pixel-art Mentor wizard character badge (hat, face, glowing eyes, beard)
@@ -24,20 +24,20 @@ const BUTTON_SIZE = 62;
 function MentorAvatarIcon() {
   const theme = useAppTheme();
   return (
-    <View style={{ width: 34, height: 34, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }}>
       {/* Hat tip */}
-      <View style={{ width: 6, height: 4, backgroundColor: '#C4A7FF' }} />
+      <View style={{ width: 5, height: 3, backgroundColor: '#C4A7FF' }} />
       {/* Hat cone */}
-      <View style={{ width: 14, height: 5, backgroundColor: theme.colors.enchanted }} />
+      <View style={{ width: 12, height: 4, backgroundColor: theme.colors.enchanted }} />
       {/* Gold hat band */}
-      <View style={{ width: 18, height: 3, backgroundColor: theme.colors.gold }} />
+      <View style={{ width: 15, height: 3, backgroundColor: theme.colors.gold }} />
       {/* Hat brim */}
-      <View style={{ width: 26, height: 3, backgroundColor: theme.colors.enchantedDeep }} />
+      <View style={{ width: 22, height: 3, backgroundColor: theme.colors.enchantedDeep }} />
       {/* Face with glowing eyes */}
       <View
         style={{
-          width: 18,
-          height: 8,
+          width: 16,
+          height: 7,
           backgroundColor: '#F7D7B5',
           flexDirection: 'row',
           justifyContent: 'space-around',
@@ -49,8 +49,8 @@ function MentorAvatarIcon() {
         <View style={{ width: 3, height: 3, backgroundColor: theme.colors.diamond }} />
       </View>
       {/* White mentor beard */}
-      <View style={{ width: 16, height: 5, backgroundColor: '#EAF0FA' }} />
-      <View style={{ width: 10, height: 3, backgroundColor: '#CBD8EE' }} />
+      <View style={{ width: 14, height: 4, backgroundColor: '#EAF0FA' }} />
+      <View style={{ width: 8, height: 3, backgroundColor: '#CBD8EE' }} />
     </View>
   );
 }
@@ -94,8 +94,10 @@ function MentorFloatingButton({ onPress }: { onPress: () => void }) {
     <Animated.View
       style={{
         position: 'absolute',
-        bottom: theme.spacing.md,
-        right: theme.spacing.md,
+        // Sits clear of the bottom nav bar; the dashboard ScrollView adds
+        // 120px bottom padding so quest buttons are never covered.
+        bottom: 18,
+        right: 14,
         transform: [{ scale }],
       }}
     >

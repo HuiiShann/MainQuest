@@ -654,13 +654,11 @@ export function ParentDashboardScreen({
 }
 
 const slotInputStyle = (theme: AppTheme) => ({
-  backgroundColor: theme.colors.slotSurface,
+  backgroundColor: '#091230',
   borderWidth: 2,
-  borderTopColor: theme.colors.slotShadowBorder,
-  borderLeftColor: theme.colors.slotShadowBorder,
-  borderBottomColor: theme.colors.slotHighlightBorder,
-  borderRightColor: theme.colors.slotHighlightBorder,
+  borderColor: '#2F57A3',
+  borderRadius: 8,
   color: theme.colors.textPrimary,
-  padding: theme.spacing.sm,
-  marginBottom: theme.spacing.sm,
+  padding: 10,
+  marginBottom: 12,
 });
