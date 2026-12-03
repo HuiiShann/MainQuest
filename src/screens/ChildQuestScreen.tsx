@@ -1,16 +1,18 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Alert, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import {
   PixelButton,
   PixelCard,
   PixelIcon,
+  PixelIconName,
   PixelProgressBar,
   PixelSlot,
   usePixelStyles,
 } from '../components/PixelCard';
 import { PixelCoin } from '../components/PixelCoin';
-import { PixelDarkTheme } from '../theme/pixelDarkTheme';
+import { StudentAvatar } from '../components/StudentAvatar';
+import { DailyCheckInModal } from '../components/DailyCheckInModal';
 import { useAppTheme } from '../theme/ThemeContext';
 import { Quest } from '../types/database';
 import { GeneratedQuest, breakdownHomework, normalizeSubject, verifyHomeworkPhoto } from '../services/ilmuAi';
@@ -71,22 +73,22 @@ function PixelProgressBlocks({ percent, color }: { percent: number; color: strin
   );
 }
 
-interface StatCell {
-  label: string;
-  value: string;
-  color: string;
-}
-
 export const ChildQuestScreen = function ChildQuestScreen(
   {
     childName,
     dailyLimitMins,
     view = 'full',
+    onNavigateToTimer,
+    onNavigateToReward,
   }: {
     childName: string;
     dailyLimitMins: number;
     /** 'full' = dashboard (quests + forge); 'timer' = shield controls only. */
     view?: 'full' | 'timer';
+    /** GAME TIME stat tap → jump to the TIMER tab. */
+    onNavigateToTimer?: () => void;
+    /** Coin button tap → jump to the REWARD store. */
+    onNavigateToReward?: () => void;
   }
 ) {
   const theme = useAppTheme();
@@ -101,7 +103,6 @@ export const ChildQuestScreen = function ChildQuestScreen(
   const [unlockedSeconds, setUnlockedSeconds] = useState(0);
   const [streakDays, setStreakDays] = useState(0);
   const [quests, setQuests] = useState<Quest[]>([]);
-  const [gameMinutes, setGameMinutes] = useState(0);
 
   const [homeworkInput, setHomeworkInput] = useState('');
   const [homeworkPhotoBase64, setHomeworkPhotoBase64] = useState<string | null>(null);
@@ -130,6 +131,13 @@ export const ChildQuestScreen = function ChildQuestScreen(
   const [focusSeconds, setFocusSeconds] = useState(FOCUS_SECONDS);
   const [gameTimerVisible, setGameTimerVisible] = useState(false);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  /** Dashboard ScrollView ref — QUESTS DONE taps scroll to the quest log. */
+  const scrollViewRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  /** Measured y-offset of the TODAY'S QUEST LOG card (set via onLayout). */
+  const questLogYRef = useRef(0);
+  const [checkInModalVisible, setCheckInModalVisible] = useState(false);
+  /** Days in the current calendar month (streak stat denominator). */
+  const daysInMonth = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0).getDate();
 
   const refresh = useCallback(async () => {
     const data = await loadAppData();
@@ -137,12 +145,12 @@ export const ChildQuestScreen = function ChildQuestScreen(
     setStreakDays(data.profile.streak_days);
     setQuests(data.quests);
     setUnlockedSeconds(Math.round(data.profile.unlocked_playtime_mins * 60));
-    const used = await getTodayGameMinutes(dailyLimitMins);
-    setGameMinutes(used);
+    // Prime today's usage so the overtime flag fetch stays warm for this screen.
+    await getTodayGameMinutes(dailyLimitMins);
   }, [dailyLimitMins]);
 
   useEffect(() => {
-    refresh();
+    void Promise.resolve().then(refresh);
   }, [refresh]);
 
   const stopTimers = () => {
@@ -160,7 +168,8 @@ export const ChildQuestScreen = function ChildQuestScreen(
   // bar feels smooth without promising real progress.
   useEffect(() => {
     if (!verifyingQuestId) return;
-    setVerifyProgress(5);
+    // Creeps toward 90% while the AI request runs; verifyProof seeds 5% at
+    // submit time and sets 100% in its finally block.
     const ticker = setInterval(() => {
       setVerifyProgress((prev) => (prev < 90 ? prev + Math.max(1, Math.round((90 - prev) / 12)) : prev));
     }, 250);
@@ -482,11 +491,46 @@ export const ChildQuestScreen = function ChildQuestScreen(
   const verifiedCount = quests.filter((q) => q.status === 'verified').length;
   // Dashboard active list: only remaining work. Verified quests move to LOGS.
   const activeQuests = quests.filter((q) => q.status !== 'verified');
-  const statCells: StatCell[] = [
-    { label: 'GOLD COINS', value: `${coins}`, color: theme.colors.gold },
-    { label: 'QUESTS DONE', value: `${verifiedCount}/${quests.length}`, color: theme.colors.emerald },
-    { label: 'GAME TIME', value: `${Math.floor(unlockedSeconds / 60)}m`, color: theme.colors.diamond },
-    { label: 'STREAK', value: `${streakDays}d`, color: theme.colors.enchanted },
+
+  // RPG HUD stats: icon, label, bar color, value, and tap behavior.
+  type HudStatKind = 'quests' | 'timer' | 'streak';
+  interface HudStat {
+    kind: HudStatKind;
+    icon: PixelIconName;
+    label: string;
+    value: string;
+    color: string;
+    value_num: number;
+    max: number;
+  }
+  const hudStats: HudStat[] = [
+    {
+      kind: 'quests',
+      icon: 'sword',
+      label: 'QUESTS DONE',
+      value: `${verifiedCount}/${quests.length}`,
+      color: theme.colors.emerald,
+      value_num: verifiedCount,
+      max: Math.max(quests.length, 1),
+    },
+    {
+      kind: 'timer',
+      icon: 'controller',
+      label: 'GAME TIME',
+      value: `${Math.floor(unlockedSeconds / 60)}m / ${dailyLimitMins}m`,
+      color: theme.colors.diamond,
+      value_num: Math.floor(unlockedSeconds / 60),
+      max: dailyLimitMins,
+    },
+    {
+      kind: 'streak',
+      icon: 'fire',
+      label: 'STREAK',
+      value: `${streakDays}d / ${daysInMonth}d`,
+      color: theme.colors.enchanted,
+      value_num: streakDays,
+      max: daysInMonth,
+    },
   ];
 
   // ---- Render helpers shared by the dashboard and timer views ----
@@ -566,26 +610,68 @@ export const ChildQuestScreen = function ChildQuestScreen(
   }
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: theme.colors.canvas }} contentContainerStyle={{ padding: theme.spacing.md }}>
-      {/* 4-stat HUD grid — fixed-height cards so the grid stays aligned */}
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', marginBottom: theme.spacing.md }}>
-        {statCells.map((cell) => (
-          <View key={cell.label} style={{ width: '49%', marginBottom: theme.spacing.sm }}>
-            <PixelCard style={{ marginBottom: 0, minHeight: 76, justifyContent: 'center', alignItems: 'center' }}>
-              <Text style={[hudLabelText, { color: cell.color }]}>{cell.label}</Text>
-              <Text style={[hudValueText, { color: cell.color }]}>{cell.value}</Text>
-              {cell.label === 'GOLD COINS' ? (
-                <View style={{ marginTop: 3 }}>
-                  <PixelCoin size={18} />
+    <ScrollView
+      ref={scrollViewRef}
+      style={{ flex: 1, backgroundColor: theme.colors.canvas }}
+      contentContainerStyle={{ padding: theme.spacing.md }}
+    >
+      {/* RPG Character HUD — avatar + tappable stat bars */}
+      <PixelCard title="HERO STATUS" badge={childName.toUpperCase()} badgeColor={theme.colors.gold} style={{ marginBottom: theme.spacing.sm }}>
+        <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
+          <StudentAvatar size={108} level={1} />
+          <View style={{ flex: 1, marginLeft: theme.spacing.sm }}>
+            {hudStats.map((stat) => (
+              <Pressable
+                key={stat.label}
+                onPress={() => {
+                  // Ref access + navigation live inside the handler, not render.
+                  if (stat.kind === 'quests') {
+                    scrollViewRef.current?.scrollTo({ y: questLogYRef.current, animated: true });
+                  } else if (stat.kind === 'timer') {
+                    onNavigateToTimer?.();
+                  } else {
+                    setCheckInModalVisible(true);
+                  }
+                }}
+                style={({ pressed }) => ({
+                  backgroundColor: pressed ? theme.colors.slotSurface : 'transparent',
+                  padding: theme.spacing.xs,
+                  marginBottom: theme.spacing.xs,
+                  ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null),
+                })}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                    <PixelIcon name={stat.icon} size={14} style={{ marginRight: theme.spacing.xs }} />
+                    <Text style={[hudLabelText, { color: stat.color }]}>{stat.label}</Text>
+                  </View>
+                  <Text style={[hudLabelText, { color: stat.color }]}>{stat.value}</Text>
                 </View>
-              ) : (
-                <Text style={{ fontSize: 14, marginTop: 2 }}>
-                  {cell.label === 'QUESTS DONE' ? '⚔️' : cell.label === 'GAME TIME' ? '🎮' : '🔥'}
-                </Text>
-              )}
-            </PixelCard>
+                <PixelProgressBar value={stat.value_num} max={Math.max(stat.max, 1)} color={stat.color} />
+              </Pressable>
+            ))}
           </View>
-        ))}
+        </View>
+      </PixelCard>
+
+      {/* Coin pill — tap to visit the reward store */}
+      <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginBottom: theme.spacing.md }}>
+        <Pressable
+          onPress={() => onNavigateToReward?.()}
+          style={({ pressed }) => ({
+            flexDirection: 'row',
+            alignItems: 'center',
+            backgroundColor: pressed ? theme.colors.goldDeep : theme.colors.slotSurface,
+            borderWidth: 2,
+            borderColor: theme.colors.gold,
+            paddingHorizontal: theme.spacing.sm,
+            paddingVertical: 5,
+            ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null),
+          })}
+        >
+          <PixelCoin size={18} />
+          <Text style={[hudLabelText, { color: theme.colors.gold, marginLeft: theme.spacing.xs }]}>{coins}</Text>
+        </Pressable>
       </View>
 
       {/* New homework quests */}
@@ -665,7 +751,8 @@ export const ChildQuestScreen = function ChildQuestScreen(
       </PixelCard>
 
       {/* Quest log — active work only; verified quests live in the LOGS tab */}
-      <PixelCard icon="sword" title="TODAY'S QUEST LOG" badge={`${verifiedCount}/${quests.length} DONE`} badgeColor={theme.colors.emerald}>
+      <View onLayout={(e) => (questLogYRef.current = e.nativeEvent.layout.y)}>
+        <PixelCard icon="sword" title="TODAY'S QUEST LOG" badge={`${verifiedCount}/${quests.length} DONE`} badgeColor={theme.colors.emerald} style={{ marginBottom: theme.spacing.md }}>
         <PixelProgressBar value={verifiedCount} max={Math.max(quests.length, 1)} color={theme.colors.emerald} />
         {verifiedCount > 0 ? (
           <Text style={[captionText, { color: theme.colors.textMuted, marginTop: theme.spacing.xs }]}>
@@ -872,16 +959,12 @@ export const ChildQuestScreen = function ChildQuestScreen(
                                 <Text style={[hudLabelText, { color: theme.colors.enchanted }]}>{subj}</Text>
                               </View>
                             </View>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 3 }}>
-                              <PixelCoin size={13} style={{ marginRight: 5 }} />
-                              <Text style={captionText}>
-                                {quest.xp_coins} coins · ⏱ +{quest.reward_mins} mins
-                            <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: theme.spacing.sm }}>
-                              <PixelIcon name="coins" size={12} style={{ marginRight: 4 }} />
-                              <Text style={[captionText, { flex: 1 }]}>
-                                {quest.xp_coins} coins · +{quest.reward_mins} mins
-                              </Text>
-                            </View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: theme.spacing.sm }}>
+            <PixelIcon name="coins" size={12} style={{ marginRight: 4 }} />
+            <Text style={[captionText, { flex: 1 }]}>
+              {quest.xp_coins} coins · +{quest.reward_mins} mins
+            </Text>
+          </View>
                             {quest.ai_feedback ? <Text style={[captionText, { color: theme.colors.textSecondary, marginTop: 2 }]}>{quest.ai_feedback}</Text> : null}
                             {quest.status === 'rejected' ? (
                               <Text style={[captionText, { color: theme.colors.redstone, marginTop: 2 }]}>
@@ -933,7 +1016,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
                               <View style={{ flex: 1, marginRight: theme.spacing.xs }}>
                                 <PixelButton
                                   icon="camera"
-                                                                  label={snappingQuestId === quest.id ? 'SNAPPING...' : 'SNAP PROOF'}
+                                  label={snappingQuestId === quest.id ? 'SNAPPING...' : 'SNAP PROOF'}
                                   onPress={() => snapProof(quest)}
                                   color={theme.colors.slotSurface}
                                   textStyle={{ color: theme.colors.textPrimary }}
@@ -944,7 +1027,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
                               <View style={{ flex: 1 }}>
                                 <PixelButton
                                   icon="photo"
-                                                                  label={pickingQuestId === quest.id ? 'PICKING...' : 'PICK PHOTO'}
+                                  label={pickingQuestId === quest.id ? 'PICKING...' : 'PICK PHOTO'}
                                   onPress={() => pickProofFromLibrary(quest)}
                                   color={theme.colors.slotSurface}
                                   textStyle={{ color: theme.colors.textPrimary }}
@@ -993,7 +1076,15 @@ export const ChildQuestScreen = function ChildQuestScreen(
             });
           })()
         )}
-      </PixelCard>
+        </PixelCard>
+      </View>
+
+      {/* Daily check-in calendar + milestone chests (STREAK stat tap) */}
+      <DailyCheckInModal
+        visible={checkInModalVisible}
+        onClose={() => setCheckInModalVisible(false)}
+        onChanged={refresh}
+      />
 
       {/* Focus & game-time overlays */}
       {renderFocusOverlay()}

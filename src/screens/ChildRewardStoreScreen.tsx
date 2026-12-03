@@ -1,18 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, ScrollView, Text, View } from 'react-native';
-import { usePixelStyles, PixelButton,
+import {
+  PixelButton,
   PixelCard,
   PixelSlot,
-  bodyText,
-  captionText,
-  hudLabelText,
-  hudTitleText,
-  hudValueText,
+  usePixelStyles,
 } from '../components/PixelCard';
 import { PixelCoin } from '../components/PixelCoin';
-import { PixelDarkTheme } from '../theme/pixelDarkTheme';
-  PixelIcon,
-  PixelSlot } from '../components/PixelCard';
 import { useAppTheme } from '../theme/ThemeContext';
 import { RewardRule } from '../types/database';
 import { loadAppData, spendCoins } from '../services/storageService';
@@ -31,7 +25,7 @@ export function ChildRewardStoreScreen() {
   }, []);
 
   useEffect(() => {
-    refresh();
+    void Promise.resolve().then(refresh);
   }, [refresh]);
 
   const redeem = async (rule: RewardRule) => {
@@ -63,7 +57,6 @@ export function ChildRewardStoreScreen() {
           <PixelCoin size={24} style={{ marginRight: theme.spacing.sm }} />
           <Text style={[hudValueText, { color: theme.colors.gold }]}>{coins} COINS</Text>
         </View>
-      <PixelCard icon="coins" title="COIN PURSE" badge={`${coins} COINS`} badgeColor={theme.colors.gold}>
         <Text style={[captionText, { color: theme.colors.textSecondary }]}>
           Earn coins by completing homework quests and clearing NPC stages, then trade them for rewards here.
         </Text>
@@ -87,17 +80,6 @@ export function ChildRewardStoreScreen() {
                       {rule.cost_coins}
                     </Text>
                     <PixelCoin size={16} />
-                  <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-                    <PixelIcon name={rule.reward_type === 'playtime' ? 'timer' : 'present'} size={14} style={{ marginRight: theme.spacing.xs }} />
-                    <Text style={[hudTitleText, { flex: 1, fontSize: theme.typography.body }]} numberOfLines={2}>
-                      {rule.title}
-                    </Text>
-                  </View>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', marginLeft: theme.spacing.sm }}>
-                    <PixelIcon name="coins" size={12} style={{ marginRight: 4 }} />
-                    <Text style={[hudValueText, { color: theme.colors.gold }]}>
-                      {rule.cost_coins}
-                    </Text>
                   </View>
                 </View>
                 <Text style={[captionText, { marginTop: 2, color: theme.colors.textSecondary }]}>

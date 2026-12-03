@@ -53,7 +53,7 @@ export function TextbookNpcScreen() {
   }, []);
 
   useEffect(() => {
-    refresh();
+    void Promise.resolve().then(refresh);
   }, [refresh]);
 
   const forgeStage = async () => {

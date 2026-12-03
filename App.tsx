@@ -348,6 +348,8 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
             <ChildQuestScreen
               childName={childName}
               dailyLimitMins={dailyLimitMins}
+              onNavigateToTimer={() => setChildTab('timer')}
+              onNavigateToReward={() => setChildTab('reward')}
             />
           ) : childTab === 'timer' ? (
             <ChildQuestScreen childName={childName} dailyLimitMins={dailyLimitMins} view="timer" />
