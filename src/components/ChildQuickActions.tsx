@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Animated,
   Modal,
   Platform,
@@ -13,6 +12,7 @@ import {
 } from 'react-native';
 import { PixelButton, PixelCard, usePixelStyles } from './PixelCard';
 import { useAppTheme } from '../theme/ThemeContext';
+import { useNotice } from './PixelNoticeModal';
 import { askHomeworkQuestion } from '../services/ilmuAi';
 
 const BUTTON_SIZE = 62;
@@ -153,6 +153,7 @@ interface ChatMessageItem {
  */
 export function ChildQuickActions() {
   const theme = useAppTheme();
+  const { notice, noticeElement } = useNotice();
   const { bodyText, captionText, hudLabelText } = usePixelStyles();
   const [chatVisible, setChatVisible] = useState(false);
   const [question, setQuestion] = useState('');
@@ -167,7 +168,7 @@ export function ChildQuickActions() {
   const sendQuestion = async () => {
     const trimmed = question.trim();
     if (!trimmed) {
-      Alert.alert('TYPE A QUESTION', 'Ask me about your homework first.');
+      notice('TYPE A QUESTION', 'Ask me about your homework first.');
       return;
     }
     setMessages((prev) => [...prev, { role: 'kid', text: trimmed }]);
@@ -243,6 +244,8 @@ export function ChildQuickActions() {
               </View>
             </PixelCard>
           </View>
+          {/* Fires from the chat's SEND, so it renders inside the chat Modal. */}
+          {noticeElement}
         </View>
       </Modal>
     </>

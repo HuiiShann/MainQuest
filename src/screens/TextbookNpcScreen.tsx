@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { File } from 'expo-file-system';
@@ -13,6 +13,7 @@ import { AppTheme } from '../theme/pixelDarkTheme';
 import { useAppTheme } from '../theme/ThemeContext';
 import { ChapterRoadmap } from '../components/ChapterRoadmap';
 import { PixelConfirmModal } from '../components/PixelConfirmModal';
+import { useNotice } from '../components/PixelNoticeModal';
 import { NpcChapter, NpcQuestion, NpcSubject } from '../types/database';
 import { GeneratedNpcStage, generateNpcStage } from '../services/ilmuAi';
 import { addChapter, loadAppData, markChapterCleared } from '../services/storageService';
@@ -40,6 +41,7 @@ interface BattleState {
 
 export function TextbookNpcScreen() {
   const theme = useAppTheme();
+  const { notice, noticeElement } = useNotice();
   const { hudTitleText, hudLabelText, bodyText, captionText } = usePixelStyles();
   const [chapters, setChapters] = useState<NpcChapter[]>([]);
   const [subject, setSubject] = useState<NpcSubject>('Math');
@@ -60,7 +62,7 @@ export function TextbookNpcScreen() {
 
   const forgeStage = async () => {
     if (!notesInput.trim() && !photoBase64 && !pdfName) {
-      Alert.alert('INPUT NEEDED', 'Pick a chapter PDF, snap the textbook, or type the notes first.');
+      notice('INPUT NEEDED', 'Pick a chapter PDF, snap the textbook, or type the notes first.', 'error');
       return;
     }
     setForging(true);
@@ -82,9 +84,9 @@ export function TextbookNpcScreen() {
       setPhotoBase64(null);
       setPdfName(null);
       await refresh();
-      Alert.alert('BOSS STAGE FORGED!', `"${stage.npc_name}" now guards this chapter on your world map.`);
+      notice('BOSS STAGE FORGED!', `"${stage.npc_name}" now guards this chapter on your world map.`, 'success');
     } catch {
-      Alert.alert('FORGE FAILED', 'Could not generate the boss stage. Try again.');
+      notice('FORGE FAILED', 'Could not generate the boss stage. Try again.', 'error');
     } finally {
       setForging(false);
     }
@@ -106,9 +108,10 @@ export function TextbookNpcScreen() {
         // for a plain-text paste and remember the file as context for the child.
         setPdfName(asset.name);
         setPhotoBase64(null);
-        Alert.alert(
+        notice(
           'PDF SELECTED',
           `"${asset.name}" is set as this chapter's source. PDF text cannot be read on-device yet — also type or paste the key points, or snap the pages so the AI can see them.`,
+          'info',
         );
         return;
       }
@@ -118,10 +121,10 @@ export function TextbookNpcScreen() {
         setNotesInput(text.trim().slice(0, 4000));
         setPdfName(asset.name);
       } else {
-        Alert.alert('EMPTY FILE', 'That file has no readable text.');
+        notice('EMPTY FILE', 'That file has no readable text.', 'error');
       }
     } catch {
-      Alert.alert('PICK FAILED', 'Could not read that file. Try again.');
+      notice('PICK FAILED', 'Could not read that file. Try again.', 'error');
     }
   };
 
@@ -142,13 +145,13 @@ export function TextbookNpcScreen() {
       }
       const base64 = result.assets[0].base64;
       if (!base64) {
-        Alert.alert('SNAP FAILED', 'Could not read image data. Retake the photo.');
+        notice('SNAP FAILED', 'Could not read image data. Retake the photo.', 'error');
         return;
       }
       setPhotoBase64(base64);
       setPdfName(null);
     } catch {
-      Alert.alert('SNAP FAILED', 'Something went wrong. Try snapping again.');
+      notice('SNAP FAILED', 'Something went wrong. Try snapping again.', 'error');
     }
   };
 
@@ -185,14 +188,19 @@ export function TextbookNpcScreen() {
       if (passed && !battle.chapter.cleared) {
         await markChapterCleared(battle.chapter.id, battle.chapter.reward_coins);
         await refresh();
-        Alert.alert(
+        // The result notice renders inside the battle Modal; the battle
+        // closes when the player taps OK.
+        notice(
           'STAGE CLEARED!',
           `${battle.chapter.npc_name} bows to your knowledge! +${battle.chapter.reward_coins} coins earned.`,
+          'success',
+          () => setBattle(null),
         );
       } else if (!passed) {
-        Alert.alert('💀 STAGE FAILED', 'You need at least 50% to pass. Study the explanations and retry!');
+        notice('STAGE FAILED', 'You need at least 50% to pass. Study the explanations and retry!', 'error', () => setBattle(null));
+      } else {
+        setBattle(null);
       }
-      setBattle(null);
     } else {
       setBattle({
         ...battle,
@@ -398,24 +406,30 @@ export function TextbookNpcScreen() {
                   ) : null}
                 </PixelCard>
             </ScrollView>
+
+            {/* Leave-battle confirm (in-app — web Alert is a no-op). Nested
+                inside the battle Modal: sibling Modals may not present on iOS
+                while another Modal is already up. */}
+            <PixelConfirmModal
+              visible={confirmExitVisible}
+              title="LEAVE BATTLE?"
+              message="Progress in this battle will not be saved."
+              confirmLabel="LEAVE"
+              cancelLabel="KEEP FIGHTING"
+              destructive
+              onConfirm={() => {
+                setConfirmExitVisible(false);
+                setBattle(null);
+              }}
+              onCancel={() => setConfirmExitVisible(false)}
+            />
+            {noticeElement}
           </View>
         </Modal>
       ) : null}
-
-      {/* Leave-battle confirm (in-app — web Alert is a no-op) */}
-      <PixelConfirmModal
-        visible={confirmExitVisible}
-        title="LEAVE BATTLE?"
-        message="Progress in this battle will not be saved."
-        confirmLabel="LEAVE"
-        cancelLabel="KEEP FIGHTING"
-        destructive
-        onConfirm={() => {
-          setConfirmExitVisible(false);
-          setBattle(null);
-        }}
-        onCancel={() => setConfirmExitVisible(false)}
-      />
+      {/* Outside a battle, notices render at the root; during one, inside the
+          battle Modal (above) so iOS can present them. */}
+      {battle && currentQuestion ? null : noticeElement}
     </ScrollView>
   );
 }

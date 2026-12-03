@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import {
   PixelButton,
@@ -11,6 +11,7 @@ import {
 } from '../components/PixelCard';
 import { PixelCoin } from '../components/PixelCoin';
 import { PixelConfirmModal } from '../components/PixelConfirmModal';
+import { useNotice } from '../components/PixelNoticeModal';
 import { PomodoroShieldView } from '../components/PomodoroShieldView';
 import { useAppTheme } from '../theme/ThemeContext';
 import { Quest } from '../types/database';
@@ -82,6 +83,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
   }
 ) {
   const theme = useAppTheme();
+  const { notice, noticeElement } = useNotice();
   const { hudTitleText, hudLabelText, hudValueText, bodyText, captionText } = usePixelStyles();
   const SUBJECT_META: Record<string, { color: string }> = {
     Math: { color: theme.colors.diamond },
@@ -162,7 +164,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
   // ---------------- Homework quests ----------------
   const generateQuests = async () => {
     if (!homeworkInput.trim() && !homeworkPhotoBase64) {
-      Alert.alert('INPUT NEEDED', 'Type the homework list or snap a photo of it first.');
+      notice('INPUT NEEDED', 'Type the homework list or snap a photo of it first.', 'error');
       return;
     }
     setGenerating(true);
@@ -183,9 +185,9 @@ export const ChildQuestScreen = function ChildQuestScreen(
       setHomeworkInput('');
       setHomeworkPhotoBase64(null);
       await refresh();
-      Alert.alert('QUESTS FORGED!', `${generated.length} new homework quests added to your log.`);
+      notice('QUESTS FORGED!', `${generated.length} new homework quests added to your log.`, 'success');
     } catch {
-      Alert.alert('FORGE FAILED', 'Could not generate quests. Try again.');
+      notice('FORGE FAILED', 'Could not generate quests. Try again.', 'error');
     } finally {
       setGenerating(false);
     }
@@ -209,12 +211,12 @@ export const ChildQuestScreen = function ChildQuestScreen(
       }
       const base64 = result.assets[0].base64;
       if (!base64) {
-        Alert.alert('SNAP FAILED', 'Could not read image data. Retake the photo.');
+        notice('SNAP FAILED', 'Could not read image data. Retake the photo.', 'error');
         return;
       }
       setHomeworkPhotoBase64(base64);
     } catch {
-      Alert.alert('SNAP FAILED', 'Something went wrong. Try snapping again.');
+      notice('SNAP FAILED', 'Something went wrong. Try snapping again.', 'error');
     }
   };
 
@@ -244,7 +246,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
       const asset = result.assets[0];
       const base64 = asset.base64;
       if (!base64) {
-        Alert.alert('SNAP FAILED', 'Could not read image data. Retake the photo.');
+        notice('SNAP FAILED', 'Could not read image data. Retake the photo.', 'error');
         return;
       }
       // Stage the photo — verification happens only on explicit submit.
@@ -253,7 +255,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
         [quest.id]: [...(prev[quest.id] ?? []), { base64, uri: asset.uri }],
       }));
     } catch {
-      Alert.alert('SNAP FAILED', 'Something went wrong. Try snapping again.');
+      notice('SNAP FAILED', 'Something went wrong. Try snapping again.', 'error');
     } finally {
       setSnappingQuestId(null);
     }
@@ -275,7 +277,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
         .filter((a) => a.base64)
         .map((a) => ({ base64: a.base64 as string, uri: a.uri }));
       if (additions.length === 0) {
-        Alert.alert('PICK FAILED', 'Could not read image data. Try again.');
+        notice('PICK FAILED', 'Could not read image data. Try again.', 'error');
         return;
       }
       setStagedProofs((prev) => ({
@@ -283,7 +285,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
         [quest.id]: [...(prev[quest.id] ?? []), ...additions],
       }));
     } catch {
-      Alert.alert('PICK FAILED', 'Something went wrong. Try picking again.');
+      notice('PICK FAILED', 'Something went wrong. Try picking again.', 'error');
     } finally {
       setPickingQuestId(null);
     }
@@ -304,7 +306,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
   const verifyProof = async (quest: Quest) => {
     const staged = stagedProofs[quest.id] ?? [];
     if (staged.length === 0) {
-      Alert.alert('NO PROOF YET', 'Snap or pick at least one photo of your work first.');
+      notice('NO PROOF YET', 'Snap or pick at least one photo of your work first.', 'error');
       return;
     }
     setVerifyingQuestId(quest.id);
@@ -333,17 +335,18 @@ export const ChildQuestScreen = function ChildQuestScreen(
         await awardCoinsAndMinutes(quest.xp_coins, quest.reward_mins);
         clearStagedProofs(quest.id);
         await refresh();
-        Alert.alert(
+        notice(
           'QUEST VERIFIED!',
           `${verdict.feedback}${sourceNote}\n\n+${quest.xp_coins} coins, +${quest.reward_mins} game minutes unlocked!`,
+          'success',
         );
       } else {
         // Keep the staged photos so the child can add/retry without re-snapping.
         await refresh();
-        Alert.alert('NOT VERIFIED', `${verdict.feedback}${sourceNote}\n\nYou can add or retake photos and submit again.`);
+        notice('NOT VERIFIED', `${verdict.feedback}${sourceNote}\n\nYou can add or retake photos and submit again.`, 'error');
       }
     } catch {
-      Alert.alert('VERIFY FAILED', 'Something went wrong. Try submitting again.');
+      notice('VERIFY FAILED', 'Something went wrong. Try submitting again.', 'error');
     } finally {
       setVerifyProgress(100);
       setVerifyingQuestId(null);
@@ -361,7 +364,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
     if (!editingQuestId) return;
     const title = editTitle.trim();
     if (!title) {
-      Alert.alert('TITLE NEEDED', 'The quest needs a title.');
+      notice('TITLE NEEDED', 'The quest needs a title.', 'error');
       return;
     }
     // Rewards are intentionally NOT editable here — a child must not be able
@@ -372,7 +375,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
     });
     setEditingQuestId(null);
     await refresh();
-    Alert.alert('QUEST UPDATED', 'Your quest has been reforged.');
+    notice('QUEST UPDATED', 'Your quest has been reforged.', 'success');
   };
 
   /** Quest pending deletion confirmation (in-app modal — web Alert is a no-op). */
@@ -400,6 +403,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
           onRefreshParent={refresh}
           onFinishGameSession={finishGameSession}
         />
+        {noticeElement}
       </ScrollView>
     );
   }
@@ -855,6 +859,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
         }}
         onCancel={() => setPendingDeleteQuest(null)}
       />
+      {noticeElement}
     </ScrollView>
   );
 }

@@ -27,6 +27,14 @@ function dayLabel(iso: string): string {
   return mm + '-' + dd;
 }
 
+/**
+ * Roughly how many mono caption characters fit on one line of a log slot at
+ * phone width. Longer feedback is truncated to one line with a MORE toggle;
+ * shorter feedback renders as plain text. (A length check instead of
+ * onTextLayout, which is unreliable on react-native-web.)
+ */
+const FEEDBACK_ONE_LINE_CHARS = 40;
+
 export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: () => void }) {
   const theme = useAppTheme();
   const { hudTitleText, hudLabelText, hudValueText, bodyText, captionText } = usePixelStyles();
@@ -105,7 +113,7 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: () => void }) 
                     </Text>
                   </View>
                   {/* Row 3: AI feedback, one line, tap to expand (▸ MORE / ▾ LESS hints) */}
-                  {q.ai_feedback ? (
+                  {q.ai_feedback && q.ai_feedback.length > FEEDBACK_ONE_LINE_CHARS ? (
                     <Pressable
                       onPress={() => setExpandedFeedback((prev) => ({ ...prev, [q.id]: !prev[q.id] }))}
                       accessibilityRole="button"
@@ -114,13 +122,19 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: () => void }) 
                       hitSlop={8}
                       style={{ minHeight: 44, justifyContent: 'center', marginTop: 2 }}
                     >
-                      <Text style={[captionText, { color: theme.colors.textSecondary }]} numberOfLines={1}>
+                      <Text
+                        style={[captionText, { color: theme.colors.textSecondary }]}
+                        numberOfLines={expandedFeedback[q.id] ? undefined : 1}
+                      >
                         {q.ai_feedback}
                       </Text>
                       <Text style={[hudLabelText, { color: theme.colors.diamond, marginTop: 2 }]}>
                         {expandedFeedback[q.id] ? '▾ LESS' : '▸ MORE'}
                       </Text>
                     </Pressable>
+                  ) : q.ai_feedback ? (
+                    // Short feedback fits on one line: plain text, nothing to expand.
+                    <Text style={[captionText, { color: theme.colors.textSecondary, marginTop: 2 }]}>{q.ai_feedback}</Text>
                   ) : null}
                 </PixelSlot>
               ))}

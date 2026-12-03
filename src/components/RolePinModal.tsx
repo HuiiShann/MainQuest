@@ -97,11 +97,12 @@ export function RolePinModal({
   };
 
   const pressKey = (key: string) => {
-    if (shaking) return;
+    // Cancel always works, even mid-shake; digits/backspace wait for the shake.
     if (key === 'cancel') {
       onCancel();
       return;
     }
+    if (shaking) return;
     // Any new input clears the previous error (dots return to gold).
     if (error) setError('');
     if (key === 'back') {

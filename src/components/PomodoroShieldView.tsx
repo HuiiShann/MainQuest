@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, AppState, Platform, Pressable, Text, View } from 'react-native';
+import { AppState, Platform, Pressable, Text, View } from 'react-native';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import {
   PixelButton,
@@ -10,6 +10,7 @@ import {
 } from './PixelCard';
 import { PixelCoin } from './PixelCoin';
 import { useAppTheme } from '../theme/ThemeContext';
+import { useNotice } from './PixelNoticeModal';
 import { Quest } from '../types/database';
 import { setFocusDoNotDisturb } from '../native/androidMonitor';
 import { awardCoinsAndMinutes } from '../services/storageService';
@@ -57,6 +58,7 @@ export function PomodoroShieldView({
   onFinishGameSession,
 }: PomodoroShieldViewProps) {
   const theme = useAppTheme();
+  const { notice, noticeElement } = useNotice();
   const { hudTitleText, hudLabelText, hudValueText, bodyText, captionText } = usePixelStyles();
 
   // Multi-scene navigation
@@ -384,7 +386,7 @@ export function PomodoroShieldView({
 
   const enterGameTime = () => {
     if (unlockedSeconds <= 0) {
-      Alert.alert('NO GAME TIME', 'Complete homework quests first to unlock game minutes!');
+      notice('NO GAME TIME', 'Complete homework quests first to unlock game minutes!', 'error');
       return;
     }
     gameStartSecondsRef.current = unlockedSeconds;
@@ -444,6 +446,7 @@ export function PomodoroShieldView({
             style={{ marginBottom: 0 }}
           />
         </PixelCard>
+        {noticeElement}
       </View>
     );
   }
