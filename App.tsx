@@ -2,10 +2,24 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { Platform, Pressable, SafeAreaView, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {
+  Inter_400Regular,
+  Inter_500Medium,
+  Inter_600SemiBold,
+} from '@expo-google-fonts/inter';
+import {
+  ChakraPetch_400Regular,
+  ChakraPetch_500Medium,
+  ChakraPetch_600SemiBold,
+} from '@expo-google-fonts/chakra-petch';
+import { useFonts } from 'expo-font';
+import { Ionicons } from '@expo/vector-icons';
 import { RolePinModal } from './src/components/RolePinModal';
 import { ChildQuickActions } from './src/components/ChildQuickActions';
 import { usePixelStyles, PixelButton } from './src/components/PixelCard';
 import { PixelIcon, PixelIconName } from './src/components/PixelIcon';
+import { HudNav, HudScreen } from './src/components/hud';
+import { colors } from './src/theme/hudTheme';
 import { DEFAULT_THEME_ID, THEMES, ThemeProvider, useAppTheme } from './src/theme/ThemeContext';
 import { UserRole } from './src/types/database';
 import {
@@ -30,6 +44,7 @@ import { LogoSplashScreen } from './src/screens/LogoSplashScreen';
 import { RoleSelectionScreen } from './src/screens/RoleSelectionScreen';
 import { QuickReauthScreen } from './src/screens/QuickReauthScreen';
 import { SignInFormScreen } from './src/screens/SignInFormScreen';
+import { useAvatar } from './src/hooks/useAvatar';
 
 
 type ChildTab = 'dashboard' | 'timer' | 'story' | 'reward' | 'logs' | 'settings';
@@ -94,6 +109,14 @@ async function saveThemeId(id: string): Promise<void> {
 /** Root: owns the theme choice and provides it to the whole tree. */
 export default function App() {
   const [themeId, setThemeId] = useState<string>(DEFAULT_THEME_ID);
+  const [fontsLoaded] = useFonts({
+    ChakraPetch_400Regular,
+    ChakraPetch_500Medium,
+    ChakraPetch_600SemiBold,
+    Inter_400Regular,
+    Inter_500Medium,
+    Inter_600SemiBold,
+  });
 
   useEffect(() => {
     void loadThemeId().then(setThemeId);
@@ -106,6 +129,11 @@ export default function App() {
   }, []);
 
   const theme = THEMES[themeId] ?? THEMES[DEFAULT_THEME_ID];
+
+  // Keep the splash visible until the HUD fonts are ready.
+  if (!fontsLoaded) {
+    return null;
+  }
 
   return (
     <ThemeProvider theme={theme}>
@@ -130,6 +158,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
   const [storyNavVisible, setStoryNavVisible] = useState(true);
   const [parentTab, setParentTab] = useState<ParentTab>('dashboard');
   const [ready, setReady] = useState(false);
+  const { avatar, selectAvatar } = useAvatar();
 
   const init = useCallback(async () => {
     const data = await loadAppData();
@@ -321,15 +350,15 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
   }
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.canvas }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.bgTop }}>
       <StatusBar style={theme.statusBarStyle} />
-
+      <HudScreen>
       {/* Top HUD header — slim single-line bar */}
       <View
         style={{
-          backgroundColor: theme.colors.cardSurface,
+          backgroundColor: colors.panelDeep,
           borderBottomWidth: 2,
-          borderBottomColor: theme.colors.outline,
+          borderBottomColor: colors.border,
           paddingHorizontal: theme.spacing.md,
           paddingTop: Platform.OS === 'android' ? theme.spacing.lg : theme.spacing.xs,
           paddingBottom: theme.spacing.xs,
@@ -361,6 +390,9 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
             <ChildQuestScreen
               childName={childName}
               dailyLimitMins={dailyLimitMins}
+              avatarVariant={avatar}
+              onNavigateToTimer={() => setChildTab('timer')}
+              onNavigateToReward={() => setChildTab('reward')}
             />
           ) : childTab === 'timer' ? (
             <ChildQuestScreen childName={childName} dailyLimitMins={dailyLimitMins} view="timer" />
@@ -371,7 +403,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
           ) : childTab === 'logs' ? (
             <ChildLogsScreen onGoToQuests={() => setChildTab('dashboard')} />
           ) : (
-            <ChildSettingsScreen childName={childName} onLogOut={logOut} activeThemeId={activeThemeId} onThemeChange={onThemeChange} />
+            <ChildSettingsScreen childName={childName} onLogOut={logOut} activeThemeId={activeThemeId} onThemeChange={onThemeChange} avatarVariant={avatar} onSelectAvatar={selectAvatar} />
           )
         ) : (
           <ParentDashboardScreen
@@ -388,76 +420,35 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
         {role === 'child' && ['dashboard', 'story', 'timer'].includes(childTab) ? <ChildQuickActions /> : null}
       </View>
 
-      {/* Bottom pixel navigation — six tabs in Child Mode, five in Parent Mode, game-sized touch targets.
-          Hidden while the child is inside a STORY map for a focused full-screen view. */}
+      {/* Bottom HUD navigation — hidden while inside a STORY map for a focused full-screen view */}
       {!(role === 'child' && childTab === 'story' && !storyNavVisible) ? (
-      <View
-        style={{
-          flexDirection: 'row',
-          backgroundColor: theme.colors.cardSurface,
-          borderTopWidth: 2,
-          borderTopColor: theme.colors.outline,
-          paddingBottom: theme.spacing.xs,
-        }}
-      >
-        {(role === 'child'
-          ? [
-              { key: 'dashboard', label: 'DASH', icon: 'home' },
-              { key: 'timer', label: 'TIMER', icon: 'timer' },
-              { key: 'story', label: 'STORY', icon: 'map' },
-              { key: 'reward', label: 'REWARD', icon: 'present' },
-              { key: 'logs', label: 'LOGS', icon: 'abacus' },
-              { key: 'settings', label: 'MENU', icon: 'gear' },
-            ]
-          : [
-              { key: 'dashboard', label: 'DASH', icon: 'home' },
-              { key: 'summary', label: 'SUM', icon: 'abacus' },
-              { key: 'reward', label: 'REWARD', icon: 'present' },
-              { key: 'guides', label: 'GUIDES', icon: 'map' },
-              { key: 'settings', label: 'MENU', icon: 'gear' },
-            ]
-        ).map((tab) => {
-          const activeTab = role === 'child' ? childTab : parentTab;
-          const isActive = activeTab === tab.key;
-          return (
-            <Pressable
-              key={tab.key}
-              onPress={() =>
-                role === 'child'
-                  ? setChildTab(tab.key as ChildTab)
-                  : setParentTab(tab.key as ParentTab)
-              }
-              accessibilityRole="tab"
-              accessibilityLabel={tab.label}
-              accessibilityState={{ selected: isActive }}
-              style={{
-                flex: 1,
-                borderTopWidth: 2,
-                borderTopColor: isActive ? theme.colors.gold : 'transparent',
-                alignItems: 'center',
-                paddingTop: theme.spacing.xs,
-                paddingBottom: theme.spacing.xs,
-              }}
-            >
-              <PixelIcon name={tab.icon as PixelIconName} size={18} />
-              <Text
-                style={{
-                  fontFamily: theme.typography.mono,
-                  fontSize: theme.typography.hudLabel,
-                  fontWeight: '700',
-                  letterSpacing: 1,
-                  textAlign: 'center',
-                  paddingTop: 2,
-                  color: isActive ? theme.colors.gold : theme.colors.textSecondary,
-                }}
-              >
-                {tab.label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
+        <HudNav
+          items={
+            role === 'child'
+              ? [
+                  { key: 'dashboard', label: 'DASH', icon: (c) => <Ionicons name="grid" size={22} color={c} /> },
+                  { key: 'timer', label: 'TIMER', icon: (c) => <Ionicons name="timer" size={22} color={c} /> },
+                  { key: 'story', label: 'STORY', icon: (c) => <Ionicons name="book" size={22} color={c} /> },
+                  { key: 'reward', label: 'REWARD', icon: (c) => <Ionicons name="star" size={22} color={c} /> },
+                  { key: 'logs', label: 'LOGS', icon: (c) => <Ionicons name="list" size={22} color={c} /> },
+                  { key: 'settings', label: 'SETTING', icon: (c) => <Ionicons name="settings" size={22} color={c} /> },
+                ]
+              : [
+                  { key: 'dashboard', label: 'DASH', icon: (c) => <Ionicons name="grid" size={22} color={c} /> },
+                  { key: 'summary', label: 'SUM', icon: (c) => <Ionicons name="list" size={22} color={c} /> },
+                  { key: 'reward', label: 'REWARD', icon: (c) => <Ionicons name="star" size={22} color={c} /> },
+                  { key: 'guides', label: 'GUIDES', icon: (c) => <Ionicons name="book" size={22} color={c} /> },
+                  { key: 'settings', label: 'SETTING', icon: (c) => <Ionicons name="settings" size={22} color={c} /> },
+                ]
+          }
+          active={role === 'child' ? childTab : parentTab}
+          onChange={(k) => {
+            if (role === 'child') setChildTab(k as ChildTab);
+            else setParentTab(k as ParentTab);
+          }}
+        />
       ) : null}
+      </HudScreen>
 
       {/* Parent PIN gate */}
       <RolePinModal

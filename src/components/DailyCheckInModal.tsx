@@ -1,0 +1,282 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { PixelButton, PixelCard, PixelProgressBar, usePixelStyles } from './PixelCard';
+import { PixelChest, ChestTier } from './PixelChest';
+import { useAppTheme } from '../theme/ThemeContext';
+import { awardCoinsAndMinutes, updateProfile } from '../services/storageService';
+
+const CHECKIN_KEY_PREFIX = 'mainquest_checkin_';
+
+/** Monthly milestone chest: check-in day threshold → coin reward. */
+interface Milestone {
+  day: number;
+  coins: number;
+  tier: ChestTier;
+}
+
+interface CheckInMonth {
+  /** ISO day strings ('YYYY-MM-DD') the child checked in. */
+  days: string[];
+  /** Milestone ids ('d5' | 'd10' | 'd15' | 'full') already claimed. */
+  claimed: string[];
+}
+
+const EMPTY_MONTH: CheckInMonth = { days: [], claimed: [] };
+
+function monthKey(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function isoDay(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+async function loadMonth(key: string): Promise<CheckInMonth> {
+  try {
+    const raw = await AsyncStorage.getItem(CHECKIN_KEY_PREFIX + key);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<CheckInMonth>;
+      return {
+        days: Array.isArray(parsed.days) ? parsed.days.filter((d) => typeof d === 'string') : [],
+        claimed: Array.isArray(parsed.claimed) ? parsed.claimed.filter((c) => typeof c === 'string') : [],
+      };
+    }
+  } catch {
+    // corrupted value — treat as empty
+  }
+  return EMPTY_MONTH;
+}
+
+async function saveMonth(key: string, data: CheckInMonth): Promise<void> {
+  try {
+    await AsyncStorage.setItem(CHECKIN_KEY_PREFIX + key, JSON.stringify(data));
+  } catch {
+    // storage unavailable — check-ins just won't persist
+  }
+}
+
+const MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+
+const WEEKDAY_LABELS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+
+interface DailyCheckInModalProps {
+  visible: boolean;
+  onClose: () => void;
+  /** Fired after a check-in or chest claim so the dashboard can refresh coins/streak. */
+  onChanged?: () => void | Promise<void>;
+}
+
+/**
+ * Daily check-in calendar + monthly milestone chest rewards (pixel RPG
+ * styling). Check-ins are persisted in AsyncStorage keyed by 'YYYY-MM';
+ * checking in updates the profile streak, and claiming a milestone chest
+ * awards its coin bonus once per month.
+ */
+export function DailyCheckInModal({ visible, onClose, onChanged }: DailyCheckInModalProps) {
+  const theme = useAppTheme();
+  const { hudTitleText, hudLabelText, captionText } = usePixelStyles();
+  // Snapshot of "now" taken once per mount so derived date constants stay
+  // referentially stable for memoization.
+  const now = useMemo(() => new Date(), []);
+  const key = useMemo(() => monthKey(now), [now]);
+  const today = useMemo(() => isoDay(now), [now]);
+  const daysInMonth = useMemo(() => new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate(), [now]);
+  const firstWeekday = useMemo(() => new Date(now.getFullYear(), now.getMonth(), 1).getDay(), [now]);
+
+  const milestones: Milestone[] = useMemo(
+    () => [
+      { day: 5, coins: 10, tier: 'small' },
+      { day: 10, coins: 20, tier: 'medium' },
+      { day: 15, coins: 35, tier: 'large' },
+      { day: daysInMonth, coins: 60, tier: 'grand' },
+    ],
+    [daysInMonth],
+  );
+
+  const [month, setMonth] = useState<CheckInMonth>(EMPTY_MONTH);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!visible) return;
+    let cancelled = false;
+    void loadMonth(key).then((data) => {
+      if (!cancelled) setMonth(data);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [visible, key]);
+
+  const checkedCount = month.days.length;
+  const checkedToday = month.days.includes(today);
+
+  /** Longest run of consecutive days ending today (this month + previous). */
+  const computeStreak = useCallback(async (): Promise<number> => {
+    const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const [cur, prevData] = await Promise.all([loadMonth(key), loadMonth(monthKey(prev))]);
+    const set = new Set([...prevData.days, ...cur.days]);
+    let streak = 0;
+    const cursor = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    // Walk backwards from today while each day is checked in.
+    while (set.has(isoDay(cursor))) {
+      streak += 1;
+      cursor.setDate(cursor.getDate() - 1);
+    }
+    return streak;
+  }, [now, key]);
+
+  const checkInToday = async () => {
+    if (checkedToday || busy) return;
+    setBusy(true);
+    try {
+      const next: CheckInMonth = { ...month, days: [...month.days, today] };
+      setMonth(next);
+      await saveMonth(key, next);
+      const streak = await computeStreak();
+      await updateProfile({ streak_days: streak });
+      await onChanged?.();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const claimChest = async (milestone: Milestone) => {
+    const id = milestone.day === daysInMonth ? 'full' : `d${milestone.day}`;
+    const unlocked = checkedCount >= milestone.day;
+    if (busy || !unlocked || month.claimed.includes(id)) return;
+    setBusy(true);
+    try {
+      const next: CheckInMonth = { ...month, claimed: [...month.claimed, id] };
+      setMonth(next);
+      await saveMonth(key, next);
+      await awardCoinsAndMinutes(milestone.coins, 0);
+      await onChanged?.();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Calendar cells: blanks before day 1, then 1..daysInMonth.
+  const cells: (number | null)[] = [
+    ...Array.from({ length: firstWeekday }, () => null),
+    ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
+  ];
+
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <View style={{ flex: 1, backgroundColor: theme.colors.overlayScrim, justifyContent: 'center', padding: theme.spacing.md }}>
+        <PixelCard
+          title="DAILY CHECK-IN"
+          badge={`${checkedCount}/${daysInMonth}`}
+          badgeColor={theme.colors.gold}
+          style={{ marginBottom: 0, maxHeight: '90%' }}
+        >
+          <ScrollView nestedScrollEnabled>
+            {/* Month header */}
+            <Text style={[hudTitleText, { color: theme.colors.gold, textAlign: 'center', marginBottom: theme.spacing.xs }]}>
+              {MONTH_NAMES[now.getMonth()].toUpperCase()} {now.getFullYear()}
+            </Text>
+            <Text style={[captionText, { textAlign: 'center', marginBottom: theme.spacing.sm }]}>
+              Check in every day to build your streak and open the milestone chests.
+            </Text>
+
+            {/* Milestone progress + chests */}
+            <PixelProgressBar value={checkedCount} max={daysInMonth} color={theme.colors.gold} />
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: theme.spacing.xs }}>
+              {milestones.map((m) => {
+                const id = m.day === daysInMonth ? 'full' : `d${m.day}`;
+                const status = month.claimed.includes(id)
+                  ? 'claimed'
+                  : checkedCount >= m.day
+                    ? 'ready'
+                    : 'locked';
+                const chest = (
+                  <View key={id} style={{ alignItems: 'center', flex: 1 }}>
+                    <Pressable
+                      onPress={() => void claimChest(m)}
+                      disabled={status !== 'ready'}
+                      style={{ alignItems: 'center', opacity: status === 'locked' ? 0.75 : 1 }}
+                    >
+                      <PixelChest tier={m.tier} status={status} size={m.tier === 'grand' ? 34 : 22 + milestones.indexOf(m) * 4} />
+                      <Text style={[hudLabelText, { color: theme.colors.gold, marginTop: 2 }]}>+{m.coins}</Text>
+                      <Text style={[hudLabelText, { color: theme.colors.textMuted }]}>{m.day}d</Text>
+                    </Pressable>
+                  </View>
+                );
+                return chest;
+              })}
+            </View>
+
+            {/* Calendar grid */}
+            <View style={{ flexDirection: 'row', marginTop: theme.spacing.md }}>
+              {WEEKDAY_LABELS.map((label, i) => (
+                <View key={i} style={{ flex: 1, alignItems: 'center' }}>
+                  <Text style={[hudLabelText, { color: theme.colors.textSecondary }]}>{label}</Text>
+                </View>
+              ))}
+            </View>
+            {Array.from({ length: Math.ceil(cells.length / 7) }, (_, week) => (
+              <View key={week} style={{ flexDirection: 'row' }}>
+                {cells.slice(week * 7, week * 7 + 7).map((day, i) => {
+                  if (day === null) return <View key={i} style={{ flex: 1, padding: 3 }} />;
+                  const iso = `${key}-${String(day).padStart(2, '0')}`;
+                  const isChecked = month.days.includes(iso);
+                  const isToday = iso === today;
+                  return (
+                    <View key={i} style={{ flex: 1, padding: 2 }}>
+                      <View
+                        style={{
+                          alignItems: 'center',
+                          paddingVertical: 4,
+                          backgroundColor: isChecked ? theme.colors.goldDeep : theme.colors.slotSurface,
+                          borderWidth: isToday ? 2 : 1,
+                          borderColor: isToday
+                            ? theme.colors.gold
+                            : isChecked
+                              ? theme.colors.gold
+                              : theme.colors.outline,
+                        }}
+                      >
+                        <Text
+                          style={[
+                            hudLabelText,
+                            { color: isChecked ? theme.colors.gold : theme.colors.textSecondary },
+                          ]}
+                        >
+                          {day}
+                        </Text>
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+            ))}
+
+            {/* Check-in button */}
+            <View style={{ marginTop: theme.spacing.sm }}>
+              <PixelButton
+                label={checkedToday ? '✓ CHECKED IN TODAY' : '✓ CHECK IN TODAY'}
+                onPress={() => void checkInToday()}
+                color={checkedToday ? theme.colors.slotSurface : theme.colors.gold}
+                textStyle={{ color: checkedToday ? theme.colors.textMuted : theme.colors.onAccent }}
+                disabled={checkedToday || busy}
+              />
+            </View>
+          </ScrollView>
+
+          <PixelButton
+            label="✕ CLOSE"
+            onPress={onClose}
+            color={theme.colors.slotSurface}
+            textStyle={{ color: theme.colors.textPrimary }}
+            style={{ marginTop: theme.spacing.sm, marginBottom: 0 }}
+          />
+        </PixelCard>
+      </View>
+    </Modal>
+  );
+}
