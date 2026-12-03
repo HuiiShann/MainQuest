@@ -1,35 +1,124 @@
-import React, { useState } from 'react';
-import { Modal, Text, View } from 'react-native';
-import { PixelButton, PixelIcon, PixelSlot, usePixelStyles } from './PixelCard';
+import React, { useEffect, useRef, useState } from 'react';
+import { Animated, Modal, Pressable, Text, View } from 'react-native';
+import { PixelIcon, PixelSlot, usePixelStyles } from './PixelCard';
 import { useAppTheme } from '../theme/ThemeContext';
-
 
 interface RolePinModalProps {
   visible: boolean;
   expectedPin: string;
   onCancel: () => void;
   onSuccess: () => void;
+  /** Overridable copy so future PIN flows (set / change PIN) can reuse this keypad. */
+  title?: string;
+  prompt?: string;
 }
 
-/** PIN gate for entering Parent Mode from Child Mode. Default PIN: 1234. */
-export function RolePinModal({ visible, expectedPin, onCancel, onSuccess }: RolePinModalProps) {
+const KEYPAD_LAYOUT: { key: string; label: string; a11y: string }[][] = [
+  [
+    { key: '1', label: '1', a11y: '1' },
+    { key: '2', label: '2', a11y: '2' },
+    { key: '3', label: '3', a11y: '3' },
+  ],
+  [
+    { key: '4', label: '4', a11y: '4' },
+    { key: '5', label: '5', a11y: '5' },
+    { key: '6', label: '6', a11y: '6' },
+  ],
+  [
+    { key: '7', label: '7', a11y: '7' },
+    { key: '8', label: '8', a11y: '8' },
+    { key: '9', label: '9', a11y: '9' },
+  ],
+  [
+    { key: 'back', label: '⌫', a11y: 'Delete' },
+    { key: '0', label: '0', a11y: '0' },
+    { key: 'cancel', label: '✕', a11y: 'Cancel' },
+  ],
+];
+
+/** PIN gate for entering Parent Mode. Keypad: 3x4 with backspace + cancel. */
+export function RolePinModal({
+  visible,
+  expectedPin,
+  onCancel,
+  onSuccess,
+  title = 'PARENT AUTHORIZATION',
+  prompt = 'ENTER 4-DIGIT PARENT PIN',
+}: RolePinModalProps) {
   const theme = useAppTheme();
   const { hudLabelText, hudTitleText } = usePixelStyles();
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
+  // Locks the keypad while the wrong-pin shake plays (~300ms) so digits
+  // can't pile into a mid-animation state.
+  const [shaking, setShaking] = useState(false);
+  // Wrong-pin shake: one horizontal jolt, then reset. Held in state so the
+  // value is created exactly once yet stays readable during render.
+  const [shakeAnim] = useState(() => new Animated.Value(0));
+  // Deferred submit timer — cleared when the modal closes or unmounts so a
+  // fast cancel can never fire onSuccess/onError afterwards.
+  const submitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const appendDigit = (digit: string) => {
-    const next = (pin + digit).slice(0, 4);
-    setPin(next);
-    setError('');
-    if (next.length === 4) {
-      if (next === expectedPin) {
+  // A reopened modal always starts clean. State resets are deferred off the
+  // synchronous effect body (lint rule: no setState during render/effect).
+  useEffect(() => {
+    if (visible) {
+      void Promise.resolve().then(() => {
         setPin('');
-        onSuccess();
-      } else {
-        setError('ACCESS DENIED — WRONG PIN');
-        setPin('');
+        setError('');
+        setShaking(false);
+        shakeAnim.setValue(0);
+      });
+    }
+    return () => {
+      if (submitTimerRef.current !== null) {
+        clearTimeout(submitTimerRef.current);
+        submitTimerRef.current = null;
       }
+    };
+  }, [visible, shakeAnim]);
+
+  const submit = (value: string) => {
+    if (value === expectedPin) {
+      setPin('');
+      onSuccess();
+    } else {
+      setError('ACCESS DENIED — WRONG PIN');
+      setShaking(true);
+      Animated.sequence([
+        Animated.timing(shakeAnim, { toValue: 8, duration: 100, useNativeDriver: true }),
+        Animated.timing(shakeAnim, { toValue: -8, duration: 100, useNativeDriver: true }),
+        Animated.timing(shakeAnim, { toValue: 0, duration: 100, useNativeDriver: true }),
+      ]).start(() => {
+        setShaking(false);
+        setPin('');
+      });
+    }
+  };
+
+  const pressKey = (key: string) => {
+    // Cancel always works, even mid-shake; digits/backspace wait for the shake.
+    if (key === 'cancel') {
+      onCancel();
+      return;
+    }
+    if (shaking) return;
+    // Any new input clears the previous error (dots return to gold).
+    if (error) setError('');
+    if (key === 'back') {
+      setPin((prev) => prev.slice(0, -1));
+      return;
+    }
+    if (pin.length >= 4) return;
+    const next = pin + key;
+    setPin(next);
+    if (next.length === 4) {
+      // Let the fourth dot render before the verdict animation.
+      if (submitTimerRef.current !== null) clearTimeout(submitTimerRef.current);
+      submitTimerRef.current = setTimeout(() => {
+        submitTimerRef.current = null;
+        submit(next);
+      }, 120);
     }
   };
 
@@ -48,17 +137,34 @@ export function RolePinModal({ visible, expectedPin, onCancel, onSuccess }: Role
           }}
         >
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <PixelIcon name="shield" size={16} style={{ marginRight: theme.spacing.xs }} />
-          <Text style={hudTitleText}>PARENT AUTHORIZATION</Text>
-        </View>
+            <PixelIcon name="shield" size={16} style={{ marginRight: theme.spacing.xs }} />
+            <Text style={hudTitleText}>{title}</Text>
+          </View>
           <Text style={[hudLabelText, { marginTop: theme.spacing.xs, marginBottom: theme.spacing.md }]}>
-            ENTER 4-DIGIT PARENT PIN
+            {prompt}
           </Text>
 
           <PixelSlot style={{ alignItems: 'center', marginBottom: theme.spacing.md }}>
-            <Text style={{ fontFamily: theme.typography.mono, fontSize: 24, letterSpacing: 8, color: theme.colors.gold }}>
-              {pin.padEnd(4, '·')}
-            </Text>
+            {/* Entered-digit dots: filled gold squares vs hollow outlines */}
+            <Animated.View style={{ flexDirection: 'row', transform: [{ translateX: shakeAnim }] }}>
+              {[0, 1, 2, 3].map((i) => {
+                const filled = i < pin.length;
+                const showError = Boolean(error);
+                return (
+                  <View
+                    key={i}
+                    style={{
+                      width: 18,
+                      height: 18,
+                      marginHorizontal: 6,
+                      backgroundColor: filled ? (showError ? theme.colors.redstone : theme.colors.gold) : 'transparent',
+                      borderWidth: 2,
+                      borderColor: showError ? theme.colors.redstone : filled ? theme.colors.gold : theme.colors.outline,
+                    }}
+                  />
+                );
+              })}
+            </Animated.View>
           </PixelSlot>
 
           {error ? (
@@ -67,15 +173,48 @@ export function RolePinModal({ visible, expectedPin, onCancel, onSuccess }: Role
             </Text>
           ) : null}
 
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' }}>
-            {['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'].map((digit, i) => (
-              <View key={digit} style={{ width: '23%', marginBottom: theme.spacing.sm, marginRight: i % 4 === 3 ? 0 : '2.6%' }}>
-                <PixelButton label={digit} onPress={() => appendDigit(digit)} color={theme.colors.slotSurface} textStyle={{ color: theme.colors.textPrimary }} />
+          {/* 3x4 keypad */}
+          <View>
+            {KEYPAD_LAYOUT.map((row, rowIdx) => (
+              <View key={rowIdx} style={{ flexDirection: 'row', marginBottom: rowIdx < 3 ? theme.spacing.xs : 0 }}>
+                {row.map((k, keyIdx) => {
+                  const isDigit = k.key !== 'back' && k.key !== 'cancel';
+                  return (
+                    <Pressable
+                      key={k.key}
+                      onPress={() => pressKey(k.key)}
+                      accessibilityRole="button"
+                      accessibilityLabel={k.a11y}
+                      style={{
+                        flex: 1,
+                        marginRight: keyIdx < 2 ? theme.spacing.xs : 0,
+                        height: 56,
+                        justifyContent: 'center',
+                        alignItems: 'center',
+                        backgroundColor: isDigit ? theme.colors.slotSurface : theme.colors.cardSurface,
+                        borderWidth: 2,
+                        borderTopColor: theme.colors.slotHighlightBorder,
+                        borderLeftColor: theme.colors.slotHighlightBorder,
+                        borderBottomColor: theme.colors.slotShadowBorder,
+                        borderRightColor: theme.colors.slotShadowBorder,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontFamily: theme.typography.mono,
+                          fontSize: 22,
+                          fontWeight: '700',
+                          color: k.key === 'cancel' ? theme.colors.redstone : theme.colors.textPrimary,
+                        }}
+                      >
+                        {k.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
               </View>
             ))}
           </View>
-
-          <PixelButton label="CANCEL" onPress={onCancel} color={theme.colors.redstone} />
         </View>
       </View>
     </Modal>

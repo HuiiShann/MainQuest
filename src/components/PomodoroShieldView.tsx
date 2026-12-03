@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, AppState, Platform, Pressable, Text, View } from 'react-native';
+import { AppState, Platform, Pressable, Text, View } from 'react-native';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import {
   PixelButton,
@@ -10,6 +10,7 @@ import {
 } from './PixelCard';
 import { PixelCoin } from './PixelCoin';
 import { useAppTheme } from '../theme/ThemeContext';
+import { useNotice } from './PixelNoticeModal';
 import { Quest } from '../types/database';
 import { setFocusDoNotDisturb } from '../native/androidMonitor';
 import { awardCoinsAndMinutes } from '../services/storageService';
@@ -57,6 +58,7 @@ export function PomodoroShieldView({
   onFinishGameSession,
 }: PomodoroShieldViewProps) {
   const theme = useAppTheme();
+  const { notice, noticeElement } = useNotice();
   const { hudTitleText, hudLabelText, hudValueText, bodyText, captionText } = usePixelStyles();
 
   // Multi-scene navigation
@@ -71,6 +73,8 @@ export function PomodoroShieldView({
   const [soundId, setSoundId] = useState<AmbientSoundId>('rain');
   const [previewingSound, setPreviewingSound] = useState(false);
   const [keepScreenOn, setKeepScreenOn] = useState(false);
+  /** Quest chip list: first 5, '+N MORE' expands to all. */
+  const [showAllQuestChips, setShowAllQuestChips] = useState(false);
 
   // Active Pomodoro state (timestamp-driven so lock screen never breaks timer)
   const [phase, setPhase] = useState<'focus' | 'break'>('focus');
@@ -375,24 +379,14 @@ export function PomodoroShieldView({
     setScene('hub');
   };
 
+  // In-app abandon confirm on every platform (web Alert is a no-op).
   const promptAbandon = () => {
-    if (Platform.OS === 'web') {
-      setConfirmAbandon(true);
-      return;
-    }
-    Alert.alert(
-      'ABANDON FOCUS SHIELD?',
-      'Stopping early forfeits the 30-min coin reward for this session.',
-      [
-        { text: 'STAY FOCUSED', style: 'cancel' },
-        { text: 'END SESSION', style: 'destructive', onPress: () => void abandonPomodoro() },
-      ],
-    );
+    setConfirmAbandon(true);
   };
 
   const enterGameTime = () => {
     if (unlockedSeconds <= 0) {
-      Alert.alert('NO GAME TIME', 'Complete homework quests first to unlock game minutes!');
+      notice('NO GAME TIME', 'Complete homework quests first to unlock game minutes!', 'error');
       return;
     }
     gameStartSecondsRef.current = unlockedSeconds;
@@ -413,7 +407,7 @@ export function PomodoroShieldView({
   if (scene === 'hub') {
     return (
       <View>
-        <PixelCard icon="shield" title="POMODORO FOCUS SHIELD" badge="+5 COINS / 30M" badgeColor={theme.colors.diamond}>
+        <PixelCard icon="shield" title="FOCUS SHIELD" badge="+5 COINS / 30M" badgeColor={theme.colors.diamond}>
           <PixelSlot>
             <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: theme.spacing.xs }}>
               <PixelCoin size={18} style={{ marginRight: theme.spacing.xs }} />
@@ -452,6 +446,7 @@ export function PomodoroShieldView({
             style={{ marginBottom: 0 }}
           />
         </PixelCard>
+        {noticeElement}
       </View>
     );
   }
@@ -591,6 +586,10 @@ export function PomodoroShieldView({
               <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
                 <Pressable
                   onPress={() => setSelectedQuestTitle(null)}
+                  accessibilityRole="radio"
+                  accessibilityLabel="Free study"
+                  accessibilityState={{ selected: selectedQuestTitle === null }}
+                  hitSlop={8}
                   style={{
                     backgroundColor: selectedQuestTitle === null ? theme.colors.enchanted : theme.colors.slotSurface,
                     borderWidth: 2,
@@ -599,6 +598,8 @@ export function PomodoroShieldView({
                     paddingVertical: 4,
                     marginRight: theme.spacing.xs,
                     marginBottom: theme.spacing.xs,
+                    minHeight: 36,
+                    justifyContent: 'center',
                   }}
                 >
                   <Text
@@ -610,12 +611,16 @@ export function PomodoroShieldView({
                     FREE STUDY
                   </Text>
                 </Pressable>
-                {activeQuests.slice(0, 4).map((q) => {
+                {(showAllQuestChips ? activeQuests : activeQuests.slice(0, 5)).map((q) => {
                   const chosen = selectedQuestTitle === q.title;
                   return (
                     <Pressable
                       key={q.id}
                       onPress={() => setSelectedQuestTitle(q.title)}
+                      accessibilityRole="radio"
+                      accessibilityLabel={q.title}
+                      accessibilityState={{ selected: chosen }}
+                      hitSlop={8}
                       style={{
                         backgroundColor: chosen ? theme.colors.enchanted : theme.colors.slotSurface,
                         borderWidth: 2,
@@ -624,6 +629,9 @@ export function PomodoroShieldView({
                         paddingVertical: 4,
                         marginRight: theme.spacing.xs,
                         marginBottom: theme.spacing.xs,
+                        maxWidth: '100%',
+                        minHeight: 36,
+                        justifyContent: 'center',
                       }}
                     >
                       <Text
@@ -632,12 +640,54 @@ export function PomodoroShieldView({
                           { color: chosen ? theme.colors.onAccent : theme.colors.textPrimary },
                         ]}
                         numberOfLines={1}
+                        ellipsizeMode="tail"
                       >
-                        {q.title.slice(0, 22)}
+                        {q.title}
                       </Text>
                     </Pressable>
                   );
                 })}
+                {!showAllQuestChips && activeQuests.length > 5 ? (
+                  <Pressable
+                    onPress={() => setShowAllQuestChips(true)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Show ${activeQuests.length - 5} more quests`}
+                    hitSlop={8}
+                    style={{
+                      backgroundColor: theme.colors.cardSurface,
+                      borderWidth: 2,
+                      borderColor: theme.colors.outline,
+                      paddingHorizontal: theme.spacing.sm,
+                      paddingVertical: 4,
+                      marginBottom: theme.spacing.xs,
+                      minHeight: 36,
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <Text style={[hudLabelText, { color: theme.colors.diamond }]}>
+                      +{activeQuests.length - 5} MORE
+                    </Text>
+                  </Pressable>
+                ) : showAllQuestChips && activeQuests.length > 5 ? (
+                  <Pressable
+                    onPress={() => setShowAllQuestChips(false)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Show fewer quests"
+                    hitSlop={8}
+                    style={{
+                      backgroundColor: theme.colors.cardSurface,
+                      borderWidth: 2,
+                      borderColor: theme.colors.outline,
+                      paddingHorizontal: theme.spacing.sm,
+                      paddingVertical: 4,
+                      marginBottom: theme.spacing.xs,
+                      minHeight: 36,
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <Text style={[hudLabelText, { color: theme.colors.diamond }]}>SHOW LESS</Text>
+                  </Pressable>
+                ) : null}
               </View>
             </View>
           ) : null}
@@ -678,6 +728,9 @@ export function PomodoroShieldView({
 
           <Pressable
             onPress={() => setKeepScreenOn((v) => !v)}
+            accessibilityRole="switch"
+            accessibilityLabel="Keep screen on"
+            accessibilityState={{ checked: keepScreenOn }}
             style={{
               flexDirection: 'row',
               justifyContent: 'space-between',
@@ -690,10 +743,33 @@ export function PomodoroShieldView({
               ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null),
             }}
           >
-            <Text style={captionText}>KEEP SCREEN ON (DESK CLOCK)</Text>
-            <Text style={[hudLabelText, { color: keepScreenOn ? theme.colors.gold : theme.colors.textMuted }]}>
-              {keepScreenOn ? 'ON' : 'OFF (CAN LOCK)'}
-            </Text>
+            <View style={{ flex: 1, marginRight: theme.spacing.sm }}>
+              <Text style={[hudLabelText, { color: theme.colors.textPrimary }]}>KEEP SCREEN ON</Text>
+              <Text style={[captionText, { color: theme.colors.textMuted, marginTop: 2 }]}>
+                {keepScreenOn ? 'Screen stays on like a desk clock' : 'Phone can lock, timer keeps running'}
+              </Text>
+            </View>
+            {/* Pixel toggle: 36x20 track, square knob slides right when on */}
+            <View
+              style={{
+                width: 36,
+                height: 20,
+                backgroundColor: keepScreenOn ? theme.colors.emerald : theme.colors.slotSurface,
+                borderWidth: 2,
+                borderColor: keepScreenOn ? theme.colors.emerald : theme.colors.outline,
+                justifyContent: 'center',
+                paddingHorizontal: 2,
+                alignItems: keepScreenOn ? 'flex-end' : 'flex-start',
+              }}
+            >
+              <View
+                style={{
+                  width: 12,
+                  height: 12,
+                  backgroundColor: keepScreenOn ? theme.colors.onAccent : theme.colors.textMuted,
+                }}
+              />
+            </View>
           </Pressable>
 
           <PixelButton
@@ -769,7 +845,7 @@ export function PomodoroShieldView({
                     marginHorizontal: 3,
                     borderWidth: 2,
                     borderColor: current ? theme.colors.gold : done ? theme.colors.emerald : theme.colors.outline,
-                    backgroundColor: done ? theme.colors.emeraldDeep : theme.colors.slotSurface,
+                    backgroundColor: done ? theme.colors.emeraldTint : theme.colors.slotSurface,
                   }}
                 >
                   <Text style={[hudLabelText, { color: done ? theme.colors.emerald : current ? theme.colors.gold : theme.colors.textMuted }]}>

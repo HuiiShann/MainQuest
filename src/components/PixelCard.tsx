@@ -1,5 +1,5 @@
 import React from 'react';
-import { Text, TextStyle, View, ViewStyle } from 'react-native';
+import { Pressable, Text, TextStyle, View, ViewStyle } from 'react-native';
 import { PixelIcon, PixelIconName } from './PixelIcon';
 import { useAppTheme } from '../theme/ThemeContext';
 import { AppTheme } from '../theme/pixelDarkTheme';
@@ -50,7 +50,7 @@ export function PixelCard({ title, badge, badgeColor, icon, children, style }: P
           {title ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
               {icon ? <PixelIcon name={icon} size={16} style={{ marginRight: theme.spacing.xs }} /> : null}
-              <Text style={hudTitleStyle(theme)}>{title}</Text>
+              <Text style={hudTitleStyle(theme)} numberOfLines={1}>{title}</Text>
             </View>
           ) : (
             <View />
@@ -129,6 +129,12 @@ interface PixelButtonProps {
   onPress: () => void;
   color?: string;
   disabled?: boolean;
+  /**
+   * Not pressable but keeps the caller's colors/icon — for state readouts like
+   * battle answers after a reveal, where `disabled` styling (dashed outline,
+   * slot surface, muted label) would erase the green/red verdict.
+   */
+  inert?: boolean;
   style?: ViewStyle;
   textStyle?: TextStyle;
   /** Optional pixel-art sprite shown before the label. */
@@ -136,58 +142,89 @@ interface PixelButtonProps {
 }
 
 /** Beveled pressable pixel button. */
-export function PixelButton({ label, onPress, color, disabled, style, textStyle, icon }: PixelButtonProps) {
+export function PixelButton({ label, onPress, color, disabled, inert, style, textStyle, icon }: PixelButtonProps) {
   const theme = useAppTheme();
-  const bg = disabled ? theme.colors.slotSurface : color ?? theme.colors.emerald;
+  // Disabled buttons: dashed outline on the slot surface, muted label, so
+  // they read as "not pressable right now" instead of just dimmed.
+  // `inert` keeps the caller's visuals and only blocks interaction.
+  const visuallyDisabled = disabled && !inert;
+  const bg = visuallyDisabled ? theme.colors.slotSurface : color ?? theme.colors.emerald;
+  const noPress = disabled || inert;
   return (
-    <View
-      style={[
+    <Pressable
+      onPress={noPress ? undefined : onPress}
+      disabled={noPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !!noPress }}
+      style={({ pressed }) => [
         {
           overflow: 'hidden',
           borderRadius: 0,
           backgroundColor: theme.colors.cardShadowBorder,
           marginBottom: theme.spacing.sm,
+          minHeight: 44,
         },
         style,
       ]}
     >
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'center',
-          backgroundColor: bg,
-          borderTopWidth: 2,
-          borderTopColor: 'rgba(255,255,255,0.35)',
-          borderLeftWidth: 2,
-          borderLeftColor: 'rgba(255,255,255,0.25)',
-          borderBottomWidth: 2,
-          borderBottomColor: 'rgba(0,0,0,0.45)',
-          borderRightWidth: 2,
-          borderRightColor: 'rgba(0,0,0,0.45)',
-          paddingVertical: theme.spacing.sm + 2,
-          paddingHorizontal: theme.spacing.md,
-          opacity: disabled ? 0.6 : 1,
-        }}
-      >
-        {icon ? <PixelIcon name={icon} size={16} style={{ marginRight: theme.spacing.xs }} /> : null}
-        <Text
-          onPress={disabled ? undefined : onPress}
-          style={[
-            {
-              fontFamily: theme.typography.mono,
-              fontSize: theme.typography.body,
-              fontWeight: '700',
-              textAlign: 'center',
-              color: disabled ? theme.colors.textMuted : theme.colors.slotSurface,
-            },
-            textStyle,
-          ]}
+      {({ pressed }) => (
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: bg,
+            // Pressed: the pixel button sinks 2px — light bevels grow, dark
+            // bevels vanish, mimicking a physical button bottoming out.
+            transform: [{ translateY: pressed && !noPress ? 2 : 0 }],
+            borderTopWidth: pressed && !noPress ? 4 : 2,
+            borderTopColor: 'rgba(255,255,255,0.35)',
+            borderLeftWidth: pressed && !noPress ? 4 : 2,
+            borderLeftColor: 'rgba(255,255,255,0.25)',
+            borderBottomWidth: pressed && !noPress ? 0 : 2,
+            borderBottomColor: 'rgba(0,0,0,0.45)',
+            borderRightWidth: pressed && !noPress ? 0 : 2,
+            borderRightColor: 'rgba(0,0,0,0.45)',
+            paddingVertical: theme.spacing.sm + 2,
+            paddingHorizontal: theme.spacing.md,
+            ...(visuallyDisabled
+              ? {
+                  // Dashed outline: every edge color must be set explicitly —
+                  // per-edge rgba bevels would override a plain borderColor.
+                  borderTopWidth: 1,
+                  borderBottomWidth: 1,
+                  borderLeftWidth: 1,
+                  borderRightWidth: 1,
+                  borderStyle: 'dashed' as const,
+                  borderTopColor: theme.colors.outline,
+                  borderBottomColor: theme.colors.outline,
+                  borderLeftColor: theme.colors.outline,
+                  borderRightColor: theme.colors.outline,
+                }
+              : null),
+          }}
         >
-          {label}
-        </Text>
-      </View>
-    </View>
+          {icon ? <PixelIcon name={icon} size={16} style={{ marginRight: theme.spacing.xs }} /> : null}
+          <Text
+            style={[
+              {
+                fontFamily: theme.typography.mono,
+                fontSize: theme.typography.body,
+                fontWeight: '700',
+                textAlign: 'center',
+                // onAccent: readable on every accent fill in both themes.
+                // A caller-provided textStyle color still wins.
+                color: visuallyDisabled ? theme.colors.textMuted : theme.colors.onAccent,
+              },
+              textStyle,
+            ]}
+          >
+            {label}
+          </Text>
+        </View>
+      )}
+    </Pressable>
   );
 }
 

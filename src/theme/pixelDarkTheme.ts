@@ -8,6 +8,8 @@
 
 export interface AppTheme {
   name: string;
+  /** Expo StatusBar style: 'light' icons for dark canvases, 'dark' for light. */
+  statusBarStyle: 'light' | 'dark';
   colors: {
     canvas: string;
     cardSurface: string;
@@ -32,6 +34,11 @@ export interface AppTheme {
     diamondDeep: string;
     enchanted: string;
     enchantedDeep: string;
+    /** Light accent-tinted fills (badges, bubbles, completed cells). Dark: same as Deep. */
+    emeraldTint: string;
+    diamondTint: string;
+    enchantedTint: string;
+    redstoneTint: string;
     overlayScrim: string;
   };
   borders: {
@@ -48,6 +55,7 @@ export interface AppTheme {
     hudValue: number;
     body: number;
     caption: number;
+    micro: number;
   };
   spacing: {
     xs: number;
@@ -60,6 +68,7 @@ export interface AppTheme {
 
 export const PixelDarkTheme: AppTheme = {
   name: 'pixel_dark',
+  statusBarStyle: 'light',
   colors: {
     // Deep navy console base — reads as a game screen, not a dashboard.
     canvas: '#0A1428',
@@ -73,7 +82,7 @@ export const PixelDarkTheme: AppTheme = {
     outline: '#3D5A96',
     textPrimary: '#EAF0FA',
     textSecondary: '#9FB2D6',
-    textMuted: '#5D6E96',
+    textMuted: '#8A9CC2',
     onAccent: '#0A1428',
     // Game accents, high-chroma on navy.
     emerald: '#3FE07C',
@@ -86,6 +95,10 @@ export const PixelDarkTheme: AppTheme = {
     diamondDeep: '#1E5C82',
     enchanted: '#9B6EF3',
     enchantedDeep: '#3A2A6B',
+    emeraldTint: '#1D6B3C',
+    diamondTint: '#1E5C82',
+    enchantedTint: '#3A2A6B',
+    redstoneTint: '#7A2A1E',
     overlayScrim: 'rgba(6, 10, 22, 0.96)',
   },
   borders: {
@@ -102,6 +115,7 @@ export const PixelDarkTheme: AppTheme = {
     hudValue: 20,
     body: 14,
     caption: 12,
+    micro: 10,
   },
   spacing: {
     xs: 5,
@@ -119,6 +133,7 @@ export const PixelDarkTheme: AppTheme = {
  */
 export const PixelPinkTheme: AppTheme = {
   name: 'pixel_pink',
+  statusBarStyle: 'dark',
   colors: {
     // Soft cream-rose base — bright but easy on the eyes.
     canvas: '#FFF0F5',
@@ -131,21 +146,25 @@ export const PixelPinkTheme: AppTheme = {
     // Strong outer outline for the chunky game-panel look.
     outline: '#C96A94',
     textPrimary: '#4A2338',
-    textSecondary: '#8A5A70',
-    textMuted: '#B88CA0',
-    onAccent: '#4A2338',
+    textSecondary: '#744A5E',
+    textMuted: '#86596F',
+    onAccent: '#FFFFFF',
     // Game accents, candy-bright on rose.
-    emerald: '#2EC48A',
-    emeraldDeep: '#1A8A5E',
-    gold: '#F5A623',
-    goldDeep: '#B0730E',
-    redstone: '#E8566F',
-    redstoneDeep: '#A03048',
-    diamond: '#3FB8D8',
-    diamondDeep: '#1E7898',
-    enchanted: '#B36BE0',
-    enchantedDeep: '#7A3FA8',
-    overlayScrim: 'rgba(255, 240, 245, 0.94)',
+    emerald: '#13784F',
+    emeraldDeep: '#0C4A32',
+    gold: '#9A5800',
+    goldDeep: '#5C3400',
+    redstone: '#B5283F',
+    redstoneDeep: '#6E1826',
+    diamond: '#14708C',
+    diamondDeep: '#0D4356',
+    enchanted: '#7A3FB0',
+    enchantedDeep: '#4A2668',
+    emeraldTint: '#D4F2E3',
+    diamondTint: '#D3EEF7',
+    enchantedTint: '#EBDDF7',
+    redstoneTint: '#FAD9DF',
+    overlayScrim: 'rgba(74, 35, 56, 0.55)',
   },
   borders: {
     bevel: 2,
@@ -161,6 +180,7 @@ export const PixelPinkTheme: AppTheme = {
     hudValue: 20,
     body: 14,
     caption: 12,
+    micro: 10,
   },
   spacing: {
     xs: 5,

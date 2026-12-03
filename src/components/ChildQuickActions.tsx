@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Animated,
   Modal,
   Platform,
@@ -13,6 +12,7 @@ import {
 } from 'react-native';
 import { PixelButton, PixelCard, usePixelStyles } from './PixelCard';
 import { useAppTheme } from '../theme/ThemeContext';
+import { useNotice } from './PixelNoticeModal';
 import { askHomeworkQuestion } from '../services/ilmuAi';
 
 const BUTTON_SIZE = 62;
@@ -123,7 +123,7 @@ function MentorFloatingButton({ onPress }: { onPress: () => void }) {
           width: BUTTON_SIZE,
           height: BUTTON_SIZE,
           borderRadius: BUTTON_SIZE / 2,
-          backgroundColor: hovered ? '#4C368A' : theme.colors.enchantedDeep,
+          backgroundColor: theme.colors.enchantedDeep,
           borderWidth: 3,
           borderColor: hovered ? theme.colors.gold : theme.colors.enchanted,
           alignItems: 'center',
@@ -153,6 +153,7 @@ interface ChatMessageItem {
  */
 export function ChildQuickActions() {
   const theme = useAppTheme();
+  const { notice, noticeElement } = useNotice();
   const { bodyText, captionText, hudLabelText } = usePixelStyles();
   const [chatVisible, setChatVisible] = useState(false);
   const [question, setQuestion] = useState('');
@@ -167,7 +168,7 @@ export function ChildQuickActions() {
   const sendQuestion = async () => {
     const trimmed = question.trim();
     if (!trimmed) {
-      Alert.alert('TYPE A QUESTION', 'Ask me about your homework first.');
+      notice('TYPE A QUESTION', 'Ask me about your homework first.');
       return;
     }
     setMessages((prev) => [...prev, { role: 'kid', text: trimmed }]);
@@ -194,7 +195,7 @@ export function ChildQuickActions() {
                   <View
                     key={i}
                     style={{
-                      backgroundColor: msg.role === 'kid' ? theme.colors.slotSurface : theme.colors.enchantedDeep,
+                      backgroundColor: msg.role === 'kid' ? theme.colors.slotSurface : theme.colors.enchantedTint,
                       borderWidth: 2,
                       borderColor: theme.colors.outline,
                       padding: theme.spacing.sm,
@@ -243,6 +244,8 @@ export function ChildQuickActions() {
               </View>
             </PixelCard>
           </View>
+          {/* Fires from the chat's SEND, so it renders inside the chat Modal. */}
+          {noticeElement}
         </View>
       </Modal>
     </>

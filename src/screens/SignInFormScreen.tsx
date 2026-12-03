@@ -93,7 +93,7 @@ export function SignInFormScreen({ role, onBack, onSubmit }: SignInFormScreenPro
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.canvas }}>
-      <StatusBar style="light" />
+      <StatusBar style={theme.statusBarStyle} />
       <ScrollView contentContainerStyle={{ padding: theme.spacing.md, flexGrow: 1, justifyContent: 'center' }}>
         <PixelCard
           icon={isChild ? 'pixel_monster' : 'shield'} title={isChild ? 'CHILD SIGN-IN' : 'PARENT SIGN-IN'}

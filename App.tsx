@@ -284,7 +284,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
   if (!ready) {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.canvas, justifyContent: 'center', alignItems: 'center' }}>
-        <StatusBar style="light" />
+        <StatusBar style={theme.statusBarStyle} />
         <Text style={[hudTitleText, { color: theme.colors.emerald }]}>LOADING MAINQUEST...</Text>
       </SafeAreaView>
     );
@@ -320,7 +320,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.canvas }}>
-      <StatusBar style="light" />
+      <StatusBar style={theme.statusBarStyle} />
 
       {/* Top HUD header — slim single-line bar */}
       <View
@@ -383,10 +383,10 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
         {/* Floating Mentor quick action (Child Mode) */}
         {/* Floating quick action (Child Mode): homework mentor chatbot.
             Timer lives in the nav bar's TIMER tab, so no floating timer. */}
-        {role === 'child' ? <ChildQuickActions /> : null}
+        {role === 'child' && ['dashboard', 'story', 'timer'].includes(childTab) ? <ChildQuickActions /> : null}
       </View>
 
-      {/* Bottom pixel navigation — 5 tabs per role, game-sized touch targets */}
+      {/* Bottom pixel navigation — six tabs in Child Mode, five in Parent Mode, game-sized touch targets */}
       <View
         style={{
           flexDirection: 'row',
@@ -423,6 +423,9 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
                   ? setChildTab(tab.key as ChildTab)
                   : setParentTab(tab.key as ParentTab)
               }
+              accessibilityRole="tab"
+              accessibilityLabel={tab.label}
+              accessibilityState={{ selected: isActive }}
               style={{
                 flex: 1,
                 borderTopWidth: 2,
