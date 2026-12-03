@@ -818,7 +818,14 @@ export const ChildQuestScreen = function ChildQuestScreen(
                         const statusIcon = quest.status === 'rejected' ? 'cross' : quest.status === 'verified' ? 'check' : 'hourglass';
                         return (
                           <PixelSlot key={quest.id}>
-                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                            {/* Tap header row to expand/collapse proof & edit controls */}
+                            <Pressable
+                              onPress={() => setExpandedQuestId(isExpanded ? null : quest.id)}
+                              accessibilityRole="button"
+                              accessibilityLabel={`${quest.title}, ${isExpanded ? 'collapse' : 'expand'}`}
+                              accessibilityState={{ expanded: isExpanded }}
+                              style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}
+                            >
                               <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
                                 <Slot size={46} style={{ marginRight: 8 }}>
                                   {subj === 'Math' ? <IconBook size={26} /> : subj === 'Science' ? <IconFlask size={26} /> : subj === 'English' ? <IconScroll size={26} /> : <AnimatedPixelGem size={26} />}
@@ -837,8 +844,13 @@ export const ChildQuestScreen = function ChildQuestScreen(
                                   </View>
                                 </View>
                               </View>
-                              <PixelIcon name={quest.status === 'rejected' ? 'cross' : 'check'} size={14} />
-                            </View>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                                <PixelIcon name={statusIcon} size={14} />
+                                <Text style={[hudLabelText, { color: theme.colors.textMuted }]}>
+                                  {isExpanded ? '▾' : '▸'}
+                                </Text>
+                              </View>
+                            </Pressable>
                             {quest.ai_feedback ? <Text style={[captionText, { color: theme.colors.textSecondary, marginTop: 8 }]}>{quest.ai_feedback}</Text> : null}
                             {quest.status === 'rejected' ? (
                               <Text style={[captionText, { color: colors.danger, marginTop: 4 }]}>
@@ -853,35 +865,20 @@ export const ChildQuestScreen = function ChildQuestScreen(
                               </View>
                             ) : null}
 
-                            {/* Staged proof photos — removable before submission */}
-                            {staged.length > 0 ? (
-                              <View style={{ marginTop: 8 }}>
-                                <Text style={[hudLabelText, { color: colors.emerald }]}>
-                                  {staged.length} photo{staged.length === 1 ? '' : 's'} staged
-                                </Text>
-                                {staged.map((photo, i) => (
-                                  <View
-                                    key={`${i}-${photo.uri}`}
-                                    style={{
-                                      flexDirection: 'row',
-                                      justifyContent: 'space-between',
-                                      alignItems: 'center',
-                                      backgroundColor: colors.slot,
-                                      borderWidth: 2,
-                                      borderColor: colors.border,
-                                      borderRadius: 8,
-                                      padding: theme.spacing.xs,
-                                      marginTop: theme.spacing.xs,
-                                    }}
-                                  >
-                                    <Text style={[captionText, { flex: 1 }]} numberOfLines={1}>
-                                      Photo {i + 1}
-                                    </Text>
-                                    <Text
-                                      onPress={() => removeStagedProof(quest.id, i)}
-                                      style={[hudLabelText, { color: colors.danger, marginLeft: theme.spacing.sm }]}
-                                    >
-                                      REMOVE
+                            {/* Staged photo summary when collapsed */}
+                            {!isExpanded && staged.length > 0 ? (
+                              <Text style={[hudLabelText, { color: colors.emerald, marginTop: 8 }]}>
+                                {staged.length} photo{staged.length === 1 ? '' : 's'} staged
+                              </Text>
+                            ) : null}
+
+                            {isExpanded ? (
+                              <>
+                                {/* Staged proof photos — removable before submission */}
+                                {staged.length > 0 ? (
+                                  <View style={{ marginTop: 8 }}>
+                                    <Text style={[hudLabelText, { color: colors.emerald }]}>
+                                      {staged.length} photo{staged.length === 1 ? '' : 's'} staged
                                     </Text>
                                     {staged.map((photo, i) => (
                                       <View
@@ -890,10 +887,12 @@ export const ChildQuestScreen = function ChildQuestScreen(
                                           flexDirection: 'row',
                                           justifyContent: 'space-between',
                                           alignItems: 'center',
-                                          backgroundColor: theme.colors.slotSurface,
+                                          backgroundColor: colors.slot,
                                           borderWidth: 2,
-                                          borderColor: theme.colors.outline,
-                                          padding: theme.spacing.xs,
+                                          borderColor: colors.border,
+                                          borderRadius: 8,
+                                          paddingHorizontal: theme.spacing.sm,
+                                          paddingVertical: 4,
                                           marginTop: theme.spacing.xs,
                                         }}
                                       >
@@ -905,64 +904,96 @@ export const ChildQuestScreen = function ChildQuestScreen(
                                           accessibilityRole="button"
                                           accessibilityLabel={`Remove staged photo ${i + 1} from ${quest.title}`}
                                           hitSlop={8}
-                                          style={{ minHeight: 44, justifyContent: 'center', marginLeft: theme.spacing.sm }}
+                                          style={{ minHeight: 36, justifyContent: 'center', marginLeft: theme.spacing.sm }}
                                         >
-                                          <Text style={[hudLabelText, { color: theme.colors.redstone }]}>
+                                          <Text style={[hudLabelText, { color: colors.danger }]}>
                                             REMOVE
                                           </Text>
                                         </Pressable>
                                       </View>
                                     ))}
                                   </View>
-                                ))}
-                              </View>
-                            ) : null}
+                                ) : null}
 
-                            {/* Add/retake photos — available on pending AND rejected quests */}
-                            <View style={{ flexDirection: 'row', marginTop: 10, gap: 12 }}>
-                              <View style={{ flex: 1 }}>
-                                <HudButton
-                                  label={snappingQuestId === quest.id ? 'Snapping…' : 'Snap Proof'}
-                                  variant="secondary"
-                                  onPress={() => snapProof(quest)}
-                                  disabled={busy}
-                                />
-                              </View>
-                              <View style={{ flex: 1 }}>
-                                <HudButton
-                                  label={pickingQuestId === quest.id ? 'Picking…' : 'Pick Photo'}
-                                  variant="secondary"
-                                  onPress={() => pickProofFromLibrary(quest)}
-                                  disabled={busy}
-                                />
-                              </View>
-                            </View>
-                            <HudButton
-                              label={isVerifying ? 'Verifying…' : 'Verify'}
-                              variant="verify"
-                              onPress={() => verifyProof(quest)}
-                              disabled={busy || staged.length === 0}
-                            />
+                                {/* Add/retake photos — available on pending AND rejected quests */}
+                                <View style={{ flexDirection: 'row', marginTop: 10, gap: 12 }}>
+                                  <View style={{ flex: 1 }}>
+                                    <HudButton
+                                      label={snappingQuestId === quest.id ? 'Snapping…' : 'Snap Proof'}
+                                      variant="secondary"
+                                      onPress={() => snapProof(quest)}
+                                      disabled={busy}
+                                    />
+                                  </View>
+                                  <View style={{ flex: 1 }}>
+                                    <HudButton
+                                      label={pickingQuestId === quest.id ? 'Picking…' : 'Pick Photo'}
+                                      variant="secondary"
+                                      onPress={() => pickProofFromLibrary(quest)}
+                                      disabled={busy}
+                                    />
+                                  </View>
+                                </View>
+                                <View style={{ marginTop: 8 }}>
+                                  <HudButton
+                                    label={isVerifying ? 'Verifying…' : 'Verify'}
+                                    variant="verify"
+                                    onPress={() => verifyProof(quest)}
+                                    disabled={busy || staged.length === 0}
+                                  />
+                                </View>
 
-                            {/* Fix typos or remove accidental quests */}
-                            <View style={{ flexDirection: 'row', marginTop: 10, gap: 12 }}>
-                              <View style={{ flex: 1 }}>
-                                <HudButton
-                                  label="Edit"
-                                  variant="secondary"
-                                  onPress={() => startEditQuest(quest)}
-                                  disabled={busy}
-                                />
+                                {/* Low-key secondary actions at the bottom so they don't compete with Verify */}
+                                <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 }}>
+                                  <Pressable
+                                    onPress={busy ? undefined : () => startEditQuest(quest)}
+                                    disabled={busy}
+                                    accessibilityRole="button"
+                                    accessibilityLabel={`Edit quest ${quest.title}`}
+                                    accessibilityState={{ disabled: busy }}
+                                    hitSlop={8}
+                                    style={{ minHeight: 40, justifyContent: 'center' }}
+                                  >
+                                    <Text style={[hudLabelText, { color: busy ? theme.colors.textMuted : theme.colors.textSecondary }]}>
+                                      EDIT
+                                    </Text>
+                                  </Pressable>
+                                  <Pressable
+                                    onPress={busy ? undefined : () => confirmDeleteQuest(quest)}
+                                    disabled={busy}
+                                    accessibilityRole="button"
+                                    accessibilityLabel={`Delete quest ${quest.title}`}
+                                    accessibilityState={{ disabled: busy }}
+                                    hitSlop={8}
+                                    style={{ minHeight: 40, justifyContent: 'center' }}
+                                  >
+                                    <Text style={[hudLabelText, { color: busy ? theme.colors.textMuted : colors.danger }]}>
+                                      DELETE
+                                    </Text>
+                                  </Pressable>
+                                </View>
+                              </>
+                            ) : (
+                              /* Collapsed: one primary action — add proof or verify */
+                              <View style={{ marginTop: 10 }}>
+                                {staged.length > 0 ? (
+                                  <HudButton
+                                    label={isVerifying ? 'Verifying…' : `Verify (${staged.length})`}
+                                    variant="verify"
+                                    onPress={() => verifyProof(quest)}
+                                    disabled={busy}
+                                  />
+                                ) : (
+                                  <HudButton
+                                    label="Add Proof"
+                                    variant="secondary"
+                                    icon={<PixelIcon name="camera" size={14} />}
+                                    onPress={() => setExpandedQuestId(quest.id)}
+                                    disabled={busy}
+                                  />
+                                )}
                               </View>
-                              <View style={{ flex: 1 }}>
-                                <HudButton
-                                  label="Delete"
-                                  variant="secondary"
-                                  onPress={() => confirmDeleteQuest(quest)}
-                                  disabled={busy}
-                                />
-                              </View>
-                            </View>
+                            )}
                           </PixelSlot>
                         );
                       })
