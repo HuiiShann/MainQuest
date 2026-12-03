@@ -30,6 +30,8 @@ import { LogoSplashScreen } from './src/screens/LogoSplashScreen';
 import { RoleSelectionScreen } from './src/screens/RoleSelectionScreen';
 import { QuickReauthScreen } from './src/screens/QuickReauthScreen';
 import { SignInFormScreen } from './src/screens/SignInFormScreen';
+import { useAvatar } from './src/hooks/useAvatar';
+import { ThemeBackground } from './src/components/ThemeBackground';
 
 
 type ChildTab = 'dashboard' | 'timer' | 'story' | 'reward' | 'logs' | 'settings';
@@ -128,6 +130,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
   const [childTab, setChildTab] = useState<ChildTab>('dashboard');
   const [parentTab, setParentTab] = useState<ParentTab>('dashboard');
   const [ready, setReady] = useState(false);
+  const { avatar, selectAvatar } = useAvatar();
 
   const init = useCallback(async () => {
     const data = await loadAppData();
@@ -311,6 +314,9 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.canvas }}>
       <StatusBar style="light" />
 
+      {/* Animated shallow theme background — sits behind all content. */}
+      <ThemeBackground />
+
       {/* Top HUD header — slim single-line bar */}
       <View
         style={{
@@ -348,6 +354,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
             <ChildQuestScreen
               childName={childName}
               dailyLimitMins={dailyLimitMins}
+              avatarVariant={avatar}
               onNavigateToTimer={() => setChildTab('timer')}
               onNavigateToReward={() => setChildTab('reward')}
             />
@@ -360,7 +367,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
           ) : childTab === 'logs' ? (
             <ChildLogsScreen onGoToQuests={() => setChildTab('dashboard')} />
           ) : (
-            <ChildSettingsScreen childName={childName} onLogOut={logOut} activeThemeId={activeThemeId} onThemeChange={onThemeChange} />
+            <ChildSettingsScreen childName={childName} onLogOut={logOut} activeThemeId={activeThemeId} onThemeChange={onThemeChange} avatarVariant={avatar} onSelectAvatar={selectAvatar} />
           )
         ) : (
           <ParentDashboardScreen
@@ -394,14 +401,14 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
               { key: 'story', label: 'STORY', icon: 'map' },
               { key: 'reward', label: 'REWARD', icon: 'present' },
               { key: 'logs', label: 'LOGS', icon: 'abacus' },
-              { key: 'settings', label: 'MENU', icon: 'gear' },
+              { key: 'settings', label: 'SETTING', icon: 'gear' },
             ]
           : [
               { key: 'dashboard', label: 'DASH', icon: 'home' },
               { key: 'summary', label: 'SUM', icon: 'abacus' },
               { key: 'reward', label: 'REWARD', icon: 'present' },
               { key: 'guides', label: 'GUIDES', icon: 'map' },
-              { key: 'settings', label: 'MENU', icon: 'gear' },
+              { key: 'settings', label: 'SETTING', icon: 'gear' },
             ]
         ).map((tab) => {
           const activeTab = role === 'child' ? childTab : parentTab;

@@ -4,53 +4,94 @@ import { PixelSprite } from './PixelSprite';
 import { usePixelStyles } from './PixelCard';
 import { useAppTheme } from '../theme/ThemeContext';
 
-// 16x16 pixel-art student boy: neat brown hair, friendly eyes, collar shirt
-// with tie, and a backpack strap over one shoulder.
-const AVATAR_ROWS = [
-  '.....KKKKKK.....',
-  '....KHHHHHHK....',
-  '...KHHHHHHHHK...',
-  '..KHHHHHHHHHHK..',
-  '..KHHSSSSSSHHK..',
+export type AvatarVariant = 'male' | 'female';
+
+// 16x19 pixel-art student girl: brown twin tails, green head sprout, black
+// jacket with white sleeve stripes, light blue skirt, black socks and shoes.
+const FEMALE_ROWS = [
+  '.......KK.......',
+  '......KGGK......',
+  '.......GG.......',
+  '..KK..KHHK..KK..',
+  '.KHHK.KHHK.KHHK.',
+  '.KHHKHHHHHHKHHK.',
+  '.KHHSSSSSSSSHHK.',
+  '.KHHSSSSSSSSHHK.',
+  '.KHSWKSSWKSSHHK.',
+  '.KHSWKSSWKSSHHK.',
+  '.KHHSSSMMSSSHHK.',
   '..KHSSSSSSSSHK..',
-  '..KHSSSSSSSSHK..',
-  '..KHSSSSSSSSHK..',
-  '..KHSWKSSWKSHK..',
-  '..KHSWKSSWKSHK..',
-  '..KHSSSSSSSSHK..',
-  '...KHSSMMSSHK...',
-  '....KSSSSSSK....',
-  '....KCCTCCBK....',
-  '...KCCTTTTCK....',
-  '...KCCTTTTCB....',
+  '...KJJJTTJJJK...',
+  '..KJJTJJJJTJJK..',
+  '..KJJJJJJJJJJK..',
+  '..KUUUUUUUUUUK..',
+  '..KUUUUUUUUUUK..',
+  '....KBBKKBBK....',
+  '...KBBBKKBBBK...',
 ];
+
+// 16x17 pixel-art student boy: spiky black hair, green head sprout, black
+// hoodie, black pants, black shoes with white soles.
+const MALE_ROWS = [
+  '.......KK.......',
+  '......KGGK......',
+  '.......GG.......',
+  '.KK.KKKKKKKK.KK.',
+  '.KBBBBBBBBBBBBK.',
+  '.KBSSSSSSSSSSBK.',
+  '.KBSSSSSSSSSSBK.',
+  '.KBSSWKSSWKSSBK.',
+  '.KBSSWKSSWKSSBK.',
+  '.KBSSSSMMSSSSBK.',
+  '..KBSSSSSSSSBK..',
+  '...KJJJJJJJJK...',
+  '..KJJJJJJJJJJK..',
+  '..KJJJJJJJJJJK..',
+  '..KJJJKKKKJJJK..',
+  '...KJJK..KJJK...',
+  '..KBBBK..KBBBK..',
+  '..KWWWK..KWWWK..',
+];
+
 const AVATAR_PALETTE = {
   K: '#0B0D0F', // crisp outline
-  H: '#6B3E1E', // neat brown hair
+  G: '#4CAF50', // green head sprout
+  H: '#6B3E1E', // brown hair (girl)
+  B: '#17181D', // black hair / socks / shoes
   S: '#F5C99B', // skin
-  W: '#FFFFFF', // eye white
-  M: '#C2503F', // smiling mouth
-  C: '#E8ECF2', // white school collar
-  T: '#B03A3A', // red tie
-  B: '#2E5FA3', // backpack strap
+  W: '#FFFFFF', // eye highlight / white sole
+  M: '#E86A8A', // pink mouth
+  J: '#232733', // black jacket / hoodie
+  T: '#F2F4F8', // white sleeve stripes
+  U: '#7EC8E3', // light blue skirt
+};
+
+const AVATAR_SPRITES: Record<AvatarVariant, string[]> = {
+  female: FEMALE_ROWS,
+  male: MALE_ROWS,
 };
 
 interface StudentAvatarProps {
+  variant?: AvatarVariant;
   /** Overall square box size in dp; the sprite scales to fit. */
   size?: number;
   level?: number;
+  /** Show the HERO / LVL badge underneath (hidden in compact selectors). */
+  showBadge?: boolean;
 }
 
 /**
- * Cute pixel-art student boy hero portrait in a framed square box with a
- * HERO / LVL badge underneath.
+ * Cute pixel-art student hero portrait in a framed square box with an
+ * optional HERO / LVL badge underneath.
  */
-export function StudentAvatar({ size = 108, level = 1 }: StudentAvatarProps) {
+export function StudentAvatar({ variant = 'male', size = 108, level = 1, showBadge = true }: StudentAvatarProps) {
   const theme = useAppTheme();
   const { hudLabelText } = usePixelStyles();
-  // 16px sprite inside a framed box: frame border 2 + 6dp padding each side.
+  const rows = AVATAR_SPRITES[variant];
+  // Sprite fills the padded inner box; scale by the larger dimension so
+  // taller sprites never overflow the square frame.
   const inner = size - 16;
-  const cellSize = inner / 16;
+  const cellSize = inner / Math.max(rows.length, 16);
 
   return (
     <View style={{ alignItems: 'center' }}>
@@ -69,23 +110,25 @@ export function StudentAvatar({ size = 108, level = 1 }: StudentAvatarProps) {
           justifyContent: 'center',
         }}
       >
-        <PixelSprite rows={AVATAR_ROWS} palette={AVATAR_PALETTE} cellSize={cellSize} />
+        <PixelSprite rows={rows} palette={AVATAR_PALETTE} cellSize={cellSize} />
       </View>
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          backgroundColor: theme.colors.enchantedDeep,
-          borderWidth: 1,
-          borderColor: theme.colors.enchanted,
-          paddingHorizontal: theme.spacing.xs,
-          marginTop: theme.spacing.xs,
-        }}
-      >
-        <Text style={[hudLabelText, { color: theme.colors.gold }]}>HERO</Text>
-        <View style={{ width: 1, height: 10, backgroundColor: theme.colors.enchanted, marginHorizontal: theme.spacing.xs }} />
-        <Text style={[hudLabelText, { color: theme.colors.textPrimary }]}>LVL {level}</Text>
-      </View>
+      {showBadge ? (
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            backgroundColor: theme.colors.enchantedDeep,
+            borderWidth: 1,
+            borderColor: theme.colors.enchanted,
+            paddingHorizontal: theme.spacing.xs,
+            marginTop: theme.spacing.xs,
+          }}
+        >
+          <Text style={[hudLabelText, { color: theme.colors.gold }]}>HERO</Text>
+          <View style={{ width: 1, height: 10, backgroundColor: theme.colors.enchanted, marginHorizontal: theme.spacing.xs }} />
+          <Text style={[hudLabelText, { color: theme.colors.textPrimary }]}>LVL {level}</Text>
+        </View>
+      ) : null}
     </View>
   );
 }

@@ -11,7 +11,7 @@ import {
   usePixelStyles,
 } from '../components/PixelCard';
 import { PixelCoin } from '../components/PixelCoin';
-import { StudentAvatar } from '../components/StudentAvatar';
+import { StudentAvatar, AvatarVariant } from '../components/StudentAvatar';
 import { DailyCheckInModal } from '../components/DailyCheckInModal';
 import { useAppTheme } from '../theme/ThemeContext';
 import { Quest } from '../types/database';
@@ -78,6 +78,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
     childName,
     dailyLimitMins,
     view = 'full',
+    avatarVariant = 'male',
     onNavigateToTimer,
     onNavigateToReward,
   }: {
@@ -85,6 +86,8 @@ export const ChildQuestScreen = function ChildQuestScreen(
     dailyLimitMins: number;
     /** 'full' = dashboard (quests + forge); 'timer' = shield controls only. */
     view?: 'full' | 'timer';
+    /** Hero avatar shown in the dashboard HUD (owned by App). */
+    avatarVariant?: AvatarVariant;
     /** GAME TIME stat tap → jump to the TIMER tab. */
     onNavigateToTimer?: () => void;
     /** Coin button tap → jump to the REWARD store. */
@@ -601,7 +604,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
 
   if (view === 'timer') {
     return (
-      <ScrollView style={{ flex: 1, backgroundColor: theme.colors.canvas }} contentContainerStyle={{ padding: theme.spacing.md }}>
+      <ScrollView style={{ flex: 1, backgroundColor: 'transparent' }} contentContainerStyle={{ padding: theme.spacing.md }}>
         {renderShieldCard()}
         {renderFocusOverlay()}
         {renderGameTimeOverlay()}
@@ -612,13 +615,13 @@ export const ChildQuestScreen = function ChildQuestScreen(
   return (
     <ScrollView
       ref={scrollViewRef}
-      style={{ flex: 1, backgroundColor: theme.colors.canvas }}
+      style={{ flex: 1, backgroundColor: 'transparent' }}
       contentContainerStyle={{ padding: theme.spacing.md }}
     >
       {/* RPG Character HUD — avatar + tappable stat bars */}
       <PixelCard title="HERO STATUS" badge={childName.toUpperCase()} badgeColor={theme.colors.gold} style={{ marginBottom: theme.spacing.sm }}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
-          <StudentAvatar size={108} level={1} />
+          <StudentAvatar variant={avatarVariant} size={108} level={1} />
           <View style={{ flex: 1, marginLeft: theme.spacing.sm }}>
             {hudStats.map((stat) => (
               <Pressable
