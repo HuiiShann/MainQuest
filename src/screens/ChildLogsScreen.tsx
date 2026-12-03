@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import {
   PixelButton,
   PixelCard,
@@ -104,15 +104,23 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: () => void }) 
                       +{q.xp_coins} coins · +{q.reward_mins} mins
                     </Text>
                   </View>
-                  {/* Row 3: AI feedback, one line, tap to expand */}
+                  {/* Row 3: AI feedback, one line, tap to expand (▸ MORE / ▾ LESS hints) */}
                   {q.ai_feedback ? (
-                    <Text
+                    <Pressable
                       onPress={() => setExpandedFeedback((prev) => ({ ...prev, [q.id]: !prev[q.id] }))}
-                      style={[captionText, { color: theme.colors.textSecondary, marginTop: 2 }]}
-                      numberOfLines={expandedFeedback[q.id] ? undefined : 1}
+                      accessibilityRole="button"
+                      accessibilityLabel={`AI feedback for ${q.title}`}
+                      accessibilityState={{ expanded: Boolean(expandedFeedback[q.id]) }}
+                      hitSlop={8}
+                      style={{ minHeight: 44, justifyContent: 'center', marginTop: 2 }}
                     >
-                      {q.ai_feedback}
-                    </Text>
+                      <Text style={[captionText, { color: theme.colors.textSecondary }]} numberOfLines={1}>
+                        {q.ai_feedback}
+                      </Text>
+                      <Text style={[hudLabelText, { color: theme.colors.diamond, marginTop: 2 }]}>
+                        {expandedFeedback[q.id] ? '▾ LESS' : '▸ MORE'}
+                      </Text>
+                    </Pressable>
                   ) : null}
                 </PixelSlot>
               ))}

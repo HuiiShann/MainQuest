@@ -463,12 +463,15 @@ export const ChildQuestScreen = function ChildQuestScreen(
                 Homework photo captured — AI will read it when forging.
               </Text>
             </View>
-            <Text
+            <Pressable
               onPress={() => setHomeworkPhotoBase64(null)}
-              style={[hudLabelText, { color: theme.colors.redstone, marginLeft: theme.spacing.sm }]}
+              accessibilityRole="button"
+              accessibilityLabel="Remove homework photo"
+              hitSlop={8}
+              style={{ minHeight: 44, justifyContent: 'center', marginLeft: theme.spacing.sm }}
             >
-              REMOVE
-            </Text>
+              <Text style={[hudLabelText, { color: theme.colors.redstone }]}>REMOVE</Text>
+            </Pressable>
           </View>
         ) : null}
         <View style={{ flexDirection: 'row', alignItems: 'stretch' }}>
@@ -714,12 +717,17 @@ export const ChildQuestScreen = function ChildQuestScreen(
                                         <Text style={[captionText, { flex: 1 }]} numberOfLines={1}>
                                           Photo {i + 1}
                                         </Text>
-                                        <Text
+                                        <Pressable
                                           onPress={() => removeStagedProof(quest.id, i)}
-                                          style={[hudLabelText, { color: theme.colors.redstone, marginLeft: theme.spacing.sm }]}
+                                          accessibilityRole="button"
+                                          accessibilityLabel={`Remove staged photo ${i + 1} from ${quest.title}`}
+                                          hitSlop={8}
+                                          style={{ minHeight: 44, justifyContent: 'center', marginLeft: theme.spacing.sm }}
                                         >
-                                          REMOVE
-                                        </Text>
+                                          <Text style={[hudLabelText, { color: theme.colors.redstone }]}>
+                                            REMOVE
+                                          </Text>
+                                        </Pressable>
                                       </View>
                                     ))}
                                   </View>
@@ -761,18 +769,32 @@ export const ChildQuestScreen = function ChildQuestScreen(
                                 {/* Low-key secondary actions at the bottom so they
                                     don't compete with the primary verify flow */}
                                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: theme.spacing.xs }}>
-                                  <Text
+                                  <Pressable
                                     onPress={busy ? undefined : () => startEditQuest(quest)}
-                                    style={[hudLabelText, { color: theme.colors.textSecondary, paddingVertical: theme.spacing.xs }]}
+                                    disabled={busy}
+                                    accessibilityRole="button"
+                                    accessibilityLabel={`Edit quest ${quest.title}`}
+                                    accessibilityState={{ disabled: busy }}
+                                    hitSlop={8}
+                                    style={{ minHeight: 44, justifyContent: 'center' }}
                                   >
-                                    EDIT
-                                  </Text>
-                                  <Text
+                                    <Text style={[hudLabelText, { color: busy ? theme.colors.textMuted : theme.colors.textSecondary }]}>
+                                      EDIT
+                                    </Text>
+                                  </Pressable>
+                                  <Pressable
                                     onPress={busy ? undefined : () => confirmDeleteQuest(quest)}
-                                    style={[hudLabelText, { color: theme.colors.redstone, paddingVertical: theme.spacing.xs }]}
+                                    disabled={busy}
+                                    accessibilityRole="button"
+                                    accessibilityLabel={`Delete quest ${quest.title}`}
+                                    accessibilityState={{ disabled: busy }}
+                                    hitSlop={8}
+                                    style={{ minHeight: 44, justifyContent: 'center' }}
                                   >
-                                    DELETE
-                                  </Text>
+                                    <Text style={[hudLabelText, { color: busy ? theme.colors.textMuted : theme.colors.redstone }]}>
+                                      DELETE
+                                    </Text>
+                                  </Pressable>
                                 </View>
                               </>
                             ) : (
