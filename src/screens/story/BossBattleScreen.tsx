@@ -1,0 +1,341 @@
+/**
+ * BossBattleScreen — Sketch 5: Monster Quiz BattleField.
+ * Top third: arena with player vs monster, hit animations, monster HP bar.
+ * Bottom two thirds: MCQ card with 4 options and a 5-heart life bar.
+ * Wrong answer → monster hits avatar, -1 heart. Correct → avatar hits monster,
+ * HP drops proportionally to total questions. Win → "Earned" (+coins/+mins
+ * persisted through awardCoinsAndMinutes). Lose → "Try Again". Pause modal
+ * offers Quit / Replay / resume X. Recap reviews missed questions.
+ */
+
+import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { PixelButton } from '../../components/PixelCard';
+import { FantasyMapColors as C } from '../../theme/storyMapTheme';
+import { MonsterAvatar, PlayerAvatar } from '../../components/story/FantasyMapSprites';
+import { StoryChapter, StoryQuizQuestion, BOSS_REWARD_COINS, BOSS_REWARD_MINS } from '../../types/story';
+import { markBossDefeated, shuffleQuiz } from '../../services/storyService';
+import { awardCoinsAndMinutes } from '../../services/storageService';
+
+const TOTAL_HEARTS = 5;
+
+type BattlePhase = 'fighting' | 'won' | 'lost';
+
+interface BattleRuntime {
+  questions: StoryQuizQuestion[];
+  index: number;
+  hearts: number;
+  monsterHp: number; // 0..1
+  phase: BattlePhase;
+  /** Questions answered wrong during this run. */
+  mistakes: { question: StoryQuizQuestion; chosen: number }[];
+}
+
+function freshRuntime(quiz: StoryQuizQuestion[]): BattleRuntime {
+  const questions = shuffleQuiz(quiz);
+  return {
+    questions,
+    index: 0,
+    hearts: TOTAL_HEARTS,
+    monsterHp: 1,
+    phase: 'fighting',
+    mistakes: [],
+  };
+}
+
+function Heart({ filled, size = 20 }: { filled: boolean; size?: number }) {
+  return (
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      {filled ? (
+        <View style={{ width: size, height: size, backgroundColor: C.bossRed, borderWidth: 2, borderColor: C.umberOutline, borderRadius: 3, transform: [{ rotate: '45deg' }] }}>
+          <View style={{ position: 'absolute', left: -size * 0.28, top: -size * 0.18, width: size * 0.5, height: size * 0.5, backgroundColor: C.bossRed, borderRadius: size * 0.25, borderWidth: 2, borderColor: C.umberOutline }} />
+          <View style={{ position: 'absolute', left: size * 0.28 - 1, top: -size * 0.18, width: size * 0.5, height: size * 0.5, backgroundColor: C.bossRed, borderRadius: size * 0.25, borderWidth: 2, borderColor: C.umberOutline }} />
+        </View>
+      ) : (
+        <View style={{ width: size, height: size, backgroundColor: 'rgba(59,34,22,0.25)', borderWidth: 2, borderColor: C.umberOutline, borderRadius: 3, transform: [{ rotate: '45deg' }] }}>
+          <View style={{ position: 'absolute', left: -size * 0.28, top: -size * 0.18, width: size * 0.5, height: size * 0.5, backgroundColor: 'rgba(59,34,22,0.25)', borderRadius: size * 0.25, borderWidth: 2, borderColor: C.umberOutline }} />
+          <View style={{ position: 'absolute', left: size * 0.28 - 1, top: -size * 0.18, width: size * 0.5, height: size * 0.5, backgroundColor: 'rgba(59,34,22,0.25)', borderRadius: size * 0.25, borderWidth: 2, borderColor: C.umberOutline }} />
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** Square parchment action-icon button for battle end bars. */
+function IconBtn({ label, onPress }: { label: string; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={{
+        minWidth: 62,
+        height: 46,
+        backgroundColor: C.parchment,
+        borderWidth: 3,
+        borderColor: C.umberOutline,
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingHorizontal: 8,
+      }}
+    >
+      <Text style={{ fontFamily: 'monospace', fontSize: 20, fontWeight: '700', color: C.signText }}>{label}</Text>
+    </Pressable>
+  );
+}
+
+export function BossBattleScreen({
+  mapId,
+  chapter,
+  onQuit,
+  onHome,
+}: {
+  mapId: string;
+  chapter: StoryChapter;
+  /** Quit → back to the sub-chapter map (boss undefeated). */
+  onQuit: () => void;
+  /** Home → all the way back to Choose Map (bottom nav restored). */
+  onHome: () => void;
+}) {
+  const [rt, setRt] = useState<BattleRuntime>(() => freshRuntime(chapter.quiz));
+  const [selected, setSelected] = useState<number | null>(null);
+  const [revealed, setRevealed] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [showRecap, setShowRecap] = useState(false);
+  /** 'player' | 'monster' — whose hit animation is playing. */
+  const [hitAnim, setHitAnim] = useState<'player' | 'monster' | null>(null);
+  const [earned, setEarned] = useState<{ coins: number; mins: number } | null>(null);
+  const rewardedRef = useRef(false);
+
+  const question = rt.questions[rt.index];
+  const hpPerHit = useMemo(() => (rt.questions.length ? 1 / rt.questions.length : 0.2), [rt.questions.length]);
+
+  const answer = useCallback(
+    (choice: number) => {
+      if (revealed || rt.phase !== 'fighting') return;
+      setSelected(choice);
+      setRevealed(true);
+      const correct = choice === question.correctIndex;
+      setHitAnim(correct ? 'monster' : 'player');
+      setTimeout(() => setHitAnim(null), 500);
+      setTimeout(() => {
+        setRt((prev) => {
+          if (prev.phase !== 'fighting') return prev;
+          const mistakes = correct ? prev.mistakes : [...prev.mistakes, { question: prev.questions[prev.index], chosen: choice }];
+          const hearts = correct ? prev.hearts : prev.hearts - 1;
+          const monsterHp = correct ? Math.max(0, prev.monsterHp - hpPerHit) : prev.monsterHp;
+          const last = prev.index >= prev.questions.length - 1;
+          let phase: BattlePhase = 'fighting';
+          if (monsterHp <= 0) phase = 'won';
+          else if (hearts <= 0) phase = 'lost';
+          else if (last) phase = hearts > monsterHp / hpPerHit ? 'won' : 'lost'; // out of questions: higher HP share wins
+          return { ...prev, mistakes, hearts, monsterHp, phase, index: last ? prev.index : prev.index + 1 };
+        });
+        setRevealed(false);
+        setSelected(null);
+      }, 900);
+    },
+    [revealed, rt.phase, question, hpPerHit],
+  );
+
+  const grantReward = useCallback(async () => {
+    if (rewardedRef.current) return;
+    rewardedRef.current = true;
+    await markBossDefeated(mapId, chapter.id);
+    await awardCoinsAndMinutes(BOSS_REWARD_COINS, BOSS_REWARD_MINS);
+    setEarned({ coins: BOSS_REWARD_COINS, mins: BOSS_REWARD_MINS });
+  }, [mapId, chapter.id]);
+
+  React.useEffect(() => {
+    if (rt.phase === 'won') void grantReward();
+  }, [rt.phase, grantReward]);
+
+  const replay = () => {
+    rewardedRef.current = false;
+    setEarned(null);
+    setShowRecap(false);
+    setPaused(false);
+    setRt(freshRuntime(chapter.quiz));
+    setRevealed(false);
+    setSelected(null);
+  };
+
+  const battleOver = rt.phase !== 'fighting';
+
+  return (
+    <View style={{ flex: 1, backgroundColor: C.timberDeep }}>
+      {/* ---- Upper third: battlefield arena ---- */}
+      <View style={{ height: '34%', backgroundColor: C.mossDeep, borderBottomWidth: 4, borderColor: C.umberOutline, paddingTop: 42 }}>
+        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingHorizontal: 22, paddingBottom: 6 }}>
+          {/* player (hit shake on monster attack) */}
+          <View style={{ transform: [{ translateX: hitAnim === 'player' ? 8 : 0 }] }}>
+            <PlayerAvatar size={52} />
+          </View>
+          <Text style={{ fontFamily: 'monospace', fontSize: 12, fontWeight: '700', color: C.pathCream, marginBottom: 18 }}>
+            {chapter.label} · {chapter.title}
+          </Text>
+          {/* monster (hit shake on player attack) */}
+          <View style={{ transform: [{ translateX: hitAnim === 'monster' ? -8 : 0 }] }}>
+            <MonsterAvatar size={62} />
+          </View>
+        </View>
+
+        {/* Monster HP bar */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingBottom: 8 }}>
+          <Text style={{ fontFamily: 'monospace', fontSize: 13, fontWeight: '700', color: C.pathCream, marginRight: 8 }}>HP</Text>
+          <View style={{ flex: 1, height: 16, backgroundColor: 'rgba(59,34,22,0.6)', borderWidth: 3, borderColor: C.umberOutline }}>
+            <View style={{ width: `${Math.round(rt.monsterHp * 100)}%`, height: '100%', backgroundColor: rt.monsterHp > 0.35 ? C.mossLight : C.bossRed }} />
+          </View>
+        </View>
+      </View>
+
+      {/* pause button */}
+      <Pressable
+        onPress={() => setPaused(true)}
+        style={{ position: 'absolute', top: 46, right: 12, width: 44, height: 36, backgroundColor: C.parchment, borderWidth: 3, borderColor: C.umberOutline, alignItems: 'center', justifyContent: 'center', zIndex: 30 }}
+      >
+        <Text style={{ fontFamily: 'monospace', fontSize: 16, fontWeight: '700', color: C.signText }}>| |</Text>
+      </Pressable>
+
+      {/* ---- Bottom two thirds: quiz card ---- */}
+      <View style={{ flex: 1, padding: 14 }}>
+        {question ? (
+          <ScrollView contentContainerStyle={{ paddingBottom: 12 }}>
+            <View style={{ backgroundColor: C.parchment, borderWidth: 4, borderColor: C.umberOutline, padding: 14 }}>
+              <Text style={{ fontFamily: 'monospace', fontSize: 15, fontWeight: '700', color: C.signText, marginBottom: 12 }}>
+                Q{rt.index + 1}. {question.prompt}
+              </Text>
+              {question.options.map((opt, i) => {
+                const isCorrect = i === question.correctIndex;
+                const isChosen = i === selected;
+                const bg = revealed && isCorrect ? C.mossLight : revealed && isChosen ? C.bossRed : C.pathCream;
+                return (
+                  <Pressable
+                    key={i}
+                    onPress={() => answer(i)}
+                    disabled={revealed || battleOver}
+                    style={{
+                      backgroundColor: bg,
+                      borderWidth: 3,
+                      borderColor: C.umberOutline,
+                      padding: 12,
+                      marginBottom: 10,
+                    }}
+                  >
+                    <Text style={{ fontFamily: 'monospace', fontSize: 13, fontWeight: '700', color: C.signText }}>
+                      {String.fromCharCode(65 + i)}. {opt}
+                    </Text>
+                    {revealed && isCorrect ? (
+                      <Text style={{ fontFamily: 'monospace', fontSize: 11, color: C.mossDeep, marginTop: 4 }}>{question.explanation}</Text>
+                    ) : null}
+                  </Pressable>
+                );
+              })}
+            </View>
+          </ScrollView>
+        ) : (
+          <Text style={{ fontFamily: 'monospace', color: C.pathCream, textAlign: 'center' }}>No quiz questions — forge this chapter again.</Text>
+        )}
+
+        {/* 5-heart life bar */}
+        <View style={{ flexDirection: 'row', justifyContent: 'center', marginTop: 4 }}>
+          {Array.from({ length: TOTAL_HEARTS }, (_, i) => (
+            <View key={i} style={{ marginHorizontal: 4 }}>
+              <Heart filled={i < rt.hearts} />
+            </View>
+          ))}
+        </View>
+      </View>
+
+      {/* ---- Pause modal ---- */}
+      <Modal visible={paused} transparent animationType="fade">
+        <View style={{ flex: 1, backgroundColor: 'rgba(20,10,4,0.9)', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+          <View style={{ width: '100%', maxWidth: 320, backgroundColor: C.parchment, borderWidth: 4, borderColor: C.umberOutline, padding: 18 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+              <Text style={{ fontFamily: 'monospace', fontSize: 18, fontWeight: '700', color: C.signText }}>Pause</Text>
+              <Pressable onPress={() => setPaused(false)} style={{ width: 34, height: 34, backgroundColor: C.bossRed, borderWidth: 3, borderColor: C.umberOutline, alignItems: 'center', justifyContent: 'center' }}>
+                <Text style={{ fontFamily: 'monospace', fontSize: 14, fontWeight: '700', color: C.pathCream }}>X</Text>
+              </Pressable>
+            </View>
+            <PixelButton label="🚪 QUIT" onPress={onQuit} color={C.pathDeep} textStyle={{ color: C.signText }} style={{ marginBottom: 10 }} />
+            <PixelButton label="🔄 REPLAY" onPress={replay} color={C.goldActive} style={{ marginBottom: 0 }} />
+          </View>
+        </View>
+      </Modal>
+
+      {/* ---- Win modal: Earned ---- */}
+      <Modal visible={rt.phase === 'won' && !showRecap} transparent animationType="fade">
+        <View style={{ flex: 1, backgroundColor: 'rgba(20,10,4,0.92)', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+          <View style={{ width: '100%', maxWidth: 340, backgroundColor: C.parchment, borderWidth: 4, borderColor: C.umberOutline, padding: 20, alignItems: 'center' }}>
+            <Text style={{ fontFamily: 'monospace', fontSize: 22, fontWeight: '700', color: C.signText, marginBottom: 12 }}>Earned!</Text>
+            <Text style={{ fontFamily: 'monospace', fontSize: 16, fontWeight: '700', color: C.signText }}>
+              +{earned?.coins ?? BOSS_REWARD_COINS} 🪙 coins
+            </Text>
+            <Text style={{ fontFamily: 'monospace', fontSize: 16, fontWeight: '700', color: C.signText, marginBottom: 16 }}>
+              +{earned?.mins ?? BOSS_REWARD_MINS} min game time 🎮
+            </Text>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', width: '100%' }}>
+              <IconBtn label="🗺" onPress={onQuit} />
+              <IconBtn label="✗" onPress={() => setShowRecap(true)} />
+              <IconBtn label="🏠" onPress={onHome} />
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ---- Lose modal: Try Again ---- */}
+      <Modal visible={rt.phase === 'lost' && !showRecap} transparent animationType="fade">
+        <View style={{ flex: 1, backgroundColor: 'rgba(20,10,4,0.92)', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+          <View style={{ width: '100%', maxWidth: 340, backgroundColor: C.parchment, borderWidth: 4, borderColor: C.umberOutline, padding: 20, alignItems: 'center' }}>
+            <Text style={{ fontFamily: 'monospace', fontSize: 22, fontWeight: '700', color: C.bossRed, marginBottom: 16 }}>Try Again!</Text>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', width: '100%', flexWrap: 'wrap' }}>
+              <IconBtn label="⟲" onPress={replay} />
+              <IconBtn label="🗺" onPress={onQuit} />
+              <IconBtn label="✗" onPress={() => setShowRecap(true)} />
+              <IconBtn label="🏠" onPress={onHome} />
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ---- Recap mistakes modal ---- */}
+      <Modal visible={showRecap} transparent animationType="slide">
+        <View style={{ flex: 1, backgroundColor: 'rgba(20,10,4,0.95)', padding: 18, paddingTop: 56 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
+            <Text style={{ flex: 1, fontFamily: 'monospace', fontSize: 18, fontWeight: '700', color: C.pathCream }}>Recap Mistakes</Text>
+            <Pressable onPress={() => setShowRecap(false)} style={{ width: 36, height: 36, backgroundColor: C.bossRed, borderWidth: 3, borderColor: C.umberOutline, alignItems: 'center', justifyContent: 'center' }}>
+              <Text style={{ fontFamily: 'monospace', fontSize: 14, fontWeight: '700', color: C.pathCream }}>X</Text>
+            </Pressable>
+          </View>
+          <ScrollView>
+            {rt.mistakes.length === 0 ? (
+              <Text style={{ fontFamily: 'monospace', fontSize: 14, color: C.pathCream }}>Perfect run — no mistakes to review! 🎉</Text>
+            ) : (
+              rt.mistakes.map((m, i) => (
+                <View key={i} style={{ backgroundColor: C.parchment, borderWidth: 3, borderColor: C.umberOutline, padding: 12, marginBottom: 10 }}>
+                  <Text style={{ fontFamily: 'monospace', fontSize: 13, fontWeight: '700', color: C.signText, marginBottom: 6 }}>
+                    {m.question.prompt}
+                  </Text>
+                  <Text style={{ fontFamily: 'monospace', fontSize: 12, color: C.bossRed }}>
+                    Your answer: {m.question.options[m.chosen]}
+                  </Text>
+                  <Text style={{ fontFamily: 'monospace', fontSize: 12, color: C.mossDeep }}>
+                    Correct: {m.question.options[m.question.correctIndex]}
+                  </Text>
+                  {m.question.explanation ? (
+                    <Text style={{ fontFamily: 'monospace', fontSize: 11, color: C.timberDeep, marginTop: 4 }}>{m.question.explanation}</Text>
+                  ) : null}
+                </View>
+              ))
+            )}
+            <PixelButton
+              label="🔄 REPLAY BATTLE"
+              onPress={replay}
+              color={C.goldActive}
+              style={{ marginTop: 6 }}
+            />
+            <PixelButton label="🏠 HOME" onPress={onHome} color={C.timber} textStyle={{ color: C.signText }} />
+          </ScrollView>
+        </View>
+      </Modal>
+    </View>
+  );
+}

@@ -1,0 +1,377 @@
+/**
+ * ChooseMapScreen — Sketch 1: "Choose Map" header banner, `+` upload button
+ * (PDFs / photos parsed in the BACKGROUND by storyAi into chapters), and a
+ * 2-column grid of subject map tiles. New uploads appear immediately as a
+ * "downloading app"-style tile: dark tinted square with a sweeping clock/radial
+ * progress overlay, percentage and status text; the tile unlocks when the
+ * background job finishes, or shows a retry badge on error.
+ */
+
+import React, { useCallback, useEffect, useState } from 'react';
+import { Alert, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import * as DocumentPicker from 'expo-document-picker';
+import * as ImagePicker from 'expo-image-picker';
+import { PixelButton } from '../../components/PixelCard';
+import { FantasyMapColors as C } from '../../theme/storyMapTheme';
+import { AutumnTree, MossBush, Pond, PlayerAvatar } from '../../components/story/FantasyMapSprites';
+import { SubjectMap } from '../../types/story';
+import { deleteSubjectMap, loadStoryData } from '../../services/storyService';
+import { detectChapterHints, extractPdf } from '../../services/fileExtract';
+import {
+  dismissGenerationJob,
+  GenerationJobList,
+  retryGenerationJob,
+  startGenerationJob,
+  subscribeGenerationJobs,
+} from '../../services/storyGeneration';
+
+const SUBJECT_TINTS = [C.moss, C.treeAmber, C.water, C.bossRed, C.mossLight, C.timber];
+
+interface UploadSheetState {
+  visible: boolean;
+  /** Map to append chapters to; null = create a new subject map. */
+  mapId: string | null;
+}
+
+/** Sweeping clock progress overlay — reads like an app installing on a home screen. */
+function DownloadingOverlay({ progress, statusText, failed }: { progress: number; statusText: string; failed: boolean }) {
+  // Sweeping radial wedge drawn as a 12-segment pixel ring.
+  const segments = 12;
+  const filled = Math.round((progress / 100) * segments);
+  const segAngle = 360 / segments;
+  return (
+    <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(20,12,6,0.78)', alignItems: 'center', justifyContent: 'center', zIndex: 40 }}>
+      {/* clock/sweep indicator */}
+      <View style={{ width: 64, height: 64, marginBottom: 8 }}>
+        {Array.from({ length: segments }, (_, i) => {
+          const transform = failed
+            ? []
+            : [{ rotate: `${i * segAngle}deg` }, { translateY: -26 }];
+          return (
+            <View
+              key={i}
+              pointerEvents="none"
+              style={{
+                position: 'absolute',
+                left: 29,
+                top: 29,
+                width: 6,
+                height: failed ? 3 : i < filled ? 8 : 3,
+                backgroundColor: failed ? C.bossRed : i < filled ? C.goldActive : 'rgba(242,223,182,0.25)',
+                transform,
+              }}
+            />
+          );
+        })}
+        <View style={{ position: 'absolute', left: 24, top: 24, width: 16, height: 16, borderRadius: 8, backgroundColor: failed ? C.bossRed : C.pathCream, borderWidth: 2, borderColor: C.umberOutline }} />
+      </View>
+      <Text style={{ fontFamily: 'monospace', fontSize: 16, fontWeight: '700', color: failed ? C.bossRed : C.pathCream }}>
+        {failed ? '✗' : `${Math.round(progress)}%`}
+      </Text>
+      <Text style={{ fontFamily: 'monospace', fontSize: 10, color: C.pathCream, textAlign: 'center', paddingHorizontal: 8 }} numberOfLines={2}>
+        {statusText}
+      </Text>
+    </View>
+  );
+}
+
+export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) => void }) {
+  const [maps, setMaps] = useState<SubjectMap[]>([]);
+  const [jobs, setJobs] = useState<GenerationJobList>([]);
+  const [sheet, setSheet] = useState<UploadSheetState>({ visible: false, mapId: null });
+  const [subjectName, setSubjectName] = useState('');
+  const [typedNotes, setTypedNotes] = useState('');
+  const [photoBase64, setPhotoBase64] = useState<string | null>(null);
+  const [pdfInfo, setPdfInfo] = useState<{ name: string; description: string } | null>(null);
+  const [notes, setNotes] = useState('');
+
+  const refresh = useCallback(async () => {
+    try {
+      const data = await loadStoryData();
+      setMaps(data.maps);
+    } catch {
+      // storage hiccup — keep whatever maps are already loaded
+    }
+  }, []);
+
+  useEffect(() => {
+    void Promise.resolve().then(refresh);
+  }, [refresh]);
+
+  // Live job list for the downloading-app tiles.
+  useEffect(() => subscribeGenerationJobs(setJobs), []);
+
+  const pickPdf = async () => {
+    try {
+      const res = await DocumentPicker.getDocumentAsync({ type: 'application/pdf', copyToCacheDirectory: true });
+      if (res.canceled || !res.assets?.[0]) return;
+      const asset = res.assets[0];
+      // Safe extraction — never throws; description doubles as status text.
+      const extracted = await extractPdf({ uri: asset.uri, name: asset.name, size: asset.size });
+      const hints = detectChapterHints(extracted.text);
+      setPdfInfo({ name: asset.name ?? 'textbook.pdf', description: extracted.description });
+      setPhotoBase64(null);
+      // Carry recovered text into the notes field (merged at submit).
+      setNotes((prev) => {
+        const recovered = hints.length
+          ? `Detected chapters:\n${hints.join('\n')}\n\n${extracted.text.slice(0, 3000)}`
+          : extracted.text.slice(0, 3000);
+        return [prev, recovered].filter(Boolean).join('\n\n').slice(0, 6000);
+      });
+    } catch {
+      Alert.alert('PICK FAILED', 'Could not read that PDF. Try another file or snap a photo instead.');
+    }
+  };
+
+  const snapPhoto = async () => {
+    try {
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      let res = await ImagePicker.launchCameraAsync({ quality: 0.5, base64: true, exif: false });
+      if (res.canceled && !permission.granted) {
+        res = await ImagePicker.launchImageLibraryAsync({ quality: 0.5, base64: true });
+      }
+      if (res.canceled || !res.assets?.[0]) return;
+      const base64 = res.assets[0].base64;
+      if (!base64) {
+        Alert.alert('SNAP FAILED', 'Could not read image data. Retake the photo.');
+        return;
+      }
+      setPhotoBase64(base64);
+      setPdfInfo(null);
+    } catch {
+      Alert.alert('SNAP FAILED', 'Something went wrong. Try again.');
+    }
+  };
+
+  const confirmUpload = async () => {
+    const subject = (subjectName.trim() || 'New Subject').slice(0, 24);
+    if (!typedNotes.trim() && !notes.trim() && !photoBase64 && !pdfInfo) {
+      Alert.alert('CONTENT NEEDED', 'Type notes, snap a textbook page, or pick a PDF first.');
+      return;
+    }
+    // Snapshot inputs, close the sheet immediately, and let the placeholder
+    // tile show progress while the AI works in the background.
+    const allNotes = [typedNotes.trim(), notes.trim()].filter(Boolean).join('\n\n');
+    setSheet({ visible: false, mapId: null });
+    setSubjectName('');
+    setTypedNotes('');
+    setNotes('');
+    const usedPdf = pdfInfo;
+    setPhotoBase64(null);
+    setPdfInfo(null);
+
+    startGenerationJob({
+      subject,
+      targetMapId: sheet.mapId,
+      typedNotes: allNotes,
+      photoBase64: photoBase64 ?? undefined,
+      pdfDescription: usedPdf?.description,
+    });
+    void refresh(); // pick up the created map row once the job lands it
+  };
+
+  const removeMap = (map: SubjectMap) => {
+    Alert.alert('🗑 DELETE MAP?', `The "${map.subject}" map and all progress will be removed.`, [
+      { text: 'CANCEL', style: 'cancel' },
+      { text: 'DELETE', style: 'destructive', onPress: () => void deleteSubjectMap(map.id).then(refresh) },
+    ]);
+  };
+
+  return (
+    <View style={{ flex: 1, backgroundColor: C.mossDeep }}>
+      {/* Forest border framing */}
+      <View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 54, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-around', overflow: 'hidden' }}>
+        {Array.from({ length: 7 }, (_, i) => (
+          <AutumnTree key={i} scale={0.9} />
+        ))}
+      </View>
+      <View style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: 44, flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-around', overflow: 'hidden' }}>
+        {Array.from({ length: 7 }, (_, i) => (
+          <MossBush key={i} scale={1.2} />
+        ))}
+      </View>
+
+      {/* Header banner + plus button (parchment plaque) */}
+      <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 64, paddingHorizontal: 16 }}>
+        <View style={{ flex: 1, backgroundColor: C.parchment, borderWidth: 4, borderColor: C.umberOutline, paddingVertical: 12, alignItems: 'center' }}>
+          <Text style={{ fontFamily: 'monospace', fontSize: 22, fontWeight: '700', color: C.signText, letterSpacing: 2 }}>
+            CHOOSE MAP
+          </Text>
+        </View>
+        <Pressable
+          onPress={() => setSheet({ visible: true, mapId: null })}
+          style={{
+            marginLeft: 12,
+            width: 52,
+            height: 52,
+            backgroundColor: C.goldActive,
+            borderWidth: 4,
+            borderColor: C.umberOutline,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <Text style={{ fontFamily: 'monospace', fontSize: 26, fontWeight: '700', color: C.signText }}>+</Text>
+        </Pressable>
+      </View>
+
+      {/* 2-column map grid (+ background generation tiles) */}
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' }}>
+          {/* downloading-app style placeholder tiles */}
+          {jobs.map((job) => (
+            <View key={job.id} style={{ width: '48%', marginBottom: 18 }}>
+              <Pressable
+                onPress={() => {
+                  if (job.status === 'error') retryGenerationJob(job.id);
+                }}
+                style={{
+                  height: 150,
+                  backgroundColor: C.treeBark,
+                  borderWidth: 4,
+                  borderColor: C.umberOutline,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  overflow: 'hidden',
+                }}
+              >
+                <DownloadingOverlay progress={job.progress} statusText={job.statusText} failed={job.status === 'error'} />
+                <View style={{ position: 'absolute', top: 6, left: 6, opacity: 0.5 }}>
+                  <AutumnTree scale={0.55} />
+                </View>
+              </Pressable>
+              <View style={{ backgroundColor: job.status === 'error' ? C.bossRed : C.parchment, borderWidth: 3, borderColor: C.umberOutline, paddingVertical: 5, alignItems: 'center' }}>
+                <Text style={{ fontFamily: 'monospace', fontSize: 14, fontWeight: '700', color: job.status === 'error' ? C.pathCream : C.signText }} numberOfLines={1}>
+                  {job.status === 'error' ? '⚠️ Tap to retry' : `⏳ ${job.subject}`}
+                </Text>
+              </View>
+            </View>
+          ))}
+
+          {/* real subject maps */}
+          {maps.map((map, i) => {
+            const tint = SUBJECT_TINTS[i % SUBJECT_TINTS.length];
+            const done = map.chapters.filter((c) => c.bossDefeated).length;
+            return (
+              <View key={map.id} style={{ width: '48%', marginBottom: 18 }}>
+                <Pressable
+                  onLongPress={() => removeMap(map)}
+                  onPress={() => onOpenMap(map)}
+                  style={{
+                    height: 150,
+                    backgroundColor: tint,
+                    borderWidth: 4,
+                    borderColor: C.umberOutline,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    overflow: 'hidden',
+                  }}
+                >
+                  <View style={{ position: 'absolute', top: 6, left: 6 }}>
+                    <AutumnTree scale={0.55} />
+                  </View>
+                  <View style={{ position: 'absolute', bottom: 10, right: 8 }}>
+                    <Pond width={54} />
+                  </View>
+                  <View style={{ position: 'absolute', bottom: 8, left: 8 }}>
+                    <PlayerAvatar size={30} />
+                  </View>
+                  <View style={{ backgroundColor: 'rgba(59,34,22,0.35)', paddingVertical: 3, paddingHorizontal: 8 }}>
+                    <Text style={{ fontFamily: 'monospace', fontSize: 11, fontWeight: '700', color: C.pathCream }}>
+                      {done}/{map.chapters.length} 👑
+                    </Text>
+                  </View>
+                </Pressable>
+                <View style={{ backgroundColor: C.parchment, borderWidth: 3, borderColor: C.umberOutline, paddingVertical: 5, alignItems: 'center' }}>
+                  <Text style={{ fontFamily: 'monospace', fontSize: 14, fontWeight: '700', color: C.signText }} numberOfLines={1}>
+                    {map.subject}
+                  </Text>
+                </View>
+              </View>
+            );
+          })}
+        </View>
+      </ScrollView>
+
+      {/* Upload sheet (new map or append chapters) */}
+      <Modal visible={sheet.visible} transparent animationType="slide">
+        <View style={{ flex: 1, backgroundColor: 'rgba(20,10,4,0.9)', justifyContent: 'flex-end' }}>
+          <View style={{ backgroundColor: C.parchment, borderWidth: 4, borderColor: C.umberOutline, padding: 16 }}>
+            <Text style={{ fontFamily: 'monospace', fontSize: 16, fontWeight: '700', color: C.signText, marginBottom: 10 }}>
+              {sheet.mapId ? '➕ ADD CHAPTERS TO MAP' : '🗺 NEW SUBJECT MAP'}
+            </Text>
+            {!sheet.mapId ? (
+              <TextInput
+                value={subjectName}
+                onChangeText={setSubjectName}
+                placeholder="Subject name (e.g. Chinese)"
+                placeholderTextColor={C.timberDeep}
+                style={{
+                  fontFamily: 'monospace',
+                  fontSize: 14,
+                  backgroundColor: '#FFF7E6',
+                  borderWidth: 3,
+                  borderColor: C.timberDeep,
+                  color: C.signText,
+                  padding: 10,
+                  marginBottom: 10,
+                }}
+              />
+            ) : null}
+            <TextInput
+              value={typedNotes}
+              onChangeText={setTypedNotes}
+              multiline
+              placeholder="Paste textbook chapter content here..."
+              placeholderTextColor={C.timberDeep}
+              style={{
+                fontFamily: 'monospace',
+                fontSize: 13,
+                minHeight: 80,
+                textAlignVertical: 'top',
+                backgroundColor: '#FFF7E6',
+                borderWidth: 3,
+                borderColor: C.timberDeep,
+                color: C.signText,
+                padding: 10,
+                marginBottom: 10,
+              }}
+            />
+            <View style={{ flexDirection: 'row', marginBottom: 10 }}>
+              <View style={{ flex: 1, marginRight: 6 }}>
+                <PixelButton label="📄 PICK PDF" onPress={pickPdf} color={C.timber} textStyle={{ color: C.signText }} style={{ marginBottom: 0 }} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <PixelButton label="📷 SNAP PAGE" onPress={snapPhoto} color={C.timber} textStyle={{ color: C.signText }} style={{ marginBottom: 0 }} />
+              </View>
+            </View>
+            {pdfInfo ? <Text style={{ fontFamily: 'monospace', fontSize: 12, color: C.signText, marginBottom: 6 }}>📄 {pdfInfo.description}</Text> : null}
+            {photoBase64 ? <Text style={{ fontFamily: 'monospace', fontSize: 12, color: C.signText, marginBottom: 6 }}>📷 Textbook photo attached</Text> : null}
+            <View style={{ flexDirection: 'row' }}>
+              <View style={{ flex: 1, marginRight: 6 }}>
+                <PixelButton
+                  label="✕ CANCEL"
+                  onPress={() => setSheet({ visible: false, mapId: null })}
+                  color={C.pathDeep}
+                  textStyle={{ color: C.signText }}
+                  style={{ marginBottom: 0 }}
+                />
+              </View>
+              <View style={{ flex: 2 }}>
+                <PixelButton
+                  label="⚒️ FORGE IN BACKGROUND"
+                  onPress={confirmUpload}
+                  color={C.goldActive}
+                  style={{ marginBottom: 0 }}
+                />
+              </View>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
+/** Dismiss a finished job tile explicitly (exported for future UI controls). */
+export { dismissGenerationJob };

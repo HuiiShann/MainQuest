@@ -21,7 +21,7 @@ import {
   updateProfile,
 } from './src/services/storageService';
 import { ChildQuestScreen } from './src/screens/ChildQuestScreen';
-import { TextbookNpcScreen } from './src/screens/TextbookNpcScreen';
+import { StoryNavigator } from './src/components/story/StoryNavigator';
 import { ChildRewardStoreScreen } from './src/screens/ChildRewardStoreScreen';
 import { ChildLogsScreen } from './src/screens/ChildLogsScreen';
 import { ChildSettingsScreen } from './src/screens/ChildSettingsScreen';
@@ -126,6 +126,8 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
   const [dailyLimitMins, setDailyLimitMins] = useState(60);
   const [pinModalVisible, setPinModalVisible] = useState(false);
   const [childTab, setChildTab] = useState<ChildTab>('dashboard');
+  /** STORY tab hides the bottom pixel nav while inside a map (Sketch 2). */
+  const [storyNavVisible, setStoryNavVisible] = useState(true);
   const [parentTab, setParentTab] = useState<ParentTab>('dashboard');
   const [ready, setReady] = useState(false);
 
@@ -363,7 +365,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
           ) : childTab === 'timer' ? (
             <ChildQuestScreen childName={childName} dailyLimitMins={dailyLimitMins} view="timer" />
           ) : childTab === 'story' ? (
-            <TextbookNpcScreen />
+            <StoryNavigator onNavVisibilityChange={setStoryNavVisible} />
           ) : childTab === 'reward' ? (
             <ChildRewardStoreScreen />
           ) : childTab === 'logs' ? (
@@ -386,7 +388,9 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
         {role === 'child' && ['dashboard', 'story', 'timer'].includes(childTab) ? <ChildQuickActions /> : null}
       </View>
 
-      {/* Bottom pixel navigation — six tabs in Child Mode, five in Parent Mode, game-sized touch targets */}
+      {/* Bottom pixel navigation — six tabs in Child Mode, five in Parent Mode, game-sized touch targets.
+          Hidden while the child is inside a STORY map for a focused full-screen view. */}
+      {!(role === 'child' && childTab === 'story' && !storyNavVisible) ? (
       <View
         style={{
           flexDirection: 'row',
@@ -453,6 +457,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
           );
         })}
       </View>
+      ) : null}
 
       {/* Parent PIN gate */}
       <RolePinModal
