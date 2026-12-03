@@ -51,7 +51,7 @@ export function PixelBarChart({
           const height = Math.max(4, Math.round(proportion * maxBarHeight));
           const cellColor = item.alert ? alertBarColor : barColor;
           return (
-            <View key={`${items.length > 10 ? item.label.slice(-2) : item.label}-${index}`} style={{ flex: 1, alignItems: 'center', marginHorizontal: 1 }}>
+            <View key={`bar-${index}`} style={{ flex: 1, alignItems: 'center', marginHorizontal: 1 }}>
               <Text
                 style={{
                   fontFamily: theme.typography.mono,
@@ -80,7 +80,7 @@ export function PixelBarChart({
       </View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 2 }}>
         {items.map((item, index) => (
-          <View key={`${items.length > 10 ? item.label.slice(-2) : item.label}-label-${index}`} style={{ flex: 1, alignItems: 'center', marginHorizontal: 1 }}>
+          <View key={`bar-label-${index}`} style={{ flex: 1, alignItems: 'center', marginHorizontal: 1 }}>
             <Text
               style={{
                 fontFamily: theme.typography.mono,

@@ -386,7 +386,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
         {role === 'child' && ['dashboard', 'story', 'timer'].includes(childTab) ? <ChildQuickActions /> : null}
       </View>
 
-      {/* Bottom pixel navigation — 5 tabs per role, game-sized touch targets */}
+      {/* Bottom pixel navigation — six tabs in Child Mode, five in Parent Mode, game-sized touch targets */}
       <View
         style={{
           flexDirection: 'row',
