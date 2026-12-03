@@ -377,19 +377,9 @@ export function PomodoroShieldView({
     setScene('hub');
   };
 
+  // In-app abandon confirm on every platform (web Alert is a no-op).
   const promptAbandon = () => {
-    if (Platform.OS === 'web') {
-      setConfirmAbandon(true);
-      return;
-    }
-    Alert.alert(
-      'ABANDON FOCUS SHIELD?',
-      'Stopping early forfeits the 30-min coin reward for this session.',
-      [
-        { text: 'STAY FOCUSED', style: 'cancel' },
-        { text: 'END SESSION', style: 'destructive', onPress: () => void abandonPomodoro() },
-      ],
-    );
+    setConfirmAbandon(true);
   };
 
   const enterGameTime = () => {

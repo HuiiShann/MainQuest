@@ -10,6 +10,7 @@ import {
   usePixelStyles,
 } from '../components/PixelCard';
 import { PixelCoin } from '../components/PixelCoin';
+import { PixelConfirmModal } from '../components/PixelConfirmModal';
 import { PomodoroShieldView } from '../components/PomodoroShieldView';
 import { useAppTheme } from '../theme/ThemeContext';
 import { Quest } from '../types/database';
@@ -374,23 +375,10 @@ export const ChildQuestScreen = function ChildQuestScreen(
     Alert.alert('QUEST UPDATED', 'Your quest has been reforged.');
   };
 
+  /** Quest pending deletion confirmation (in-app modal — web Alert is a no-op). */
+  const [pendingDeleteQuest, setPendingDeleteQuest] = useState<Quest | null>(null);
   const confirmDeleteQuest = (quest: Quest) => {
-    Alert.alert(
-      'DELETE QUEST?',
-      `"${quest.title.slice(0, 60)}" will be removed permanently.`,
-      [
-        { text: 'CANCEL', style: 'cancel' },
-        {
-          text: 'DELETE',
-          style: 'destructive',
-          onPress: async () => {
-            clearStagedProofs(quest.id);
-            await deleteQuest(quest.id);
-            await refresh();
-          },
-        },
-      ],
-    );
+    setPendingDeleteQuest(quest);
   };
 
   const verifiedCount = quests.filter((q) => q.status === 'verified').length;
@@ -802,13 +790,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
                                   <PixelButton
                                     icon="camera"
                                     label="ADD PROOF"
-                                    onPress={() =>
-                                      Alert.alert('ADD PROOF', 'How do you want to capture it?', [
-                                        { text: 'CANCEL', style: 'cancel' },
-                                        { text: 'TAKE PHOTO', onPress: () => snapProof(quest) },
-                                        { text: 'FROM GALLERY', onPress: () => pickProofFromLibrary(quest) },
-                                      ])
-                                    }
+                                    onPress={() => setExpandedQuestId(quest.id)}
                                     color={theme.colors.slotSurface}
                                     textStyle={{ color: theme.colors.textPrimary }}
                                     disabled={busy}
@@ -829,6 +811,28 @@ export const ChildQuestScreen = function ChildQuestScreen(
       </PixelCard>
 
       {/* Focus & game-time view now lives in PomodoroShieldView */}
+
+      {/* Delete-quest confirm (in-app — web Alert is a no-op) */}
+      <PixelConfirmModal
+        visible={pendingDeleteQuest !== null}
+        title="DELETE QUEST?"
+        message={pendingDeleteQuest ? `"${pendingDeleteQuest.title.slice(0, 60)}" will be removed permanently.` : ''}
+        confirmLabel="DELETE"
+        cancelLabel="CANCEL"
+        destructive
+        onConfirm={() => {
+          const target = pendingDeleteQuest;
+          setPendingDeleteQuest(null);
+          if (target) {
+            void (async () => {
+              clearStagedProofs(target.id);
+              await deleteQuest(target.id);
+              await refresh();
+            })();
+          }
+        }}
+        onCancel={() => setPendingDeleteQuest(null)}
+      />
     </ScrollView>
   );
 }

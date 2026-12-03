@@ -12,6 +12,7 @@ import { usePixelStyles, PixelButton,
 import { AppTheme } from '../theme/pixelDarkTheme';
 import { useAppTheme } from '../theme/ThemeContext';
 import { ChapterRoadmap } from '../components/ChapterRoadmap';
+import { PixelConfirmModal } from '../components/PixelConfirmModal';
 import { NpcChapter, NpcQuestion, NpcSubject } from '../types/database';
 import { GeneratedNpcStage, generateNpcStage } from '../services/ilmuAi';
 import { addChapter, loadAppData, markChapterCleared } from '../services/storageService';
@@ -203,12 +204,10 @@ export function TextbookNpcScreen() {
   };
 
   // Leaving mid-battle discards progress — confirm before closing.
+  const [confirmExitVisible, setConfirmExitVisible] = useState(false);
   const confirmExitBattle = () => {
     if (!battle) return;
-    Alert.alert('LEAVE BATTLE?', 'Progress in this battle will not be saved.', [
-      { text: 'KEEP FIGHTING', style: 'cancel' },
-      { text: 'LEAVE', style: 'destructive', onPress: () => setBattle(null) },
-    ]);
+    setConfirmExitVisible(true);
   };
 
   const currentQuestion = battle ? battle.chapter.questions[battle.questionIndex] : null;
@@ -399,6 +398,21 @@ export function TextbookNpcScreen() {
           </View>
         </Modal>
       ) : null}
+
+      {/* Leave-battle confirm (in-app — web Alert is a no-op) */}
+      <PixelConfirmModal
+        visible={confirmExitVisible}
+        title="LEAVE BATTLE?"
+        message="Progress in this battle will not be saved."
+        confirmLabel="LEAVE"
+        cancelLabel="KEEP FIGHTING"
+        destructive
+        onConfirm={() => {
+          setConfirmExitVisible(false);
+          setBattle(null);
+        }}
+        onCancel={() => setConfirmExitVisible(false)}
+      />
     </ScrollView>
   );
 }
