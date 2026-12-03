@@ -476,7 +476,10 @@ export const ChildQuestScreen = function ChildQuestScreen(
 
       {/* 2x2 stat grid — tappable: quests→log, timer→TIMER tab, streak→check-in, coins→store.
           Rendered as two fixed rows of two flex:1 tiles so the grid can never
-          collapse to one column on narrow screens (percentage + gap overflow). */}
+          collapse to one column on narrow screens (percentage + gap overflow).
+          All four tiles share the same fixed row height so the grid stays
+          perfectly aligned; each tile's bottom row (HudBar, "Check in" or
+          "Spend") sits in a same-height tray. */}
       {[
         [hudStats[0], hudStats[1]],
         [hudStats[2], null],
@@ -504,7 +507,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
                   ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null),
                 })}
               >
-                <Panel style={{ marginBottom: 0 }}>
+                <Panel style={{ marginBottom: 0, minHeight: 132 }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                     <Slot size={44}>{stat.hudIcon}</Slot>
                     <View style={{ flex: 1 }}>
@@ -512,8 +515,18 @@ export const ChildQuestScreen = function ChildQuestScreen(
                       <Text style={typeStyles.muted}>{stat.label}</Text>
                     </View>
                   </View>
-                  <View style={{ marginTop: 10 }}>
-                    <HudBar value={stat.value_num} max={Math.max(stat.max, 1)} color={stat.barColor} />
+                  <View style={{ marginTop: 10, minHeight: 48, justifyContent: 'center' }}>
+                    {stat.kind === 'streak' ? (
+                      /* Check-in trigger aligned with the streak flow */
+                      <HudButton
+                        label="Check in"
+                        variant="gold"
+                        onPress={() => setCheckInModalVisible(true)}
+                        style={{}}
+                      />
+                    ) : (
+                      <HudBar value={stat.value_num} max={Math.max(stat.max, 1)} color={stat.barColor} />
+                    )}
                   </View>
                 </Panel>
               </Pressable>
@@ -530,7 +543,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
                   ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null),
                 })}
               >
-                <Panel style={{ marginBottom: 0 }}>
+                <Panel style={{ marginBottom: 0, minHeight: 132 }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                     <Slot size={44}>
                       <AnimatedPixelCoin size={26} />
@@ -540,8 +553,8 @@ export const ChildQuestScreen = function ChildQuestScreen(
                       <Text style={typeStyles.muted}>Coins</Text>
                     </View>
                   </View>
-                  <View style={{ marginTop: 10 }}>
-                    <HudButton label="Spend Coins" variant="gold" onPress={() => onNavigateToReward?.()} style={{}} />
+                  <View style={{ marginTop: 10, minHeight: 48, justifyContent: 'center' }}>
+                    <HudButton label="Spend" variant="gold" onPress={() => onNavigateToReward?.()} style={{}} />
                   </View>
                 </Panel>
               </Pressable>
@@ -553,8 +566,14 @@ export const ChildQuestScreen = function ChildQuestScreen(
       {/* Quest Forge — homework input + forge actions */}
       <Panel style={{ marginBottom: 0 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-          <Text style={typeStyles.sectionTitle}>Quest Forge</Text>
-          <Text style={typeStyles.muted}>AI Forge</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <PixelIcon name="sword" size={16} />
+            <Text style={typeStyles.sectionTitle}>Quest Forge</Text>
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <PixelIcon name="wizard" size={16} />
+            <Text style={typeStyles.muted}>AI Forge</Text>
+          </View>
         </View>
         <TextInput
           value={homeworkInput}
@@ -613,6 +632,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
             <HudButton
               label={generating ? 'FORGING…' : 'Add Quest'}
               variant="secondary"
+              icon={<PixelIcon name="camera" size={16} />}
               onPress={snapHomeworkList}
             />
           </View>
@@ -620,6 +640,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
             <HudButton
               label={generating ? 'FORGING…' : 'Forge Quests'}
               variant="primary"
+              icon={<PixelIcon name="sword" size={16} />}
               onPress={generateQuests}
               disabled={generating}
             />
@@ -828,7 +849,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
                             >
                               <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
                                 <Slot size={46} style={{ marginRight: 8 }}>
-                                  {subj === 'Math' ? <IconBook size={26} /> : subj === 'Science' ? <IconFlask size={26} /> : subj === 'English' ? <IconScroll size={26} /> : <AnimatedPixelGem size={26} />}
+                                  {subj === 'Math' ? <IconBook size={26} /> : subj === 'Science' ? <IconFlask size={26} /> : subj === 'English' ? <IconScroll size={26} /> : <PixelIcon name="sword" size={26} />}
                                 </Slot>
                                 <View style={{ flex: 1 }}>
                                   <Text style={[typeStyles.questTitle, { flex: 1 }]} numberOfLines={2}>
@@ -919,16 +940,18 @@ export const ChildQuestScreen = function ChildQuestScreen(
                                 <View style={{ flexDirection: 'row', marginTop: 10, gap: 12 }}>
                                   <View style={{ flex: 1 }}>
                                     <HudButton
-                                      label={snappingQuestId === quest.id ? 'Snapping…' : 'Snap Proof'}
+                                      label={snappingQuestId === quest.id ? 'Opening…' : 'Camera'}
                                       variant="secondary"
+                                      icon={<PixelIcon name="camera" size={16} />}
                                       onPress={() => snapProof(quest)}
                                       disabled={busy}
                                     />
                                   </View>
                                   <View style={{ flex: 1 }}>
                                     <HudButton
-                                      label={pickingQuestId === quest.id ? 'Picking…' : 'Pick Photo'}
+                                      label={pickingQuestId === quest.id ? 'Picking…' : 'Gallery'}
                                       variant="secondary"
+                                      icon={<PixelIcon name="photo" size={16} />}
                                       onPress={() => pickProofFromLibrary(quest)}
                                       disabled={busy}
                                     />
@@ -952,11 +975,9 @@ export const ChildQuestScreen = function ChildQuestScreen(
                                     accessibilityLabel={`Edit quest ${quest.title}`}
                                     accessibilityState={{ disabled: busy }}
                                     hitSlop={8}
-                                    style={{ minHeight: 40, justifyContent: 'center' }}
+                                    style={{ minHeight: 40, minWidth: 44, justifyContent: 'center' }}
                                   >
-                                    <Text style={[hudLabelText, { color: busy ? theme.colors.textMuted : theme.colors.textSecondary }]}>
-                                      EDIT
-                                    </Text>
+                                    <Text style={{ fontSize: 18, opacity: busy ? 0.6 : 1 }}>✏</Text>
                                   </Pressable>
                                   <Pressable
                                     onPress={busy ? undefined : () => confirmDeleteQuest(quest)}
@@ -965,11 +986,13 @@ export const ChildQuestScreen = function ChildQuestScreen(
                                     accessibilityLabel={`Delete quest ${quest.title}`}
                                     accessibilityState={{ disabled: busy }}
                                     hitSlop={8}
-                                    style={{ minHeight: 40, justifyContent: 'center' }}
+                                    style={{ minHeight: 40, minWidth: 44, justifyContent: 'center' }}
                                   >
-                                    <Text style={[hudLabelText, { color: busy ? theme.colors.textMuted : colors.danger }]}>
-                                      DELETE
-                                    </Text>
+                                    <PixelIcon
+                                      name="cross"
+                                      size={16}
+                                      style={{ tintColor: busy ? theme.colors.textMuted : colors.danger, opacity: busy ? 0.6 : 1 }}
+                                    />
                                   </Pressable>
                                 </View>
                               </>
@@ -987,7 +1010,6 @@ export const ChildQuestScreen = function ChildQuestScreen(
                                   <HudButton
                                     label="Add Proof"
                                     variant="secondary"
-                                    icon={<PixelIcon name="camera" size={14} />}
                                     onPress={() => setExpandedQuestId(quest.id)}
                                     disabled={busy}
                                   />
