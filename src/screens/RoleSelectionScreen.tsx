@@ -14,14 +14,14 @@ interface RoleSelectionScreenProps {
 }
 
 /**
- * Entry step 2: logo gently fades in centered, glides upward into place, then
- * the tagline types out character-by-character as the role card floats in.
+ * Entry step 2: logo starts centered (continuing from splash) and immediately
+ * glides upward into place, then the tagline types out, pauses 1.5s, and the
+ * role-selection card floats in.
  */
 export function RoleSelectionScreen({ onSelectRole }: RoleSelectionScreenProps) {
   const theme = useAppTheme();
   const { hudLabelText } = usePixelStyles();
 
-  const [logoOpacity] = useState(() => new Animated.Value(0));
   const [logoTranslateY] = useState(() => new Animated.Value(115));
   const [contentOpacity] = useState(() => new Animated.Value(0));
   const [contentTranslateY] = useState(() => new Animated.Value(12));
@@ -32,24 +32,13 @@ export function RoleSelectionScreen({ onSelectRole }: RoleSelectionScreenProps) 
     let delayTimer: ReturnType<typeof setTimeout> | null = null;
     let cancelled = false;
 
-    const anim = Animated.sequence([
-      // 1. Logo slowly fades in (渐显) at the middle of the screen
-      Animated.timing(logoOpacity, {
-        toValue: 1,
-        duration: 850,
-        easing: Easing.out(Easing.quad),
-        useNativeDriver: true,
-      }),
-      Animated.delay(450),
-      // 2. Logo glides upward into its header position
-      Animated.timing(logoTranslateY, {
-        toValue: 0,
-        duration: 750,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-      Animated.delay(120),
-    ]);
+    // 1. Logo immediately glides upward from center into its header position
+    const moveUp = Animated.timing(logoTranslateY, {
+      toValue: 0,
+      duration: 750,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    });
 
     const floatIn = Animated.parallel([
       Animated.timing(contentOpacity, {
@@ -66,9 +55,9 @@ export function RoleSelectionScreen({ onSelectRole }: RoleSelectionScreenProps) 
       }),
     ]);
 
-    anim.start(({ finished }) => {
+    moveUp.start(({ finished }) => {
       if (!finished || cancelled) return;
-      // 3. Type "WHO'S PLAYING TODAY?" one character at a time, wait 1s, then float in the card
+      // 2. Type "WHO'S PLAYING TODAY?" one character at a time, wait 1.5s, then float in the card
       let count = 0;
       typeTimer = setInterval(() => {
         if (cancelled) return;
@@ -79,7 +68,7 @@ export function RoleSelectionScreen({ onSelectRole }: RoleSelectionScreenProps) 
             clearInterval(typeTimer);
             typeTimer = null;
           }
-          // 4. Pause 1.5 seconds before floating in CHOOSE YOUR ROLE
+          // 3. Pause 1.5 seconds before floating in CHOOSE YOUR ROLE
           delayTimer = setTimeout(() => {
             if (!cancelled) floatIn.start();
           }, 1500);
@@ -89,12 +78,12 @@ export function RoleSelectionScreen({ onSelectRole }: RoleSelectionScreenProps) 
 
     return () => {
       cancelled = true;
-      anim.stop();
+      moveUp.stop();
       floatIn.stop();
       if (typeTimer) clearInterval(typeTimer);
       if (delayTimer) clearTimeout(delayTimer);
     };
-  }, [logoOpacity, logoTranslateY, contentOpacity, contentTranslateY]);
+  }, [logoTranslateY, contentOpacity, contentTranslateY]);
 
   const typedTagline = typedCount > 0 ? FULL_TAGLINE.slice(0, typedCount) : ' ';
 
@@ -106,7 +95,6 @@ export function RoleSelectionScreen({ onSelectRole }: RoleSelectionScreenProps) 
           style={{
             alignItems: 'center',
             marginBottom: theme.spacing.xl,
-            opacity: logoOpacity,
             transform: [{ translateY: logoTranslateY }],
           }}
         >

@@ -38,12 +38,6 @@ export function LogoSplashScreen({ onFinished }: LogoSplashScreenProps) {
         }),
       ]),
       Animated.delay(HOLD_MS),
-      Animated.timing(opacity, {
-        toValue: 0,
-        duration: 450,
-        easing: Easing.in(Easing.quad),
-        useNativeDriver: true,
-      }),
     ]);
 
     anim.start(({ finished }) => {
