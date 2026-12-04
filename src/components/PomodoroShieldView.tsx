@@ -225,12 +225,12 @@ export function PomodoroShieldView({
   // Keep screen awake only while in `active` scene and toggle is enabled
   useEffect(() => {
     if (scene === 'active' && keepScreenOn) {
-      void activateKeepAwakeAsync(KEEP_AWAKE_TAG).catch(() => {});
+      void activateKeepAwakeAsync(KEEP_AWAKE_TAG).catch(() => { });
       return () => {
-        void deactivateKeepAwake(KEEP_AWAKE_TAG).catch(() => {});
+        void deactivateKeepAwake(KEEP_AWAKE_TAG).catch(() => { });
       };
     }
-    void deactivateKeepAwake(KEEP_AWAKE_TAG).catch(() => {});
+    void deactivateKeepAwake(KEEP_AWAKE_TAG).catch(() => { });
   }, [scene, keepScreenOn]);
 
   // Restore any in-progress Pomodoro or Game Time session if the app/tab remounts
