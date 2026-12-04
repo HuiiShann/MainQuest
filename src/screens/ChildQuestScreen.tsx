@@ -1,15 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import {
   PixelButton,
-  PixelCard,
   PixelIcon,
   PixelSlot,
   useSubjectTone,
   usePixelStyles,
 } from '../components/PixelCard';
-import { PixelCoin } from '../components/PixelCoin';
 import { PixelConfirmModal } from '../components/PixelConfirmModal';
 import { useNotice } from '../components/PixelNoticeModal';
 import { PomodoroShieldView } from '../components/PomodoroShieldView';
@@ -70,13 +68,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
 ) {
   const theme = useAppTheme();
   const { notice, noticeElement } = useNotice();
-  const { hudTitleText, hudLabelText, hudValueText, bodyText, captionText } = usePixelStyles();
-  const SUBJECT_META: Record<string, { color: string }> = {
-    Math: { color: theme.diamond },
-    English: { color: theme.emerald },
-    Science: { color: theme.enchanted },
-    General: { color: theme.gold },
-  };
+  const { hudLabelText, bodyText, captionText } = usePixelStyles();
   const typeStyles = makeType(theme);
   const subjectTone = useSubjectTone();
   const [coins, setCoins] = useState(0);
