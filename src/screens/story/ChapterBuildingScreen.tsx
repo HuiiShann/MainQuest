@@ -29,14 +29,17 @@ import {
   Checkpoint,
   MonsterAvatar,
   PlayerAvatar,
-  WoodenSign,
 } from '../../components/story/FantasyMapSprites';
 import { JoystickVector, PixelJoystick } from '../../components/story/PixelJoystick';
 import { DwellProgress } from '../../components/story/DwellProgress';
-import { WoodenHeaderBoard } from '../../components/story/WoodenHeaderBoard';
 import {
-  computeWorldMetrics,
-  ScrollableWorldMapBackground,
+  CheckpointSpeechBubble,
+  CheckpointWoodenSign,
+  WoodenHeaderBoard,
+} from '../../components/story/WoodenHeaderBoard';
+import {
+  computeSubchapterWorldMetrics,
+  SubchapterWorldMapBackground,
   WorldPoint,
 } from '../../components/story/ScrollableWorldMap';
 import { StoryChapter, StorySubChapter } from '../../types/story';
@@ -48,7 +51,7 @@ import {
 
 const DWELL_MS = 2000;
 const AVATAR_SPEED_PX = 225;
-const CHECKPOINT_RADIUS_PX = 54;
+const CHECKPOINT_RADIUS_PX = 48;
 const BACK_ARROW_IMG = require('../../../assets/back_arrow_button.png');
 const PARCHMENT_SCROLL_IMG = require('../../../assets/parchment_scroll_pixel8.png');
 
@@ -113,15 +116,16 @@ export function ChapterBuildingScreen({
     };
   }, [mapId, chapter.id]);
 
-  // All sub-chapter nodes + 1 final Boss Gate node along the tall winding trail.
+  // Sub-chapter checkpoints sit directly on the wooden study tables of
+  // subchapterRoadmap.png; Boss Gate sits on the grand green rug at the bottom.
   const metrics = useMemo(
-    () => computeWorldMetrics(windowWidth, subs.length + 1),
+    () => computeSubchapterWorldMetrics(windowWidth, subs.length),
     [windowWidth, subs.length],
   );
-  const subPoints = useMemo(() => metrics.points.slice(0, subs.length), [metrics.points, subs.length]);
+  const subPoints = metrics.points;
   const bossSpot: WorldPoint = useMemo(
-    () => metrics.points[subs.length] ?? { x: Math.round(metrics.worldWidth * 0.5), y: 520 },
-    [metrics.points, metrics.worldWidth, subs.length],
+    () => metrics.bossPoint ?? { x: Math.round(metrics.worldWidth * 0.5), y: metrics.worldHeight - 80 },
+    [metrics.bossPoint, metrics.worldWidth, metrics.worldHeight],
   );
 
   const metricsRef = useRef(metrics);
@@ -348,10 +352,10 @@ export function ChapterBuildingScreen({
             overflow: 'hidden',
           }}
         >
-          {/* Tall pixel-art map background */}
-          <ScrollableWorldMapBackground metrics={metrics} />
+          {/* Cozy library study-hall background (subchapterRoadmap.png) */}
+          <SubchapterWorldMapBackground metrics={metrics} />
 
-          {/* Sub-chapter checkpoints spaced along the vertical trail */}
+          {/* Sub-chapter checkpoints placed directly on the wooden study tables */}
           {subPoints.map((spot, i) => {
             const s = subs[i];
             if (!s) return null;
@@ -364,9 +368,9 @@ export function ChapterBuildingScreen({
                 key={s.id}
                 style={{
                   position: 'absolute',
-                  left: spot.x - 68,
-                  top: spot.y - 46,
-                  width: 136,
+                  left: spot.x - 86,
+                  top: spot.y - 42,
+                  width: 172,
                   alignItems: 'center',
                   zIndex: inZone ? 16 : 10,
                 }}
@@ -376,7 +380,7 @@ export function ChapterBuildingScreen({
                     pointerEvents="none"
                     style={{
                       position: 'absolute',
-                      top: -12,
+                      top: -10,
                       width: CHECKPOINT_RADIUS_PX * 2,
                       height: CHECKPOINT_RADIUS_PX * 2,
                       borderRadius: CHECKPOINT_RADIUS_PX,
@@ -388,53 +392,16 @@ export function ChapterBuildingScreen({
                   />
                 ) : null}
                 {dwell?.subId === s.id ? <DwellProgress progress={dwellProgress} /> : null}
-                <View>
-                  <WoodenSign
-                    label={s.studied ? `${s.label} ✓` : s.label}
-                    color={s.studied ? C.mossLight : C.parchment}
-                    width={78}
-                  />
-                  {darken > 0 ? (
-                    <View
-                      pointerEvents="none"
-                      style={{
-                        position: 'absolute',
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        height: 34,
-                        backgroundColor: C.umberOutline,
-                        opacity: darken,
-                      }}
-                    />
-                  ) : null}
+                <CheckpointWoodenSign
+                  label={s.studied ? `${s.label} ✓` : s.label}
+                  darken={darken}
+                  minWidth={98}
+                />
+                <View style={{ marginTop: 3 }}>
+                  <Checkpoint state={state} size={28} />
                 </View>
-                <View style={{ marginTop: 4 }}>
-                  <Checkpoint state={state} />
-                </View>
-                <View
-                  style={{
-                    marginTop: 5,
-                    maxWidth: 132,
-                    backgroundColor: 'rgba(230,194,138,0.95)',
-                    borderWidth: 2,
-                    borderColor: C.umberOutline,
-                    paddingHorizontal: 7,
-                    paddingVertical: 2,
-                  }}
-                >
-                  <Text
-                    style={{
-                      fontFamily: fonts.px,
-                      fontSize: 10,
-                      fontWeight: '700',
-                      color: C.signText,
-                      textAlign: 'center',
-                    }}
-                    numberOfLines={1}
-                  >
-                    {s.title}
-                  </Text>
+                <View style={{ marginTop: 3 }}>
+                  <CheckpointSpeechBubble text={s.title} />
                 </View>
               </View>
             );

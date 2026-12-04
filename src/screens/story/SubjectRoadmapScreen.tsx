@@ -34,10 +34,14 @@ import * as ImagePicker from 'expo-image-picker';
 import { PixelButton } from '../../components/PixelCard';
 import { FantasyMapColors as C } from '../../theme/storyMapTheme';
 import { fonts } from '../../theme/hudTheme';
-import { Checkpoint, PlayerAvatar, WoodenSign } from '../../components/story/FantasyMapSprites';
+import { Checkpoint, PlayerAvatar } from '../../components/story/FantasyMapSprites';
 import { PixelJoystick, JoystickVector } from '../../components/story/PixelJoystick';
 import { DwellProgress } from '../../components/story/DwellProgress';
-import { WoodenHeaderBoard } from '../../components/story/WoodenHeaderBoard';
+import {
+  CheckpointSpeechBubble,
+  CheckpointWoodenSign,
+  WoodenHeaderBoard,
+} from '../../components/story/WoodenHeaderBoard';
 import {
   computeWorldMetrics,
   ScrollableWorldMapBackground,
@@ -441,9 +445,9 @@ export function SubjectRoadmapScreen({
                 key={ch.id}
                 style={{
                   position: 'absolute',
-                  left: spot.x - 68,
-                  top: spot.y - 46,
-                  width: 136,
+                  left: spot.x - 86,
+                  top: spot.y - 44,
+                  width: 172,
                   alignItems: 'center',
                   zIndex: inZone ? 16 : 10,
                 }}
@@ -468,63 +472,21 @@ export function SubjectRoadmapScreen({
 
                 {dwell?.chapterId === ch.id ? <DwellProgress progress={dwellProgress} /> : null}
 
-                {/* Signboard with smooth 2000ms darkening overlay */}
-                <View>
-                  <WoodenSign
-                    label={ch.bossDefeated ? `${ch.label} 👑` : ch.label}
-                    color={
-                      state === 'active'
-                        ? C.goldActive
-                        : state === 'done'
-                          ? C.mossLight
-                          : C.parchment
-                    }
-                    width={92}
-                  />
-                  {darken > 0 ? (
-                    <View
-                      pointerEvents="none"
-                      style={{
-                        position: 'absolute',
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        height: 34,
-                        backgroundColor: C.umberOutline,
-                        opacity: darken,
-                      }}
-                    />
-                  ) : null}
-                </View>
+                {/* Standable woodenBoard.png signboard with smooth 2000ms darkening */}
+                <CheckpointWoodenSign
+                  label={ch.bossDefeated ? `${ch.label} 👑` : ch.label}
+                  darken={darken}
+                  minWidth={108}
+                />
 
                 <View style={{ marginTop: 4 }}>
                   <Checkpoint state={state} />
                 </View>
 
+                {/* Speech bubble description (short or long PNG with wrapping) */}
                 {plaqueText ? (
-                  <View
-                    style={{
-                      marginTop: 5,
-                      maxWidth: 132,
-                      backgroundColor: 'rgba(230,194,138,0.95)',
-                      borderWidth: 2,
-                      borderColor: C.umberOutline,
-                      paddingHorizontal: 7,
-                      paddingVertical: 2,
-                    }}
-                  >
-                    <Text
-                      style={{
-                        fontFamily: fonts.px,
-                        fontSize: 10,
-                        fontWeight: '700',
-                        color: C.signText,
-                        textAlign: 'center',
-                      }}
-                      numberOfLines={1}
-                    >
-                      {plaqueText}
-                    </Text>
+                  <View style={{ marginTop: 4 }}>
+                    <CheckpointSpeechBubble text={plaqueText} />
                   </View>
                 ) : null}
               </View>
