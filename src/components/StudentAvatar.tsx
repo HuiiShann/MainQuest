@@ -1,6 +1,7 @@
 import React from 'react';
 import { Text, View } from 'react-native';
-import { colors, type } from '../theme/hudTheme';
+import { makeType } from '../theme/hudTheme';
+import { useAppTheme } from '../theme/ThemeContext';
 import {
   AvatarConfig,
   AvatarSprite,
@@ -27,6 +28,8 @@ interface StudentAvatarProps {
  * reference sheet's sliced PNG layers (base body + equipped items).
  */
 export function StudentAvatar({ config, variant = 'male', size = 108, level = 1, showBadge = true }: StudentAvatarProps) {
+  const theme = useAppTheme();
+  const typeStyles = makeType(theme);
   const resolved = config ?? defaultAvatarConfig(variant);
   const base = BASE_SPRITES[resolved.variant];
   // Portrait box ratio 86:98 → height slightly taller than width.
@@ -43,8 +46,8 @@ export function StudentAvatar({ config, variant = 'male', size = 108, level = 1,
           height: frameHeight,
           borderRadius: 9,
           borderWidth: 3,
-          borderColor: colors.cyan,
-          backgroundColor: colors.avatarBg,
+          borderColor: theme.avatarBorder,
+          backgroundColor: theme.avatarBg,
           overflow: 'hidden',
           alignItems: 'center',
           justifyContent: 'flex-end',
@@ -64,8 +67,8 @@ export function StudentAvatar({ config, variant = 'male', size = 108, level = 1,
             marginTop: 6,
           }}
         >
-          <Text style={type.level}>Lv {level}</Text>
-          <Text style={type.muted}>Sprout</Text>
+          <Text style={typeStyles.level}>Lv {level}</Text>
+          <Text style={typeStyles.muted}>Sprout</Text>
         </View>
       ) : null}
     </View>

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { HudButton } from './hud';
-import { colors, type } from '../theme/hudTheme';
+import { makeType } from '../theme/hudTheme';
 import { usePixelStyles } from './PixelCard';
 import {
   AVATAR_CATEGORIES,
@@ -31,6 +31,7 @@ interface AvatarCustomizerModalProps {
  */
 export function AvatarCustomizerModal({ visible, config, onClose, onSave }: AvatarCustomizerModalProps) {
   const theme = useAppTheme();
+  const typeStyles = makeType(theme);
   const { captionText } = usePixelStyles();
   const [draft, setDraft] = useState<AvatarConfig>(config);
   const [activeCategory, setActiveCategory] = useState<AvatarCategory>('head');
@@ -63,16 +64,16 @@ export function AvatarCustomizerModal({ visible, config, onClose, onSave }: Avat
       <View
         style={{
           flex: 1,
-          backgroundColor: colors.overlayScrim,
+          backgroundColor: theme.overlayScrim,
           justifyContent: 'center',
           padding: theme.spacing.md,
         }}
       >
         <View
           style={{
-            backgroundColor: colors.panel,
+            backgroundColor: theme.panel,
             borderWidth: 2,
-            borderColor: colors.border,
+            borderColor: theme.border,
             borderRadius: 10,
             maxHeight: '92%',
             overflow: 'hidden',
@@ -87,11 +88,11 @@ export function AvatarCustomizerModal({ visible, config, onClose, onSave }: Avat
               paddingHorizontal: theme.spacing.md,
               paddingVertical: theme.spacing.sm,
               borderBottomWidth: 2,
-              borderBottomColor: colors.borderSoft,
+              borderBottomColor: theme.borderSoft,
             }}
           >
-            <Text style={type.sectionTitle}>CUSTOMIZE AVATAR</Text>
-            <Text style={type.muted}>DRESS-UP</Text>
+            <Text style={typeStyles.sectionTitle}>CUSTOMIZE AVATAR</Text>
+            <Text style={typeStyles.muted}>DRESS-UP</Text>
           </View>
 
           <ScrollView nestedScrollEnabled contentContainerStyle={{ padding: theme.spacing.md, gap: 12 }}>
@@ -103,8 +104,8 @@ export function AvatarCustomizerModal({ visible, config, onClose, onSave }: Avat
                   height: previewHeight + 24,
                   borderRadius: 9,
                   borderWidth: 3,
-                  borderColor: colors.cyan,
-                  backgroundColor: colors.avatarBg,
+                  borderColor: theme.primary,
+                  backgroundColor: theme.avatarBg,
                   alignItems: 'center',
                   justifyContent: 'center',
                 }}
@@ -112,7 +113,7 @@ export function AvatarCustomizerModal({ visible, config, onClose, onSave }: Avat
                 <AvatarSprite config={draft} height={previewHeight} />
               </View>
               <View style={{ flex: 1, gap: 10 }}>
-                <Text style={[captionText, { color: theme.colors.textMuted }]}>
+                <Text style={[captionText, { color: theme.textMuted }]}>
                   Tap an item to try it on instantly.
                 </Text>
                 <HudButton
@@ -141,12 +142,12 @@ export function AvatarCustomizerModal({ visible, config, onClose, onSave }: Avat
                       paddingVertical: 6,
                       borderRadius: 7,
                       borderWidth: 2,
-                      borderColor: active ? colors.cyan : colors.border,
-                      backgroundColor: active ? colors.navActiveBg : colors.slot,
+                      borderColor: active ? theme.primary : theme.border,
+                      backgroundColor: active ? theme.navActiveBg : theme.slot,
                     }}
                   >
-                    <Text style={[type.nav, { color: active ? colors.cyanLight : colors.textMuted }]}>{cat.label}</Text>
-                    <Text style={{ fontSize: 9, color: equipped ? colors.goldText : colors.textMuted }}>{cat.cn}</Text>
+                    <Text style={[typeStyles.nav, { color: active ? theme.textHeading : theme.textMuted }]}>{cat.label}</Text>
+                    <Text style={{ fontSize: 9, color: equipped ? theme.goldText : theme.textMuted }}>{cat.cn}</Text>
                   </Pressable>
                 );
               })}
@@ -161,7 +162,7 @@ export function AvatarCustomizerModal({ visible, config, onClose, onSave }: Avat
                 onPress={() => equip(activeCategory, 'none')}
                 theme={theme}
               >
-                <Text style={[type.muted, { fontSize: 10 }]}>—</Text>
+                <Text style={[typeStyles.muted, { fontSize: 10 }]}>—</Text>
               </ItemSlot>
               {items.map((item) => (
                 <ItemSlot
@@ -189,7 +190,7 @@ export function AvatarCustomizerModal({ visible, config, onClose, onSave }: Avat
               paddingTop: theme.spacing.sm,
               paddingBottom: theme.spacing.md,
               borderTopWidth: 2,
-              borderTopColor: colors.borderSoft,
+              borderTopColor: theme.borderSoft,
             }}
           >
             <View style={{ flex: 1 }}>
@@ -218,6 +219,7 @@ function ItemSlot({
   children: React.ReactNode;
   theme: ReturnType<typeof useAppTheme>;
 }) {
+  const typeStyles = makeType(theme);
   return (
     <Pressable
       onPress={onPress}
@@ -231,8 +233,8 @@ function ItemSlot({
           height: 54,
           borderRadius: 7,
           borderWidth: 2,
-          borderColor: selected ? colors.cyan : colors.border,
-          backgroundColor: colors.slot,
+          borderColor: selected ? theme.primary : theme.border,
+          backgroundColor: theme.slot,
           alignItems: 'center',
           justifyContent: 'center',
         }}
@@ -242,8 +244,8 @@ function ItemSlot({
       <Text
         numberOfLines={1}
         style={[
-          type.muted,
-          { fontSize: 9, textAlign: 'center', marginTop: 3, color: selected ? colors.cyanLight : theme.colors.textMuted },
+          typeStyles.muted,
+          { fontSize: 9, textAlign: 'center', marginTop: 3, color: selected ? theme.textHeading : theme.textMuted },
         ]}
       >
         {label}

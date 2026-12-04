@@ -179,16 +179,16 @@ export function ParentDashboardScreen({
       ref={(r: ScrollViewInstance | null) => {
         scrollRef.current = r;
       }}
-      style={{ flex: 1, backgroundColor: theme.colors.canvas }}
+      style={{ flex: 1, backgroundColor: theme.canvas }}
       contentContainerStyle={{ padding: theme.spacing.md }}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={pullToRefresh} tintColor={theme.colors.diamond} />}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={pullToRefresh} tintColor={theme.diamond} />}
     >
       {/* Today's monitor */}
       {activeSection === 'dashboard' ? (
         <PixelCard
           title="TODAY'S MONITOR"
           badge={overtime ? 'OVERTIME ALERT' : 'WITHIN LIMITS'}
-          badgeColor={overtime ? theme.colors.redstone : theme.colors.emerald}
+          badgeColor={overtime ? theme.redstone : theme.emerald}
         >
           <PixelSlot>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -198,7 +198,7 @@ export function ParentDashboardScreen({
                   style={[
                     hudValueText,
                     {
-                      color: overtime ? theme.colors.redstone : theme.colors.diamond,
+                      color: overtime ? theme.redstone : theme.diamond,
                     },
                   ]}
                 >
@@ -207,7 +207,7 @@ export function ParentDashboardScreen({
               </View>
               <View>
                 <Text style={hudLabelText}>EARNED ALLOWANCE</Text>
-                <Text style={[hudValueText, { color: theme.colors.gold }]}>{dailyLimitMins} min</Text>
+                <Text style={[hudValueText, { color: theme.gold }]}>{dailyLimitMins} min</Text>
               </View>
             </View>
             {/* Single usage bar: used part fills diamond, remaining shows as the
@@ -218,16 +218,16 @@ export function ParentDashboardScreen({
                   flexDirection: 'row',
                   height: 12,
                   borderWidth: 1,
-                  borderColor: theme.colors.outline,
+                  borderColor: theme.outline,
                 }}
               >
                 {!overtime ? (
                   <>
                     {/* Segments render only when non-empty: 0 min shows no
                         diamond sliver, exactly-at-limit shows no empty sliver. */}
-                    {gameMinutes > 0 ? <View style={{ flex: gameMinutes, backgroundColor: theme.colors.diamond }} /> : null}
+                    {gameMinutes > 0 ? <View style={{ flex: gameMinutes, backgroundColor: theme.diamond }} /> : null}
                     {dailyLimitMins - gameMinutes > 0 ? (
-                      <View style={{ flex: dailyLimitMins - gameMinutes, backgroundColor: theme.colors.slotSurface }} />
+                      <View style={{ flex: dailyLimitMins - gameMinutes, backgroundColor: theme.slotSurface }} />
                     ) : null}
                   </>
                 ) : (
@@ -235,13 +235,13 @@ export function ParentDashboardScreen({
                     <View
                       style={{
                         flex: dailyLimitMins,
-                        backgroundColor: theme.colors.diamond,
+                        backgroundColor: theme.diamond,
                       }}
                     />
                     <View
                       style={{
                         flex: Math.max(gameMinutes - dailyLimitMins, 1),
-                        backgroundColor: theme.colors.redstone,
+                        backgroundColor: theme.redstone,
                       }}
                     />
                   </>
@@ -256,7 +256,7 @@ export function ParentDashboardScreen({
                   top: -3,
                   bottom: -3,
                   width: 2,
-                  backgroundColor: theme.colors.gold,
+                  backgroundColor: theme.gold,
                   ...(limitNotchPct >= 100 ? { right: 0 } : { left: `${limitNotchPct}%`, marginLeft: -1 }),
                 }}
               />
@@ -271,7 +271,7 @@ export function ParentDashboardScreen({
             <PixelSlot>
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                 <PixelIcon name="shield" size={16} style={{ marginRight: theme.spacing.xs }} />
-                <Text style={[hudLabelText, { color: theme.colors.gold, flex: 1 }]}>
+                <Text style={[hudLabelText, { color: theme.gold, flex: 1 }]}>
                   USAGE ACCESS NEEDED
                 </Text>
               </View>
@@ -283,7 +283,7 @@ export function ParentDashboardScreen({
                 onPress={() => {
                   void openUsageAccessSettings();
                 }}
-                color={theme.colors.gold}
+                color={theme.gold}
                 style={{ marginBottom: 0 }}
               />
             </PixelSlot>
@@ -300,14 +300,14 @@ export function ParentDashboardScreen({
                     alignItems: 'center',
                     paddingVertical: theme.spacing.xs,
                     borderTopWidth: idx > 0 ? 1 : 0,
-                    borderTopColor: theme.colors.outline,
+                    borderTopColor: theme.outline,
                   }}
                 >
                   <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                     <PixelIcon name="controller" size={14} style={{ marginRight: theme.spacing.xs }} />
                     <Text style={bodyText}>{log.app_name}</Text>
                   </View>
-                  <Text style={[bodyText, { color: theme.colors.gold }]}>{log.minutes_used}m</Text>
+                  <Text style={[bodyText, { color: theme.gold }]}>{log.minutes_used}m</Text>
                 </View>
               ))}
             </PixelSlot>
@@ -323,7 +323,7 @@ export function ParentDashboardScreen({
             >
               <Text style={hudLabelText}>QUESTS</Text>
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <Text style={[hudLabelText, { color: theme.colors.emerald }]}>
+                <Text style={[hudLabelText, { color: theme.emerald }]}>
                   {verified.length}/{quests.length}
                 </Text>
                 <PixelIcon name="check" size={12} style={{ marginLeft: 4 }} />
@@ -352,9 +352,9 @@ export function ParentDashboardScreen({
                         flexDirection: 'row',
                         justifyContent: 'space-between',
                         alignItems: 'center',
-                        backgroundColor: pressed ? theme.colors.cardSurface : theme.colors.canvas,
+                        backgroundColor: pressed ? theme.cardSurface : theme.canvas,
                         borderWidth: 1,
-                        borderColor: hasProof ? theme.colors.diamondDeep : theme.colors.outline,
+                        borderColor: hasProof ? theme.diamondDeep : theme.outline,
                         paddingHorizontal: theme.spacing.sm,
                         paddingVertical: theme.spacing.xs,
                         marginTop: theme.spacing.xs,
@@ -371,10 +371,10 @@ export function ParentDashboardScreen({
                                 flex: 1,
                                 color:
                                   q.status === 'verified'
-                                    ? theme.colors.emerald
+                                    ? theme.emerald
                                     : q.status === 'rejected'
-                                      ? theme.colors.redstone
-                                      : theme.colors.gold,
+                                      ? theme.redstone
+                                      : theme.gold,
                               },
                             ]}
                             numberOfLines={2}
@@ -389,9 +389,9 @@ export function ParentDashboardScreen({
                             marginTop: 3,
                           }}
                         >
-                          <Text style={[hudLabelText, { color: theme.colors.textMuted, marginRight: 5 }]}>{q.subject} ·</Text>
+                          <Text style={[hudLabelText, { color: theme.textMuted, marginRight: 5 }]}>{q.subject} ·</Text>
                           <PixelCoin size={11} style={{ marginRight: 3 }} />
-                          <Text style={[hudLabelText, { color: theme.colors.textMuted }]}>
+                          <Text style={[hudLabelText, { color: theme.textMuted }]}>
                             {q.xp_coins} · +{q.reward_mins}m
                           </Text>
                         </View>
@@ -401,15 +401,15 @@ export function ParentDashboardScreen({
                           style={{
                             flexDirection: 'row',
                             alignItems: 'center',
-                            backgroundColor: theme.colors.diamondTint,
+                            backgroundColor: theme.diamondDeep,
                             borderWidth: 1,
-                            borderColor: theme.colors.diamond,
+                            borderColor: theme.diamond,
                             paddingHorizontal: theme.spacing.xs,
                             paddingVertical: 2,
                           }}
                         >
                           <PixelIcon name="photo" size={11} style={{ marginRight: 4 }} />
-                          <Text style={[hudLabelText, { color: theme.colors.diamond }]}>VIEW</Text>
+                          <Text style={[hudLabelText, { color: theme.diamond }]}>VIEW</Text>
                         </View>
                       ) : null}
                     </Pressable>
@@ -420,12 +420,12 @@ export function ParentDashboardScreen({
               <PixelButton
                 label={showAllQuests ? 'SHOW LESS' : `SHOW ALL (${quests.length})`}
                 onPress={() => setShowAllQuests((v) => !v)}
-                color={theme.colors.slotSurface}
-                textStyle={{ color: theme.colors.textPrimary }}
+                color={theme.slotSurface}
+                textStyle={{ color: theme.textPrimary }}
                 style={{ marginTop: theme.spacing.xs, marginBottom: 0 }}
               />
             ) : null}
-            <Text style={[captionText, { color: theme.colors.textMuted, marginTop: theme.spacing.xs }]}>
+            <Text style={[captionText, { color: theme.textMuted, marginTop: theme.spacing.xs }]}>
               Tap a quest to view its proof and AI feedback.
             </Text>
           </PixelSlot>
@@ -434,13 +434,13 @@ export function ParentDashboardScreen({
 
       {/* Weekly & monthly summary */}
       {activeSection === 'summary' ? (
-        <PixelCard title="WEEKLY & MONTHLY SUMMARY" badge="ANALYTICS" badgeColor={theme.colors.diamond}>
+        <PixelCard title="WEEKLY & MONTHLY SUMMARY" badge="ANALYTICS" badgeColor={theme.diamond}>
           {/* Segmented range control: two joined segments in one outline */}
           <View
             style={{
               flexDirection: 'row',
               borderWidth: 2,
-              borderColor: theme.colors.outline,
+              borderColor: theme.outline,
               marginBottom: theme.spacing.sm,
             }}
           >
@@ -457,9 +457,9 @@ export function ParentDashboardScreen({
                     flex: 1,
                     paddingVertical: theme.spacing.sm,
                     alignItems: 'center',
-                    backgroundColor: active ? theme.colors.diamond : theme.colors.slotSurface,
+                    backgroundColor: active ? theme.diamond : theme.slotSurface,
                     borderLeftWidth: i > 0 ? 2 : 0,
-                    borderLeftColor: theme.colors.outline,
+                    borderLeftColor: theme.outline,
                   }}
                 >
                   <Text
@@ -467,7 +467,7 @@ export function ParentDashboardScreen({
                       fontFamily: theme.typography.mono,
                       fontSize: theme.typography.body,
                       fontWeight: '700',
-                      color: active ? theme.colors.onAccent : theme.colors.textSecondary,
+                      color: active ? theme.onAccent : theme.textSecondary,
                     }}
                   >
                     {range === 7 ? '7-DAY VIEW' : '30-DAY VIEW'}
@@ -478,13 +478,13 @@ export function ParentDashboardScreen({
           </View>
           <PixelSlot>
             <Text style={hudLabelText}>HOMEWORK COMPLETION RATE</Text>
-            <Text style={[hudValueText, { color: theme.colors.emerald }]}>
+            <Text style={[hudValueText, { color: theme.emerald }]}>
               {Math.round((analytics ? analytics.completion_rate : homeworkRate) * 100)}%
             </Text>
             <PixelProgressBar
               value={analytics ? analytics.quests_verified : verified.length}
               max={Math.max(analytics ? analytics.quests_total : quests.length, 1)}
-              color={theme.colors.emerald}
+              color={theme.emerald}
             />
           </PixelSlot>
           {analytics ? (
@@ -498,7 +498,7 @@ export function ParentDashboardScreen({
                 >
                   <View>
                     <Text style={hudLabelText}>QUESTS (LAST {analyticsRange} DAYS)</Text>
-                    <Text style={[hudValueText, { color: theme.colors.emerald }]}>
+                    <Text style={[hudValueText, { color: theme.emerald }]}>
                       {analytics.quests_verified}/{analytics.quests_total} VERIFIED
                     </Text>
                   </View>
@@ -508,7 +508,7 @@ export function ParentDashboardScreen({
                       style={[
                         hudValueText,
                         {
-                          color: analytics.total_overtime_alerts > 0 ? theme.colors.redstone : theme.colors.emerald,
+                          color: analytics.total_overtime_alerts > 0 ? theme.redstone : theme.emerald,
                         },
                       ]}
                     >
@@ -519,14 +519,14 @@ export function ParentDashboardScreen({
               </PixelSlot>
               <PixelSlot>
                 <Text style={hudLabelText}>TOTAL GAMING ({analyticsRange} DAYS)</Text>
-                <Text style={[hudValueText, { color: theme.colors.diamond }]}>{analytics.total_playtime_mins} min</Text>
+                <Text style={[hudValueText, { color: theme.diamond }]}>{analytics.total_playtime_mins} min</Text>
                 <Text style={captionText}>
                   Avg {analytics.avg_daily_playtime_mins} min/day · limit {dailyLimitMins} min/day
                 </Text>
                 <PixelProgressBar
                   value={Math.min(analytics.avg_daily_playtime_mins, dailyLimitMins)}
                   max={dailyLimitMins}
-                  color={analytics.avg_daily_playtime_mins > dailyLimitMins ? theme.colors.redstone : theme.colors.diamond}
+                  color={analytics.avg_daily_playtime_mins > dailyLimitMins ? theme.redstone : theme.diamond}
                 />
               </PixelSlot>
               <PixelSlot>
@@ -554,7 +554,7 @@ export function ParentDashboardScreen({
                         flexDirection: 'row',
                         alignItems: 'center',
                         justifyContent: 'space-between',
-                        backgroundColor: isOver ? theme.colors.redstoneTint : undefined,
+                        backgroundColor: isOver ? theme.redstoneDeep : undefined,
                         paddingHorizontal: isOver ? theme.spacing.xs : 0,
                         paddingVertical: isOver ? 3 : 2,
                         marginTop: 2,
@@ -562,14 +562,14 @@ export function ParentDashboardScreen({
                     >
                       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                         {isOver ? <PixelIcon name="cross" size={11} style={{ marginRight: theme.spacing.xs }} /> : null}
-                        {/* textMuted (caption default) fails 4.5 on redstoneTint — use textPrimary there. */}
-                        <Text style={[captionText, isOver ? { color: theme.colors.textPrimary } : null]}>{d.day.slice(5)}</Text>
+                        {/* textMuted (caption default) fails 4.5 on redstoneDeep — use textPrimary there. */}
+                        <Text style={[captionText, isOver ? { color: theme.textPrimary } : null]}>{d.day.slice(5)}</Text>
                       </View>
                       <Text
                         style={[
                           captionText,
                           {
-                            color: isOver ? theme.colors.textPrimary : theme.colors.textSecondary,
+                            color: isOver ? theme.textPrimary : theme.textSecondary,
                           },
                         ]}
                       >
@@ -586,25 +586,25 @@ export function ParentDashboardScreen({
           <PixelSlot>
             <Text style={hudLabelText}>SCREEN-TIME DISCIPLINE SCORE</Text>
             {disciplineScore === null ? (
-              <Text style={[captionText, { color: theme.colors.textMuted }]}>— (needs cloud data)</Text>
+              <Text style={[captionText, { color: theme.textMuted }]}>— (needs cloud data)</Text>
             ) : (
               <>
-                <Text style={[hudValueText, { color: theme.colors.diamond }]}>{Math.round(disciplineScore * 100)}/100</Text>
-                <PixelProgressBar value={disciplineScore * 100} max={100} color={theme.colors.diamond} />
+                <Text style={[hudValueText, { color: theme.diamond }]}>{Math.round(disciplineScore * 100)}/100</Text>
+                <PixelProgressBar value={disciplineScore * 100} max={100} color={theme.diamond} />
               </>
             )}
           </PixelSlot>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
             <Text style={[captionText, { marginRight: 5 }]}>Current coin balance:</Text>
             <PixelCoin size={16} style={{ marginRight: 4 }} />
-            <Text style={[captionText, { color: theme.colors.gold }]}>{coins}</Text>
+            <Text style={[captionText, { color: theme.gold }]}>{coins}</Text>
           </View>
         </PixelCard>
       ) : null}
 
       {/* Custom reward rules */}
       {activeSection === 'reward' ? (
-        <PixelCard icon="present" title="CUSTOM REWARD RULES" badge={`${rewards.length} ACTIVE`} badgeColor={theme.colors.gold}>
+        <PixelCard icon="present" title="CUSTOM REWARD RULES" badge={`${rewards.length} ACTIVE`} badgeColor={theme.gold}>
           {rewards.map((rule) => (
             <PixelSlot key={rule.id}>
               <View
@@ -626,7 +626,7 @@ export function ParentDashboardScreen({
                     size={14}
                     style={{ marginRight: theme.spacing.xs }}
                   />
-                  <Text style={[bodyText, { flex: 1, color: theme.colors.textPrimary }]} numberOfLines={2}>
+                  <Text style={[bodyText, { flex: 1, color: theme.textPrimary }]} numberOfLines={2}>
                     {rule.title}
                   </Text>
                 </View>
@@ -659,19 +659,19 @@ export function ParentDashboardScreen({
             <PixelIcon name="present" size={14} style={{ marginRight: theme.spacing.xs }} />
             <Text style={hudLabelText}>ADD NEW RULE</Text>
           </View>
-          <Text style={[captionText, { color: theme.colors.textMuted, marginBottom: theme.spacing.xs }]}>REWARD NAME</Text>
+          <Text style={[captionText, { color: theme.textMuted, marginBottom: theme.spacing.xs }]}>REWARD NAME</Text>
           <TextInput
             value={ruleTitle}
             onChangeText={setRuleTitle}
             placeholder="Ice cream trip"
-            placeholderTextColor={theme.colors.textMuted}
+            placeholderTextColor={theme.textMuted}
             style={[bodyText, slotInputStyle(theme)]}
           />
           <Text
             style={[
               captionText,
               {
-                color: theme.colors.textMuted,
+                color: theme.textMuted,
                 marginTop: theme.spacing.xs,
                 marginBottom: theme.spacing.xs,
               },
@@ -683,7 +683,7 @@ export function ParentDashboardScreen({
             value={ruleCost}
             onChangeText={setRuleCost}
             placeholder="40"
-            placeholderTextColor={theme.colors.textMuted}
+            placeholderTextColor={theme.textMuted}
             keyboardType="number-pad"
             style={[bodyText, slotInputStyle(theme)]}
           />
@@ -691,7 +691,7 @@ export function ParentDashboardScreen({
             style={[
               captionText,
               {
-                color: theme.colors.textMuted,
+                color: theme.textMuted,
                 marginTop: theme.spacing.xs,
                 marginBottom: theme.spacing.xs,
               },
@@ -703,17 +703,17 @@ export function ParentDashboardScreen({
             value={ruleMins}
             onChangeText={setRuleMins}
             placeholder="30"
-            placeholderTextColor={theme.colors.textMuted}
+            placeholderTextColor={theme.textMuted}
             keyboardType="number-pad"
             style={[bodyText, slotInputStyle(theme)]}
           />
-          <PixelButton icon="present" label="ADD REWARD RULE" onPress={addRule} color={theme.colors.gold} />
+          <PixelButton icon="present" label="ADD REWARD RULE" onPress={addRule} color={theme.gold} />
         </PixelCard>
       ) : null}
 
       {/* Recent reward redemptions — what the child actually claimed */}
       {activeSection === 'reward' ? (
-        <PixelCard icon="coins" title="RECENT REDEMPTIONS" badge={`${redemptions.length} TOTAL`} badgeColor={theme.colors.enchanted}>
+        <PixelCard icon="coins" title="RECENT REDEMPTIONS" badge={`${redemptions.length} TOTAL`} badgeColor={theme.enchanted}>
           {redemptions.length === 0 ? (
             <Text style={captionText}>No rewards redeemed yet.</Text>
           ) : (
@@ -738,7 +738,7 @@ export function ParentDashboardScreen({
                       size={14}
                       style={{ marginRight: theme.spacing.xs }}
                     />
-                    <Text style={[bodyText, { flex: 1, color: theme.colors.textPrimary }]} numberOfLines={2}>
+                    <Text style={[bodyText, { flex: 1, color: theme.textPrimary }]} numberOfLines={2}>
                       {r.title}
                     </Text>
                   </View>
@@ -746,7 +746,7 @@ export function ParentDashboardScreen({
                     style={[
                       hudLabelText,
                       {
-                        color: theme.colors.textMuted,
+                        color: theme.textMuted,
                         marginLeft: theme.spacing.sm,
                       },
                     ]}
@@ -754,7 +754,7 @@ export function ParentDashboardScreen({
                     {r.created_at.slice(0, 10)}
                   </Text>
                 </View>
-                <Text style={[captionText, { color: theme.colors.gold, marginTop: 2 }]}>
+                <Text style={[captionText, { color: theme.gold, marginTop: 2 }]}>
                   -{r.cost_coins} coins
                   {r.reward_type === 'playtime' && r.playtime_mins ? ` · +${r.playtime_mins} game mins` : ''}
                 </Text>
@@ -766,8 +766,8 @@ export function ParentDashboardScreen({
 
       {/* Expert research */}
       {activeSection === 'guides' ? (
-        <PixelCard title="EXPERT RESEARCH & GUIDES" badge={`${articles.length} STUDIES`} badgeColor={theme.colors.enchanted}>
-          <Text style={[captionText, { color: theme.colors.textMuted, marginBottom: theme.spacing.sm }]}>
+        <PixelCard title="EXPERT RESEARCH & GUIDES" badge={`${articles.length} STUDIES`} badgeColor={theme.enchanted}>
+          <Text style={[captionText, { color: theme.textMuted, marginBottom: theme.spacing.sm }]}>
             Peer-reviewed studies and clinical guidance. Tap any card to read the full findings and parent action steps.
           </Text>
           {articles.map((article) => (
@@ -789,11 +789,11 @@ export function ParentDashboardScreen({
                 >
                   <View
                     style={{
-                      backgroundColor: theme.colors.enchantedTint,
+                      backgroundColor: theme.enchantedDeep,
                       paddingHorizontal: theme.spacing.xs,
                     }}
                   >
-                    <Text style={[hudLabelText, { color: theme.colors.enchanted }]}>{article.category}</Text>
+                    <Text style={[hudLabelText, { color: theme.enchanted }]}>{article.category}</Text>
                   </View>
                   <Text style={captionText}>{article.read_time_mins} min read</Text>
                 </View>
@@ -809,7 +809,7 @@ export function ParentDashboardScreen({
                 >
                   {article.title}
                 </Text>
-                <Text style={[captionText, { color: theme.colors.textSecondary, marginBottom: 4 }]} numberOfLines={3}>
+                <Text style={[captionText, { color: theme.textSecondary, marginBottom: 4 }]} numberOfLines={3}>
                   {article.summary}
                 </Text>
                 <View
@@ -819,14 +819,14 @@ export function ParentDashboardScreen({
                     alignItems: 'center',
                   }}
                 >
-                  <Text style={[captionText, { flex: 1, color: theme.colors.textMuted }]} numberOfLines={1}>
+                  <Text style={[captionText, { flex: 1, color: theme.textMuted }]} numberOfLines={1}>
                     — {article.source_org}
                   </Text>
                   <Text
                     style={[
                       hudLabelText,
                       {
-                        color: theme.colors.diamond,
+                        color: theme.diamond,
                         marginLeft: theme.spacing.sm,
                       },
                     ]}
@@ -842,16 +842,16 @@ export function ParentDashboardScreen({
 
       {/* Settings */}
       {activeSection === 'settings' ? (
-        <PixelCard title="PARENT SETTINGS" badge="APP" badgeColor={theme.colors.enchanted}>
+        <PixelCard title="PARENT SETTINGS" badge="APP" badgeColor={theme.enchanted}>
           <PixelSlot>
             <Text style={hudLabelText}>MANAGED CHILD PROFILE</Text>
             <Text style={bodyText}>{childName}</Text>
           </PixelSlot>
           <PixelSlot>
             <Text style={hudLabelText}>DAILY GAME LIMIT</Text>
-            <Text style={[hudValueText, { color: theme.colors.gold }]}>{dailyLimitMins} min</Text>
+            <Text style={[hudValueText, { color: theme.gold }]}>{dailyLimitMins} min</Text>
           </PixelSlot>
-          {onLogOut ? <PixelButton label="LOG OUT" onPress={onLogOut} color={theme.colors.redstone} style={{ marginBottom: 0 }} /> : null}
+          {onLogOut ? <PixelButton label="LOG OUT" onPress={onLogOut} color={theme.redstone} style={{ marginBottom: 0 }} /> : null}
         </PixelCard>
       ) : null}
 
@@ -860,7 +860,7 @@ export function ParentDashboardScreen({
         <View
           style={{
             flex: 1,
-            backgroundColor: theme.colors.overlayScrim,
+            backgroundColor: theme.overlayScrim,
             justifyContent: 'center',
             padding: theme.spacing.md,
           }}
@@ -871,10 +871,10 @@ export function ParentDashboardScreen({
               badge={selectedQuest.status.toUpperCase()}
               badgeColor={
                 selectedQuest.status === 'verified'
-                  ? theme.colors.emerald
+                  ? theme.emerald
                   : selectedQuest.status === 'rejected'
-                    ? theme.colors.redstone
-                    : theme.colors.gold
+                    ? theme.redstone
+                    : theme.gold
               }
               style={{ marginBottom: 0, maxHeight: '88%' }}
             >
@@ -888,9 +888,9 @@ export function ParentDashboardScreen({
                       marginTop: 4,
                     }}
                   >
-                    <Text style={[captionText, { color: theme.colors.textSecondary, marginRight: 5 }]}>{selectedQuest.subject} ·</Text>
+                    <Text style={[captionText, { color: theme.textSecondary, marginRight: 5 }]}>{selectedQuest.subject} ·</Text>
                     <PixelCoin size={13} style={{ marginRight: 4 }} />
-                    <Text style={[captionText, { color: theme.colors.textSecondary }]}>
+                    <Text style={[captionText, { color: theme.textSecondary }]}>
                       {selectedQuest.xp_coins} coins · +{selectedQuest.reward_mins} mins
                     </Text>
                   </View>
@@ -906,18 +906,18 @@ export function ParentDashboardScreen({
                       style={{
                         width: '100%',
                         height: 260,
-                        backgroundColor: theme.colors.canvas,
+                        backgroundColor: theme.canvas,
                         borderWidth: 2,
-                        borderColor: theme.colors.outline,
+                        borderColor: theme.outline,
                       }}
                     />
                   ) : (
                     <View
                       style={{
                         height: 140,
-                        backgroundColor: theme.colors.canvas,
+                        backgroundColor: theme.canvas,
                         borderWidth: 2,
-                        borderColor: theme.colors.outline,
+                        borderColor: theme.outline,
                         justifyContent: 'center',
                         alignItems: 'center',
                         padding: theme.spacing.md,
@@ -928,7 +928,7 @@ export function ParentDashboardScreen({
                           captionText,
                           {
                             textAlign: 'center',
-                            color: theme.colors.textMuted,
+                            color: theme.textMuted,
                           },
                         ]}
                       >
@@ -942,7 +942,7 @@ export function ParentDashboardScreen({
 
                 {selectedQuest.ai_feedback ? (
                   <PixelSlot>
-                    <Text style={[hudLabelText, { color: theme.colors.enchanted, marginBottom: 2 }]}>AI VERIFICATION NOTE</Text>
+                    <Text style={[hudLabelText, { color: theme.enchanted, marginBottom: 2 }]}>AI VERIFICATION NOTE</Text>
                     <Text style={captionText}>{selectedQuest.ai_feedback}</Text>
                   </PixelSlot>
                 ) : null}
@@ -951,8 +951,8 @@ export function ParentDashboardScreen({
               <PixelButton
                 label="✕ CLOSE"
                 onPress={() => setSelectedQuest(null)}
-                color={theme.colors.slotSurface}
-                textStyle={{ color: theme.colors.textPrimary }}
+                color={theme.slotSurface}
+                textStyle={{ color: theme.textPrimary }}
                 style={{ marginTop: theme.spacing.sm, marginBottom: 0 }}
               />
             </PixelCard>
@@ -965,7 +965,7 @@ export function ParentDashboardScreen({
         <View
           style={{
             flex: 1,
-            backgroundColor: theme.colors.overlayScrim,
+            backgroundColor: theme.overlayScrim,
             justifyContent: 'center',
             padding: theme.spacing.md,
           }}
@@ -977,7 +977,7 @@ export function ParentDashboardScreen({
                   <PixelCard
                     title={selectedArticle.category.toUpperCase()}
                     badge={`${selectedArticle.read_time_mins} MIN READ`}
-                    badgeColor={theme.colors.enchanted}
+                    badgeColor={theme.enchanted}
                     style={{ marginBottom: 0, maxHeight: '88%' }}
                   >
                     <ScrollView>
@@ -988,7 +988,7 @@ export function ParentDashboardScreen({
                             {
                               fontSize: 16,
                               lineHeight: 22,
-                              color: theme.colors.gold,
+                              color: theme.gold,
                             },
                           ]}
                         >
@@ -998,7 +998,7 @@ export function ParentDashboardScreen({
                           style={[
                             captionText,
                             {
-                              color: theme.colors.diamond,
+                              color: theme.diamond,
                               marginTop: theme.spacing.xs,
                             },
                           ]}
@@ -1012,7 +1012,7 @@ export function ParentDashboardScreen({
                           style={[
                             hudLabelText,
                             {
-                              color: theme.colors.textSecondary,
+                              color: theme.textSecondary,
                               marginBottom: 4,
                             },
                           ]}
@@ -1024,14 +1024,14 @@ export function ParentDashboardScreen({
 
                       {detail?.keyFindings?.length ? (
                         <PixelSlot>
-                          <Text style={[hudLabelText, { color: theme.colors.emerald, marginBottom: 4 }]}>KEY RESEARCH FINDINGS</Text>
+                          <Text style={[hudLabelText, { color: theme.emerald, marginBottom: 4 }]}>KEY RESEARCH FINDINGS</Text>
                           {detail.keyFindings.map((finding, idx) => (
                             <Text
                               key={idx}
                               style={[
                                 captionText,
                                 {
-                                  color: theme.colors.textPrimary,
+                                  color: theme.textPrimary,
                                   lineHeight: 18,
                                   marginBottom: 4,
                                 },
@@ -1045,7 +1045,7 @@ export function ParentDashboardScreen({
 
                       {detail?.parentTakeaways?.length ? (
                         <PixelSlot>
-                          <Text style={[hudLabelText, { color: theme.colors.gold, marginBottom: 4 }]}>WHAT PARENTS CAN DO</Text>
+                          <Text style={[hudLabelText, { color: theme.gold, marginBottom: 4 }]}>WHAT PARENTS CAN DO</Text>
                           {detail.parentTakeaways.map((tip, idx) => (
                             <View
                               key={idx}
@@ -1068,7 +1068,7 @@ export function ParentDashboardScreen({
                                   captionText,
                                   {
                                     flex: 1,
-                                    color: theme.colors.textSecondary,
+                                    color: theme.textSecondary,
                                     lineHeight: 18,
                                   },
                                 ]}
@@ -1092,7 +1092,7 @@ export function ParentDashboardScreen({
                           <PixelButton
                             label="🔗 SOURCE"
                             onPress={() => void openArticleUrl(detail.sourceUrl)}
-                            color={theme.colors.diamond}
+                            color={theme.diamond}
                             style={{ marginBottom: 0 }}
                           />
                         </View>
@@ -1101,8 +1101,8 @@ export function ParentDashboardScreen({
                         <PixelButton
                           label="✕ CLOSE"
                           onPress={() => setSelectedArticle(null)}
-                          color={theme.colors.slotSurface}
-                          textStyle={{ color: theme.colors.textPrimary }}
+                          color={theme.slotSurface}
+                          textStyle={{ color: theme.textPrimary }}
                           style={{ marginBottom: 0 }}
                         />
                       </View>
@@ -1122,11 +1122,11 @@ export function ParentDashboardScreen({
 }
 
 const slotInputStyle = (theme: AppTheme) => ({
-  backgroundColor: '#091230',
+  backgroundColor: theme.slot,
   borderWidth: 2,
-  borderColor: '#2F57A3',
+  borderColor: theme.border,
   borderRadius: 8,
-  color: theme.colors.textPrimary,
+  color: theme.textPrimary,
   padding: 10,
   marginBottom: 12,
 });

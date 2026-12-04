@@ -19,13 +19,13 @@ interface SignInFormScreenProps {
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const slotInputStyle = (theme: AppTheme) => ({
-  backgroundColor: theme.colors.slotSurface,
+  backgroundColor: theme.slotSurface,
   borderWidth: 2,
-  borderTopColor: theme.colors.slotShadowBorder,
-  borderLeftColor: theme.colors.slotShadowBorder,
-  borderBottomColor: theme.colors.slotHighlightBorder,
-  borderRightColor: theme.colors.slotHighlightBorder,
-  color: theme.colors.textPrimary,
+  borderTopColor: theme.slotShadowBorder,
+  borderLeftColor: theme.slotShadowBorder,
+  borderBottomColor: theme.slotHighlightBorder,
+  borderRightColor: theme.slotHighlightBorder,
+  color: theme.textPrimary,
   padding: theme.spacing.sm,
   marginBottom: theme.spacing.sm,
 });
@@ -92,13 +92,13 @@ export function SignInFormScreen({ role, onBack, onSubmit }: SignInFormScreenPro
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.canvas }}>
-      <StatusBar style={theme.statusBarStyle} />
+    <SafeAreaView style={{ flex: 1, backgroundColor: theme.canvas }}>
+      <StatusBar style={theme.statusBar} />
       <ScrollView contentContainerStyle={{ padding: theme.spacing.md, flexGrow: 1, justifyContent: 'center' }}>
         <PixelCard
           icon={isChild ? 'pixel_monster' : 'shield'} title={isChild ? 'CHILD SIGN-IN' : 'PARENT SIGN-IN'}
           badge="PROFILE"
-          badgeColor={isChild ? theme.colors.emerald : theme.colors.enchanted}
+          badgeColor={isChild ? theme.emerald : theme.enchanted}
         >
           <PixelSlot>
             <Text style={hudLabelText}>
@@ -111,16 +111,16 @@ export function SignInFormScreen({ role, onBack, onSubmit }: SignInFormScreenPro
           <PixelButton
             label={googleLoading ? 'CONNECTING GOOGLE...' : 'SIGN IN WITH GOOGLE (GMAIL)'}
             onPress={handleGoogleSignIn}
-            color={theme.colors.diamond}
+            color={theme.diamond}
             disabled={googleLoading}
           />
 
-          <Text style={[hudLabelText, { textAlign: 'center', color: theme.colors.textMuted, marginBottom: theme.spacing.sm }]}>
+          <Text style={[hudLabelText, { textAlign: 'center', color: theme.textMuted, marginBottom: theme.spacing.sm }]}>
             — OR ENTER PROFILE MANUALLY —
           </Text>
 
           {statusError ? (
-            <Text style={[captionText, { color: theme.colors.redstone, marginBottom: theme.spacing.sm }]}>
+            <Text style={[captionText, { color: theme.redstone, marginBottom: theme.spacing.sm }]}>
               {statusError}
             </Text>
           ) : null}
@@ -130,7 +130,7 @@ export function SignInFormScreen({ role, onBack, onSubmit }: SignInFormScreenPro
             value={name}
             onChangeText={setName}
             placeholder={isChild ? "Hero's name (e.g. Little Bro)" : 'Your name (e.g. Mom / Dad)'}
-            placeholderTextColor={theme.colors.textMuted}
+            placeholderTextColor={theme.textMuted}
             autoCapitalize="words"
             style={[bodyText, slotInputStyle(theme)]}
           />
@@ -142,7 +142,7 @@ export function SignInFormScreen({ role, onBack, onSubmit }: SignInFormScreenPro
                 value={age}
                 onChangeText={setAge}
                 placeholder="e.g. 12"
-                placeholderTextColor={theme.colors.textMuted}
+                placeholderTextColor={theme.textMuted}
                 keyboardType="number-pad"
                 maxLength={2}
                 style={[bodyText, slotInputStyle(theme)]}
@@ -155,7 +155,7 @@ export function SignInFormScreen({ role, onBack, onSubmit }: SignInFormScreenPro
             value={gmail}
             onChangeText={setGmail}
             placeholder="e.g. hero@gmail.com"
-            placeholderTextColor={theme.colors.textMuted}
+            placeholderTextColor={theme.textMuted}
             keyboardType="email-address"
             autoCapitalize="none"
             autoCorrect={false}
@@ -165,12 +165,12 @@ export function SignInFormScreen({ role, onBack, onSubmit }: SignInFormScreenPro
           <PixelButton
             icon={isChild ? 'sword' : 'question_mark'} label={isChild ? 'START QUEST' : 'CONTINUE'}
             onPress={submit}
-            color={isChild ? theme.colors.emerald : theme.colors.enchanted}
+            color={isChild ? theme.emerald : theme.enchanted}
           />
-          <PixelButton label="◀ BACK" onPress={onBack} color={theme.colors.slotSurface} textStyle={{ color: theme.colors.textSecondary }} style={{ marginBottom: 0 }} />
+          <PixelButton label="◀ BACK" onPress={onBack} color={theme.slotSurface} textStyle={{ color: theme.textSecondary }} style={{ marginBottom: 0 }} />
         </PixelCard>
 
-        <Text style={[hudLabelText, { textAlign: 'center', letterSpacing: 1, color: theme.colors.textMuted }]}>
+        <Text style={[hudLabelText, { textAlign: 'center', letterSpacing: 1, color: theme.textMuted }]}>
           {isChild ? 'LAST LOGIN IS REMEMBERED FOR QUICK SIGN-IN' : 'PARENT MODE USES THE PIN GATE'}
         </Text>
       </ScrollView>

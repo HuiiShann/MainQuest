@@ -23,9 +23,9 @@ const attachmentChipStyle = (theme: AppTheme) => ({
   flexDirection: 'row' as const,
   justifyContent: 'space-between' as const,
   alignItems: 'center' as const,
-  backgroundColor: theme.colors.slotSurface,
+  backgroundColor: theme.slotSurface,
   borderWidth: 2,
-  borderColor: theme.colors.enchanted,
+  borderColor: theme.enchanted,
   padding: theme.spacing.sm,
   marginBottom: theme.spacing.sm,
 });
@@ -221,17 +221,17 @@ export function TextbookNpcScreen() {
   const currentQuestion = battle ? battle.chapter.questions[battle.questionIndex] : null;
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: theme.colors.canvas }} contentContainerStyle={{ padding: theme.spacing.md, paddingBottom: 96 }}>
+    <ScrollView style={{ flex: 1, backgroundColor: theme.canvas }} contentContainerStyle={{ padding: theme.spacing.md, paddingBottom: 96 }}>
       {/* Forge stage */}
-      <PixelCard title="FORGE TEXTBOOK BOSS STAGE" badge="NPC SMITH" badgeColor={theme.colors.enchanted}>
+      <PixelCard title="FORGE TEXTBOOK BOSS STAGE" badge="NPC SMITH" badgeColor={theme.enchanted}>
         <View style={{ flexDirection: 'row', marginBottom: theme.spacing.sm }}>
           {(['Math', 'English'] as NpcSubject[]).map((s) => (
             <View key={s} style={{ flex: 1, marginRight: s === 'Math' ? theme.spacing.sm : 0 }}>
               <PixelButton
                 icon={s === 'Math' ? 'abacus' : 'old_script'} label={s === 'Math' ? 'MATH' : 'ENGLISH'}
                 onPress={() => setSubject(s)}
-                color={subject === s ? theme.colors.enchanted : theme.colors.slotSurface}
-                textStyle={{ color: subject === s ? theme.colors.onAccent : theme.colors.textSecondary }}
+                color={subject === s ? theme.enchanted : theme.slotSurface}
+                textStyle={{ color: subject === s ? theme.onAccent : theme.textSecondary }}
                 style={{ marginBottom: 0 }}
               />
             </View>
@@ -242,17 +242,17 @@ export function TextbookNpcScreen() {
           onChangeText={setNotesInput}
           multiline
           placeholder={`Paste ${subject} chapter notes or type the key topics, e.g. 'adding fractions with unlike denominators, simplifying'`}
-          placeholderTextColor={theme.colors.textMuted}
+          placeholderTextColor={theme.textMuted}
           style={[
             bodyText,
             {
-              backgroundColor: theme.colors.slotSurface,
+              backgroundColor: theme.slotSurface,
               borderWidth: 2,
-              borderTopColor: theme.colors.slotShadowBorder,
-              borderLeftColor: theme.colors.slotShadowBorder,
-              borderBottomColor: theme.colors.slotHighlightBorder,
-              borderRightColor: theme.colors.slotHighlightBorder,
-              color: theme.colors.textPrimary,
+              borderTopColor: theme.slotShadowBorder,
+              borderLeftColor: theme.slotShadowBorder,
+              borderBottomColor: theme.slotHighlightBorder,
+              borderRightColor: theme.slotHighlightBorder,
+              color: theme.textPrimary,
               padding: theme.spacing.sm,
               minHeight: 70,
               textAlignVertical: 'top',
@@ -267,7 +267,7 @@ export function TextbookNpcScreen() {
             </Text>
             <Text
               onPress={() => setPdfName(null)}
-              style={[hudLabelText, { color: theme.colors.redstone, marginLeft: theme.spacing.sm }]}
+              style={[hudLabelText, { color: theme.redstone, marginLeft: theme.spacing.sm }]}
             >
               REMOVE
             </Text>
@@ -283,7 +283,7 @@ export function TextbookNpcScreen() {
             </View>
             <Text
               onPress={() => setPhotoBase64(null)}
-              style={[hudLabelText, { color: theme.colors.redstone, marginLeft: theme.spacing.sm }]}
+              style={[hudLabelText, { color: theme.redstone, marginLeft: theme.spacing.sm }]}
             >
               REMOVE
             </Text>
@@ -295,8 +295,8 @@ export function TextbookNpcScreen() {
               icon="old_script"
               label="PICK PDF"
               onPress={pickChapterPdf}
-              color={theme.colors.slotSurface}
-              textStyle={{ color: theme.colors.textPrimary }}
+              color={theme.slotSurface}
+              textStyle={{ color: theme.textPrimary }}
               style={{ marginBottom: 0 }}
             />
           </View>
@@ -305,8 +305,8 @@ export function TextbookNpcScreen() {
               icon="camera"
               label="SNAP TEXTBOOK"
               onPress={snapTextbookPage}
-              color={theme.colors.slotSurface}
-              textStyle={{ color: theme.colors.textPrimary }}
+              color={theme.slotSurface}
+              textStyle={{ color: theme.textPrimary }}
               style={{ marginBottom: 0 }}
             />
           </View>
@@ -315,7 +315,7 @@ export function TextbookNpcScreen() {
           icon="pixel_monster"
           label={forging ? 'FORGING BOSS...' : 'FORGE BOSS STAGE'}
           onPress={forgeStage}
-          color={theme.colors.enchanted}
+          color={theme.enchanted}
           disabled={forging}
         />
       </PixelCard>
@@ -325,7 +325,7 @@ export function TextbookNpcScreen() {
         icon="map"
         title="STORY ROADMAP"
         badge={`${chapters.filter((c) => c.cleared).length}/${chapters.length} CLEARED`}
-        badgeColor={theme.colors.emerald}
+        badgeColor={theme.emerald}
       >
         <ChapterRoadmap chapters={chapters} onEnterStage={startBattle} />
       </PixelCard>
@@ -335,7 +335,7 @@ export function TextbookNpcScreen() {
           fold). */}
       {battle && currentQuestion ? (
         <Modal visible transparent animationType="fade" onRequestClose={confirmExitBattle}>
-          <View style={{ flex: 1, backgroundColor: theme.colors.overlayScrim, justifyContent: 'center', padding: theme.spacing.md }}>
+          <View style={{ flex: 1, backgroundColor: theme.overlayScrim, justifyContent: 'center', padding: theme.spacing.md }}>
             <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingTop: theme.spacing.xl }}>
               {/* Close lives on its own row above the card so it can't collide
                   with the Q1/3 badge on the PixelCard title bar. */}
@@ -347,38 +347,38 @@ export function TextbookNpcScreen() {
                   hitSlop={8}
                   style={{ minHeight: 44, justifyContent: 'center', alignItems: 'center', paddingLeft: theme.spacing.lg }}
                 >
-                  <Text style={[hudLabelText, { color: theme.colors.redstone }]}>✕ CLOSE</Text>
+                  <Text style={[hudLabelText, { color: theme.redstone }]}>✕ CLOSE</Text>
                 </Pressable>
               </View>
               <PixelCard
                 icon="pixel_monster" title={battle.chapter.npc_name}
                 badge={`Q${battle.questionIndex + 1}/${battle.chapter.questions.length}`}
-                badgeColor={theme.colors.redstone}
+                badgeColor={theme.redstone}
               >
-                  <Text style={[bodyText, { color: theme.colors.enchanted, marginBottom: theme.spacing.sm }]}>
+                  <Text style={[bodyText, { color: theme.enchanted, marginBottom: theme.spacing.sm }]}>
                     {battle.questionIndex === 0 ? battle.chapter.npc_intro : 'The boss awaits your answer...'}
                   </Text>
-                  <PixelProgressBar value={battle.correctCount} max={battle.chapter.questions.length} color={theme.colors.emerald} />
+                  <PixelProgressBar value={battle.correctCount} max={battle.chapter.questions.length} color={theme.emerald} />
                   <PixelSlot style={{ marginTop: theme.spacing.sm }}>
                     <Text style={[hudTitleText, { fontSize: theme.typography.body, lineHeight: 18 }]}>{currentQuestion.prompt}</Text>
                   </PixelSlot>
                   {currentQuestion.options.map((option, i) => {
                     const isSelected = battle.selected === i;
                     const isCorrect = i === currentQuestion.correct_index;
-                    let color = theme.colors.slotSurface;
-                    let textColor = theme.colors.textPrimary;
+                    let color = theme.slotSurface;
+                    let textColor = theme.textPrimary;
                     let optionIcon: PixelIconName | undefined;
                     if (battle.revealed && isCorrect) {
-                      color = theme.colors.emerald;
-                      textColor = theme.colors.onAccent;
+                      color = theme.emerald;
+                      textColor = theme.onAccent;
                       optionIcon = 'check';
                     } else if (battle.revealed && isSelected) {
-                      color = theme.colors.redstone;
-                      textColor = theme.colors.onAccent;
+                      color = theme.redstone;
+                      textColor = theme.onAccent;
                       optionIcon = 'cross';
                     } else if (isSelected) {
-                      color = theme.colors.diamond;
-                      textColor = theme.colors.onAccent;
+                      color = theme.diamond;
+                      textColor = theme.onAccent;
                     }
                     return (
                       <PixelButton
@@ -393,7 +393,7 @@ export function TextbookNpcScreen() {
                     );
                   })}
                   {battle.revealed && currentQuestion.explanation ? (
-                    <Text style={[captionText, { color: theme.colors.textSecondary, marginBottom: theme.spacing.sm }]}>
+                    <Text style={[captionText, { color: theme.textSecondary, marginBottom: theme.spacing.sm }]}>
                       {currentQuestion.explanation}
                     </Text>
                   ) : null}
@@ -401,7 +401,7 @@ export function TextbookNpcScreen() {
                     <PixelButton
                       icon={battle.finished ? 'check' : 'question_mark'} label={battle.finished ? 'FINISH BATTLE' : 'NEXT QUESTION'}
                       onPress={nextQuestion}
-                      color={theme.colors.gold}
+                      color={theme.gold}
                     />
                   ) : null}
                 </PixelCard>

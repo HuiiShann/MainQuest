@@ -35,8 +35,8 @@ export function PixelBarChart({
   alertColor,
 }: PixelBarChartProps) {
   const theme = useAppTheme();
-  const barColor = color ?? theme.colors.diamond;
-  const alertBarColor = alertColor ?? theme.colors.redstone;
+  const barColor = color ?? theme.diamond;
+  const alertBarColor = alertColor ?? theme.redstone;
   const max = Math.max(1, ...items.map((i) => i.value));
   const min = Math.min(...items.map((i) => i.value));
   // With many bars a value on every column collides; keep the max and min
@@ -57,7 +57,7 @@ export function PixelBarChart({
                   fontFamily: theme.typography.mono,
                   fontSize: theme.typography.micro,
                   fontWeight: '700',
-                  color: item.alert ? alertColor : theme.colors.textSecondary,
+                  color: item.alert ? alertColor : theme.textSecondary,
                   marginBottom: 2,
                 }}
                 numberOfLines={1}
@@ -71,7 +71,7 @@ export function PixelBarChart({
                   height,
                   backgroundColor: cellColor,
                   borderTopWidth: 2,
-                  borderTopColor: theme.colors.cardHighlightBorder,
+                  borderTopColor: theme.cardHighlightBorder,
                 }}
               />
             </View>
@@ -84,8 +84,8 @@ export function PixelBarChart({
             <Text
               style={{
                 fontFamily: theme.typography.mono,
-                fontSize: theme.typography.micro,
-                color: item.alert ? alertColor : theme.colors.textMuted,
+                fontSize: 8,
+                color: item.alert ? alertColor : theme.textMuted,
               }}
               numberOfLines={1}
             >
