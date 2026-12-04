@@ -1,14 +1,15 @@
 /**
  * Avatar dress-up system driven by the sliced sprite-sheet PNGs in
  * assets/avatar/. The two base characters (boy/girl from the reference
- * sheet) are the initial avatars, wearing the reference outfit (black
- * hoodie + cargo pants / pleated skirt + sneakers); items layer on top in
- * draw order base → shoes → bottom → top → face → head.
+ * sheet) are the initial avatars, wearing the school uniform from the
+ * reference image (white shirt + tie/bow, navy bottoms); items layer on
+ * top in draw order base → shoes → bottom → top → face → head.
  *
- * Anchor offsets were calibrated by compositing test overlays: each item is
- * horizontally centered on the base's face center-x and vertically placed
- * at its category's anchor line (in base-sprite pixel coordinates),
- * separately per base body so both proportions fit.
+ * Anchor offsets and per-category item scales were calibrated by
+ * compositing test overlays: each item is horizontally centered on the
+ * base's face center-x, vertically placed at its category's anchor line
+ * (in base-sprite pixel coordinates) and drawn at the category's scale —
+ * separately per base body so both chibi proportions fit.
  */
 import React from 'react';
 import { Image, ImageRequireSource, ImageStyle, Platform, View } from 'react-native';
@@ -16,17 +17,17 @@ import { Image, ImageRequireSource, ImageStyle, Platform, View } from 'react-nat
 export type AvatarVariant = 'male' | 'female';
 export type AvatarCategory = 'head' | 'face' | 'top' | 'bottom' | 'shoes';
 
-// Base sprites: 205x379 (male), 235x372 (female), sliced from the sheet.
+// Base sprites: 177x253 (male), 170x233 (female), sliced from the school-uniform sheet.
 export const BASE_SPRITES: Record<AvatarVariant, { src: ImageRequireSource; w: number; h: number; faceCx: number }> = {
-  male: { src: require('../../assets/avatar/base/base_male.png'), w: 205, h: 379, faceCx: 104 },
-  female: { src: require('../../assets/avatar/base/base_female.png'), w: 235, h: 372, faceCx: 118 },
+  male: { src: require('../../assets/avatar/base/base_male.png'), w: 177, h: 253, faceCx: 89 },
+  female: { src: require('../../assets/avatar/base/base_female.png'), w: 170, h: 233, faceCx: 84 },
 };
 
-// Default look: the reference duo image, rendered as-is (no layering) when
-// every category is 'none' — the exact characters the user drew.
+// Default look: the school-uniform characters, rendered as-is (no
+// layering) when every category is 'none' — the exact characters the user drew.
 export const DEFAULT_SPRITES: Record<AvatarVariant, { src: ImageRequireSource; w: number; h: number }> = {
-  male: { src: require('../../assets/avatar/defaults/default_male.png'), w: 435, h: 875 },
-  female: { src: require('../../assets/avatar/defaults/default_female.png'), w: 515, h: 867 },
+  male: { src: require('../../assets/avatar/defaults/default_male.png'), w: 177, h: 253 },
+  female: { src: require('../../assets/avatar/defaults/default_female.png'), w: 170, h: 233 },
 };
 
 /**
@@ -35,8 +36,22 @@ export const DEFAULT_SPRITES: Record<AvatarVariant, { src: ImageRequireSource; w
  * correctly on both the boy and the girl proportions.
  */
 export const CATEGORY_ANCHOR_Y: Record<AvatarVariant, Record<AvatarCategory, number>> = {
-  male: { head: 45, face: 155, top: 190, bottom: 230, shoes: 300 },
-  female: { head: 50, face: 150, top: 200, bottom: 250, shoes: 325 },
+  male: { head: 0, face: 98, top: 160, bottom: 205, shoes: 234 },
+  female: { head: 0, face: 100, top: 146, bottom: 182, shoes: 202 },
+};
+
+/**
+ * Per-category item scale relative to the raw item sprite size. The item
+ * sprites were drawn for the older, taller bases; the new school-uniform
+ * bases are chibi-proportioned (bigger head, shorter body), so clothing
+ * and shoes are drawn scaled down to fit.
+ */
+export const CATEGORY_ITEM_SCALE: Record<AvatarCategory, number> = {
+  head: 1,
+  face: 0.8,
+  top: 0.62,
+  bottom: 0.5,
+  shoes: 0.5,
 };
 
 export interface AvatarItem {
@@ -339,12 +354,15 @@ export function avatarLayers(config: AvatarConfig): { base: typeof BASE_SPRITES.
     if (id === 'none') continue;
     const entry = findAvatarItem(category, id);
     if (!entry) continue;
+    const scale = CATEGORY_ITEM_SCALE[category];
+    const w = Math.round(entry.w * scale);
+    const h = Math.round(entry.h * scale);
     layers.push({
       src: entry.src,
-      left: base.faceCx - Math.round(entry.w / 2),
+      left: base.faceCx - Math.round(w / 2),
       top: anchors[category],
-      w: entry.w,
-      h: entry.h,
+      w,
+      h,
     });
   }
   return { base, layers };

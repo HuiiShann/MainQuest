@@ -12,7 +12,7 @@ import {
   setNotificationHandler,
 } from 'expo-notifications';
 
-export type AmbientSoundId = 'none' | 'rain' | 'piano' | 'guzheng';
+export type AmbientSoundId = 'none' | 'rain' | 'piano' | 'classical';
 
 export interface AmbientSoundOption {
   id: AmbientSoundId;
@@ -24,13 +24,13 @@ export const AMBIENT_SOUND_OPTIONS: AmbientSoundOption[] = [
   { id: 'none', label: 'QUIET', shortLabel: 'QUIET' },
   { id: 'rain', label: 'RAIN', shortLabel: 'RAIN' },
   { id: 'piano', label: 'PIANO', shortLabel: 'PIANO' },
-  { id: 'guzheng', label: 'GUZHENG', shortLabel: 'GUZHENG' },
+  { id: 'classical', label: 'CLASSICAL', shortLabel: 'CLASSICAL' },
 ];
 
 const SOUND_SOURCES: Record<Exclude<AmbientSoundId, 'none'>, number> = {
   rain: require('../../assets/sounds/rain.wav'),
   piano: require('../../assets/sounds/piano.wav'),
-  guzheng: require('../../assets/sounds/guzheng.wav'),
+  classical: require('../../assets/sounds/classical.wav'),
 };
 
 const CHIME_SOURCE = require('../../assets/sounds/chime.wav');

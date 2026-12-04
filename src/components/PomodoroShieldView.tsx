@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Platform, Pressable, Text, View } from 'react-native';
+import { AppState, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import {
   PixelButton,
@@ -12,7 +12,15 @@ import { PixelCoin } from './PixelCoin';
 import { useAppTheme } from '../theme/ThemeContext';
 import { useNotice } from './PixelNoticeModal';
 import { Quest } from '../types/database';
-import { setFocusDoNotDisturb } from '../native/androidMonitor';
+import {
+  MockGameUsage,
+  getTodayGameLogs,
+  getTodayGameMinutes,
+  hasUsagePermission,
+  isNativeMonitorAvailable,
+  openUsageAccessSettings,
+  setFocusDoNotDisturb,
+} from '../native/androidMonitor';
 import { awardCoinsAndMinutes } from '../services/storageService';
 import {
   AMBIENT_SOUND_OPTIONS,
@@ -80,8 +88,13 @@ export function PomodoroShieldView({
   const [soundId, setSoundId] = useState<AmbientSoundId>('rain');
   const [previewingSound, setPreviewingSound] = useState(false);
   const [keepScreenOn, setKeepScreenOn] = useState(false);
-  /** Quest chip list: first 5, '+N MORE' expands to all. */
-  const [showAllQuestChips, setShowAllQuestChips] = useState(false);
+  /** Quest dropdown: collapsed shows the selected quest, expanded lists all. */
+  const [questDropdownOpen, setQuestDropdownOpen] = useState(false);
+
+  // Today's Android phone-game usage (mock on web / Expo Go).
+  const [todayGameMinutes, setTodayGameMinutes] = useState<number | null>(null);
+  const [todayGameLogs, setTodayGameLogs] = useState<MockGameUsage[]>([]);
+  const [usagePermissionGranted, setUsagePermissionGranted] = useState(true);
 
   // Active Pomodoro state (timestamp-driven so lock screen never breaks timer)
   const [phase, setPhase] = useState<'focus' | 'break'>('focus');
@@ -101,6 +114,32 @@ export function PomodoroShieldView({
   // Game-time spending state (timestamp-driven)
   const [gameTotalSeconds, setGameTotalSeconds] = useState(unlockedSeconds);
   const [gameRemainingSeconds, setGameRemainingSeconds] = useState(unlockedSeconds);
+
+  // Today's phone game time from the Android usage monitor (mock fallback
+  // on web / Expo Go). Refreshed when returning to the hub/gametime scenes
+  // and when the unlocked balance changes.
+  useEffect(() => {
+    if (scene !== 'hub' && scene !== 'gametime') return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const [mins, logs, granted] = await Promise.all([
+          getTodayGameMinutes(),
+          getTodayGameLogs(),
+          hasUsagePermission(),
+        ]);
+        if (cancelled) return;
+        setTodayGameMinutes(mins);
+        setTodayGameLogs(logs);
+        setUsagePermissionGranted(granted);
+      } catch {
+        // Leave last known values; the monitor is best-effort.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [scene, unlockedSeconds]);
 
   const phaseEndTimeRef = useRef<number>(0);
   const notificationIdRef = useRef<string | null>(null);
@@ -431,12 +470,12 @@ export function PomodoroShieldView({
               </Text>
             </View>
             <Text style={[captionText, { color: theme.textSecondary }]}>
-              Choose 30m (25+5), 1h (2x25+5), or custom cycles with soothing rain, piano, or guzheng music and a soft completion chime—even when your phone is locked.
+              Pick a focus cycle with light music and a soft chime — it keeps running when the phone locks.
             </Text>
           </PixelSlot>
           <PixelButton
             icon="timer"
-            label="CONFIGURE FOCUS SESSION"
+            label="FOCUS SETUP"
             onPress={() => setScene('setup')}
             color={theme.diamond}
             style={{ marginBottom: 0 }}
@@ -457,6 +496,40 @@ export function PomodoroShieldView({
               Counts down in real time. At 00:00 you get a time&apos;s-up reminder and your parent sees it.
             </Text>
           </PixelSlot>
+          <PixelSlot>
+            <Text style={hudLabelText}>TODAY&apos;S PHONE GAME TIME</Text>
+            <Text style={[hudValueText, { color: todayGameMinutes != null && todayGameMinutes > 0 ? theme.diamond : theme.textPrimary }]}>
+              {todayGameMinutes != null ? `${todayGameMinutes} MIN TODAY` : 'LOADING…'}
+            </Text>
+            {todayGameLogs.length > 0 ? (
+              <View style={{ marginTop: theme.spacing.xs, gap: 2 }}>
+                {todayGameLogs.map((log) => (
+                  <Text key={log.app_package} style={[captionText, { color: theme.textSecondary }]} numberOfLines={1}>
+                    {log.app_name}: {log.minutes_used} min
+                  </Text>
+                ))}
+              </View>
+            ) : null}
+            {isNativeMonitorAvailable() && !usagePermissionGranted ? (
+              <Pressable
+                onPress={() => void openUsageAccessSettings()}
+                accessibilityRole="button"
+                accessibilityLabel="Grant usage access"
+                style={{
+                  marginTop: theme.spacing.xs,
+                  alignSelf: 'flex-start',
+                  backgroundColor: theme.redstone,
+                  borderWidth: 2,
+                  borderColor: theme.outline,
+                  paddingHorizontal: theme.spacing.sm,
+                  paddingVertical: 4,
+                  ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null),
+                }}
+              >
+                <Text style={[hudLabelText, { color: theme.onAccent }]}>GRANT USAGE ACCESS</Text>
+              </Pressable>
+            ) : null}
+          </PixelSlot>
           <PixelButton
             icon="controller"
             label={`USE GAME TIME (${formatClock(unlockedSeconds)})`}
@@ -474,14 +547,14 @@ export function PomodoroShieldView({
   if (scene === 'setup') {
     return (
       <View>
-        <PixelCard icon="timer" title="SETUP FOCUS SHIELD" badge={`${totalConfiguredMins}M TOTAL`} badgeColor={theme.diamond}>
-          <Text style={[hudLabelText, { marginBottom: theme.spacing.xs }]}>1. CHOOSE POMODORO PRESET</Text>
+        <PixelCard icon="timer" title="FOCUS SETUP" badge={`${totalConfiguredMins}M TOTAL`} badgeColor={theme.diamond}>
+          <Text style={[hudLabelText, { marginBottom: theme.spacing.xs }]}>PICK A FOCUS CYCLE</Text>
           <View style={{ flexDirection: 'row', marginBottom: theme.spacing.sm }}>
             {(
               [
                 { key: '30m', label: '30M\n25+5' },
-                { key: '60m', label: '1 HR\n2x(25+5)' },
-                { key: 'custom', label: 'CUSTOM\nSET OWN' },
+                { key: '60m', label: '60M\n2×25+5' },
+                { key: 'custom', label: 'CUSTOM' },
               ] as { key: PresetMode; label: string }[]
             ).map((opt, idx) => {
               const selected = preset === opt.key;
@@ -525,14 +598,14 @@ export function PomodoroShieldView({
                 {
                   label: 'FOCUS MINS',
                   value: customFocusMins,
-                  onMinus: () => setCustomFocusMins((v) => clamp(v - 5, 10, 60)),
-                  onPlus: () => setCustomFocusMins((v) => clamp(v + 5, 10, 60)),
+                  onMinus: () => setCustomFocusMins((v) => clamp(v - 1, 1, 120)),
+                  onPlus: () => setCustomFocusMins((v) => clamp(v + 1, 1, 120)),
                 },
                 {
                   label: 'BREAK MINS',
                   value: customBreakMins,
-                  onMinus: () => setCustomBreakMins((v) => clamp(v - 1, 1, 20)),
-                  onPlus: () => setCustomBreakMins((v) => clamp(v + 1, 1, 20)),
+                  onMinus: () => setCustomBreakMins((v) => clamp(v - 1, 0, 30)),
+                  onPlus: () => setCustomBreakMins((v) => clamp(v + 1, 0, 30)),
                 },
                 {
                   label: 'ROUNDS',
@@ -601,118 +674,84 @@ export function PomodoroShieldView({
 
           {activeQuests.length > 0 ? (
             <View style={{ marginBottom: theme.spacing.sm }}>
-              <Text style={[hudLabelText, { marginBottom: theme.spacing.xs }]}>2. BIND HOMEWORK QUEST (OPTIONAL)</Text>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-                <Pressable
-                  onPress={() => setSelectedQuestTitle(null)}
-                  accessibilityRole="radio"
-                  accessibilityLabel="Free study"
-                  accessibilityState={{ selected: selectedQuestTitle === null }}
-                  hitSlop={8}
-                  style={{
-                    backgroundColor: selectedQuestTitle === null ? theme.enchanted : theme.slotSurface,
-                    borderWidth: 2,
-                    borderColor: theme.outline,
-                    paddingHorizontal: theme.spacing.sm,
-                    paddingVertical: 4,
-                    marginRight: theme.spacing.xs,
-                    marginBottom: theme.spacing.xs,
-                    minHeight: 36,
-                    justifyContent: 'center',
-                  }}
-                >
-                  <Text
-                    style={[
-                      hudLabelText,
-                      { color: selectedQuestTitle === null ? theme.onAccent : theme.textSecondary },
-                    ]}
-                  >
-                    FREE STUDY
-                  </Text>
-                </Pressable>
-                {(showAllQuestChips ? activeQuests : activeQuests.slice(0, 5)).map((q) => {
-                  const chosen = selectedQuestTitle === q.title;
-                  return (
+              <Text style={[hudLabelText, { marginBottom: theme.spacing.xs }]}>BIND QUEST (OPTIONAL)</Text>
+              <Pressable
+                onPress={() => setQuestDropdownOpen((v) => !v)}
+                accessibilityRole="combobox"
+                accessibilityLabel="Bind homework quest"
+                accessibilityState={{ expanded: questDropdownOpen }}
+                style={{
+                  flexDirection: 'row',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  backgroundColor: theme.slotSurface,
+                  borderWidth: 2,
+                  borderColor: questDropdownOpen ? theme.gold : theme.outline,
+                  paddingHorizontal: theme.spacing.sm,
+                  paddingVertical: 8,
+                  ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null),
+                }}
+              >
+                <Text style={[hudLabelText, { color: selectedQuestTitle ? theme.textPrimary : theme.textMuted }]} numberOfLines={1} ellipsizeMode="tail">
+                  {selectedQuestTitle ?? 'NONE'}
+                </Text>
+                <Text style={[hudLabelText, { color: theme.diamond, marginLeft: theme.spacing.xs }]}>
+                  {questDropdownOpen ? '▲' : '▼'}
+                </Text>
+              </Pressable>
+              {questDropdownOpen ? (
+                <View style={{ borderWidth: 2, borderColor: theme.outline, backgroundColor: theme.slotSurface, marginTop: -2 }}>
+                  <ScrollView nestedScrollEnabled style={{ maxHeight: 180 }}>
                     <Pressable
-                      key={q.id}
-                      onPress={() => setSelectedQuestTitle(q.title)}
+                      onPress={() => {
+                        setSelectedQuestTitle(null);
+                        setQuestDropdownOpen(false);
+                      }}
                       accessibilityRole="radio"
-                      accessibilityLabel={q.title}
-                      accessibilityState={{ selected: chosen }}
-                      hitSlop={8}
+                      accessibilityLabel="None"
+                      accessibilityState={{ selected: selectedQuestTitle === null }}
                       style={{
-                        backgroundColor: chosen ? theme.enchanted : theme.slotSurface,
-                        borderWidth: 2,
-                        borderColor: theme.outline,
                         paddingHorizontal: theme.spacing.sm,
-                        paddingVertical: 4,
-                        marginRight: theme.spacing.xs,
-                        marginBottom: theme.spacing.xs,
-                        maxWidth: '100%',
-                        minHeight: 36,
-                        justifyContent: 'center',
+                        paddingVertical: 8,
+                        backgroundColor: selectedQuestTitle === null ? theme.enchanted : 'transparent',
                       }}
                     >
-                      <Text
-                        style={[
-                          hudLabelText,
-                          { color: chosen ? theme.onAccent : theme.textPrimary },
-                        ]}
-                        numberOfLines={1}
-                        ellipsizeMode="tail"
-                      >
-                        {q.title}
+                      <Text style={[hudLabelText, { color: selectedQuestTitle === null ? theme.onAccent : theme.textSecondary }]}>
+                        NONE
                       </Text>
                     </Pressable>
-                  );
-                })}
-                {!showAllQuestChips && activeQuests.length > 5 ? (
-                  <Pressable
-                    onPress={() => setShowAllQuestChips(true)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Show ${activeQuests.length - 5} more quests`}
-                    hitSlop={8}
-                    style={{
-                      backgroundColor: theme.cardSurface,
-                      borderWidth: 2,
-                      borderColor: theme.outline,
-                      paddingHorizontal: theme.spacing.sm,
-                      paddingVertical: 4,
-                      marginBottom: theme.spacing.xs,
-                      minHeight: 36,
-                      justifyContent: 'center',
-                    }}
-                  >
-                    <Text style={[hudLabelText, { color: theme.diamond }]}>
-                      +{activeQuests.length - 5} MORE
-                    </Text>
-                  </Pressable>
-                ) : showAllQuestChips && activeQuests.length > 5 ? (
-                  <Pressable
-                    onPress={() => setShowAllQuestChips(false)}
-                    accessibilityRole="button"
-                    accessibilityLabel="Show fewer quests"
-                    hitSlop={8}
-                    style={{
-                      backgroundColor: theme.cardSurface,
-                      borderWidth: 2,
-                      borderColor: theme.outline,
-                      paddingHorizontal: theme.spacing.sm,
-                      paddingVertical: 4,
-                      marginBottom: theme.spacing.xs,
-                      minHeight: 36,
-                      justifyContent: 'center',
-                    }}
-                  >
-                    <Text style={[hudLabelText, { color: theme.diamond }]}>SHOW LESS</Text>
-                  </Pressable>
-                ) : null}
-              </View>
+                    {activeQuests.map((q) => {
+                      const chosen = selectedQuestTitle === q.title;
+                      return (
+                        <Pressable
+                          key={q.id}
+                          onPress={() => {
+                            setSelectedQuestTitle(q.title);
+                            setQuestDropdownOpen(false);
+                          }}
+                          accessibilityRole="radio"
+                          accessibilityLabel={q.title}
+                          accessibilityState={{ selected: chosen }}
+                          style={{
+                            paddingHorizontal: theme.spacing.sm,
+                            paddingVertical: 8,
+                            backgroundColor: chosen ? theme.enchanted : 'transparent',
+                          }}
+                        >
+                          <Text style={[hudLabelText, { color: chosen ? theme.onAccent : theme.textPrimary }]} numberOfLines={1} ellipsizeMode="tail">
+                            {q.title}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </ScrollView>
+                </View>
+              ) : null}
             </View>
           ) : null}
 
           <Text style={[hudLabelText, { marginBottom: theme.spacing.xs }]}>
-            3. LIGHT MUSIC (TAP TO SELECT & PREVIEW)
+            LIGHT MUSIC (TAP TO PREVIEW)
           </Text>
           <View style={{ flexDirection: 'row', marginBottom: theme.spacing.sm }}>
             {AMBIENT_SOUND_OPTIONS.map((opt, idx) => {
@@ -983,6 +1022,14 @@ export function PomodoroShieldView({
   return (
     <View>
       <PixelCard icon="controller" title="GAME TIME ACTIVE" badge="PLAYING" badgeColor={theme.gold}>
+        <PixelSlot>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <Text style={[hudLabelText, { color: theme.textMuted }]}>TODAY&apos;S PHONE GAME TIME</Text>
+            <Text style={[hudLabelText, { color: theme.diamond }]}>
+              {todayGameMinutes != null ? `${todayGameMinutes} MIN` : '…'}
+            </Text>
+          </View>
+        </PixelSlot>
         <View style={{ alignItems: 'center', paddingVertical: theme.spacing.lg }}>
           <Text style={{ fontFamily: theme.typography.mono, fontSize: 54, fontWeight: '700', color: theme.goldText }}>
             {formatClock(gameRemainingSeconds)}
