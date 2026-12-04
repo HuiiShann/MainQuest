@@ -1,21 +1,16 @@
 import React from 'react';
-import { Text, View } from 'react-native';
+import { Image, ImageStyle, Platform, Text, View } from 'react-native';
 import { makeType } from '../theme/hudTheme';
 import { useAppTheme } from '../theme/ThemeContext';
-import {
-  AvatarConfig,
-  AvatarSprite,
-  BASE_SPRITES,
-  defaultAvatarConfig,
-} from './avatarItems';
+import { AvatarGender, AvatarVariant, skinSource } from '../constants/avatarSkins';
 
-export type { AvatarVariant } from './avatarItems';
+export type { AvatarVariant } from '../constants/avatarSkins';
 
 interface StudentAvatarProps {
-  /** Full dress-up config; defaults to the reference outfit for `variant`. */
-  config?: AvatarConfig;
-  /** Base gender when no config is given (renders the default outfit). */
-  variant?: 'male' | 'female';
+  /** Equipped skin id (defaults to the free School Uniform). */
+  skinId?: string;
+  /** Hero gender — picks the boy/girl version of the skin. */
+  variant?: AvatarGender;
   /** Overall square box size in dp; the sprite scales to fit. */
   size?: number;
   level?: number;
@@ -23,20 +18,21 @@ interface StudentAvatarProps {
   showBadge?: boolean;
 }
 
+/** Crisp pixel scaling on web; ignored harmlessly on native. */
+const pixelatedStyle: ImageStyle | null =
+  Platform.OS === 'web' ? ({ imageRendering: 'pixelated' } as unknown as ImageStyle) : null;
+
 /**
- * Pixel-art student hero portrait in a HUD avatar frame, composed from the
- * reference sheet's sliced PNG layers (base body + equipped items).
+ * Pixel-art hero portrait in a HUD avatar frame, rendered from the
+ * pre-composited full-skin PNGs (uniform 512x512, shared baseline).
  */
-export function StudentAvatar({ config, variant = 'male', size = 108, level = 1, showBadge = true }: StudentAvatarProps) {
+export function StudentAvatar({ skinId = 'default', variant = 'boy' as AvatarVariant, size = 108, level = 1, showBadge = true }: StudentAvatarProps) {
   const theme = useAppTheme();
   const typeStyles = makeType(theme);
-  const resolved = config ?? defaultAvatarConfig(variant);
-  const base = BASE_SPRITES[resolved.variant];
   // Portrait box ratio 86:98 → height slightly taller than width.
   const frameHeight = Math.round(size * 1.14);
-  // Fit the whole sprite (with any overhanging hat) inside the frame.
-  const spriteHeight = Math.min(frameHeight - 8, Math.round(size * 1.0));
-  const spriteWidth = (base.w / base.h) * spriteHeight;
+  // Square skins: fill the frame's width, keeping feet near the bottom.
+  const spriteSize = Math.min(size - 4, frameHeight - 8);
 
   return (
     <View style={{ alignItems: 'center' }}>
@@ -54,9 +50,11 @@ export function StudentAvatar({ config, variant = 'male', size = 108, level = 1,
           paddingBottom: 4,
         }}
       >
-        <View style={{ width: spriteWidth, alignItems: 'center' }}>
-          <AvatarSprite config={resolved} height={spriteHeight} />
-        </View>
+        <Image
+          source={skinSource(skinId, variant)}
+          style={{ width: spriteSize, height: spriteSize, ...pixelatedStyle }}
+          accessibilityLabel="Avatar"
+        />
       </View>
       {showBadge ? (
         <View

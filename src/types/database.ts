@@ -11,6 +11,12 @@ export interface Profile {
   streak_days: number;
   daily_game_limit_mins: number;
   active_theme: string;
+  /** Hero gender: 'boy' | 'girl' (legacy rows default to 'boy'). */
+  avatar_gender: 'boy' | 'girl';
+  /** Currently equipped avatar skin id (see avatarSkins.ts catalog). */
+  equipped_outfit: string;
+  /** Skin ids unlocked with coins; 'default' is always present. */
+  unlocked_outfits: string[];
   created_at: string;
 }
 

@@ -24,6 +24,13 @@ import {
   UserRole,
 } from '../types/database';
 import { EXPERT_ARTICLES } from '../data/expertResearch';
+import {
+  DEFAULT_SKIN_ID,
+  DEFAULT_UNLOCKED_SKINS,
+  findSkin,
+  sanitizeEquippedSkin,
+  sanitizeUnlockedSkins,
+} from '../constants/avatarSkins';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -107,7 +114,25 @@ function defaultProfile(): Profile {
     streak_days: 5,
     daily_game_limit_mins: 60,
     active_theme: 'pixel_dark',
+    avatar_gender: 'boy',
+    equipped_outfit: DEFAULT_SKIN_ID,
+    unlocked_outfits: DEFAULT_UNLOCKED_SKINS.slice(),
     created_at: new Date().toISOString(),
+  };
+}
+
+/**
+ * Avatar-skin fields are newer than most persisted snapshots (local and
+ * cloud) — backfill defaults so code downstream can rely on them without
+ * null checks, without breaking pre-migration data.
+ */
+function normalizeProfileAvatarFields(profile: Profile): Profile {
+  const unlocked = sanitizeUnlockedSkins(profile.unlocked_outfits);
+  return {
+    ...profile,
+    avatar_gender: profile.avatar_gender === 'girl' ? 'girl' : 'boy',
+    unlocked_outfits: unlocked,
+    equipped_outfit: sanitizeEquippedSkin(profile.equipped_outfit, unlocked),
   };
 }
 
@@ -288,7 +313,7 @@ export async function syncFromSupabase(): Promise<AppData> {
       const localOnlyRewards = data.rewards.filter((r) => isUuid(r.id) && !cloudRewardIds.has(r.id));
 
       cache = {
-        profile: profile as Profile,
+        profile: normalizeProfileAvatarFields(profile as Profile),
         quests: [...localOnlyQuests, ...cloudQuests],
         chapters: [...localOnlyChapters, ...cloudChapters],
         rewards: [...localOnlyRewards, ...cloudRewards],
@@ -316,6 +341,7 @@ export async function loadAppData(): Promise<AppData> {
       const parsed = JSON.parse(raw) as AppData;
       cache = {
         ...parsed,
+        profile: normalizeProfileAvatarFields(parsed.profile),
         articles: mergeCuratedArticles(parsed.articles ?? []),
         // Older snapshots predate the redemptions feature — default to [].
         redemptions: parsed.redemptions ?? [],
@@ -342,7 +368,7 @@ export async function loadAppData(): Promise<AppData> {
       if (articlesError) logSupabaseError('bootstrap:expert_articles', articlesError);
       if (profile) {
         cache = {
-          profile: profile as Profile,
+          profile: normalizeProfileAvatarFields(profile as Profile),
           quests: (quests ?? []) as Quest[],
           chapters: (chapters ?? []) as NpcChapter[],
           rewards: (rewards ?? []) as RewardRule[],
@@ -386,6 +412,66 @@ export async function spendCoins(coins: number): Promise<Profile> {
   data.profile.coins = Math.max(0, data.profile.coins - coins);
   await persist(data);
   return data.profile;
+}
+
+// ---------------------------------------------------------------------------
+// Avatar skins (see src/constants/avatarSkins.ts for the catalog)
+// ---------------------------------------------------------------------------
+
+/** Switch hero gender — equipped skin stays valid (skins are per-gender files). */
+export async function setAvatarGender(gender: 'boy' | 'girl'): Promise<Profile> {
+  const data = await loadAppData();
+  data.profile.avatar_gender = gender === 'girl' ? 'girl' : 'boy';
+  await persist(data);
+  return data.profile;
+}
+
+/**
+ * Equip an already-unlocked skin (free — no coins deducted). Unknown or
+ * still-locked ids are rejected with an error message instead of throwing.
+ */
+export async function equipAvatarSkin(skinId: string): Promise<{ ok: true; profile: Profile } | { ok: false; error: string }> {
+  const skin = findSkin(skinId);
+  if (!skin) return { ok: false, error: 'Unknown outfit.' };
+  const data = await loadAppData();
+  if (!data.profile.unlocked_outfits.includes(skin.id)) {
+    return { ok: false, error: 'This outfit is still locked — unlock it first!' };
+  }
+  data.profile.equipped_outfit = skin.id;
+  await persist(data);
+  return { ok: true, profile: data.profile };
+}
+
+/**
+ * Unlock a coin-locked skin and equip it immediately. Insufficient coins
+ * return an error message (the caller shows the coin requirement); success
+ * deducts the price once — re-unlocks are free no-ops.
+ */
+export async function unlockAvatarSkin(skinId: string): Promise<{ ok: true; profile: Profile } | { ok: false; error: string }> {
+  const skin = findSkin(skinId);
+  if (!skin) return { ok: false, error: 'Unknown outfit.' };
+  const data = await loadAppData();
+  if (data.profile.unlocked_outfits.includes(skin.id)) {
+    // Already owned — just equip.
+    data.profile.equipped_outfit = skin.id;
+    await persist(data);
+    return { ok: true, profile: data.profile };
+  }
+  if (skin.price <= 0) {
+    data.profile.unlocked_outfits = [...data.profile.unlocked_outfits, skin.id];
+    data.profile.equipped_outfit = skin.id;
+    await persist(data);
+    return { ok: true, profile: data.profile };
+  }
+  if (data.profile.coins < skin.price) {
+    const missing = skin.price - data.profile.coins;
+    return { ok: false, error: `Need ${missing} more coins! Complete quests to earn coins.` };
+  }
+  data.profile.coins -= skin.price;
+  data.profile.unlocked_outfits = [...data.profile.unlocked_outfits, skin.id];
+  data.profile.equipped_outfit = skin.id;
+  await persist(data);
+  return { ok: true, profile: data.profile };
 }
 
 /**

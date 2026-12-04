@@ -2,7 +2,7 @@ import React from 'react';
 import { Text, View } from 'react-native';
 import { HudBar, Panel } from '../hud';
 import { StudentAvatar } from '../StudentAvatar';
-import { AvatarConfig } from '../avatarItems';
+import { AvatarConfig } from '../../constants/avatarSkins';
 import { useAppTheme } from '../../theme/ThemeContext';
 import { makeType } from '../../theme/hudTheme';
 import { LevelInfo } from '../../services/questRules';
@@ -14,7 +14,7 @@ export function HeroPanel({ avatarConfig, levelInfo }: { avatarConfig: AvatarCon
   return (
     <Panel style={{ marginBottom: 0 }}>
       <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
-        <StudentAvatar config={avatarConfig} size={108} level={levelInfo.level} showBadge={false} />
+        <StudentAvatar skinId={avatarConfig.skinId} variant={avatarConfig.variant} size={108} level={levelInfo.level} showBadge={false} />
         <View style={{ flex: 1, gap: 7 }}>
           <Text style={typeStyles.level}>
             Lv {levelInfo.level} · {levelInfo.title}

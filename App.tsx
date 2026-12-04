@@ -160,7 +160,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
   const [storyNavVisible, setStoryNavVisible] = useState(true);
   const [parentTab, setParentTab] = useState<ParentTab>('dashboard');
   const [ready, setReady] = useState(false);
-  const { config: avatarConfig, selectAvatar, selectAvatarConfig } = useAvatar();
+  const { config: avatarConfig, selectAvatar } = useAvatar();
 
   const init = useCallback(async () => {
     const data = await loadAppData();
@@ -428,7 +428,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
           ) : childTab === 'logs' ? (
             <ChildLogsScreen onGoToQuests={() => setChildTab('dashboard')} />
           ) : (
-            <ChildSettingsScreen childName={childName} onLogOut={logOut} activeThemeId={activeThemeId} onThemeChange={onThemeChange} avatarConfig={avatarConfig} onSelectAvatar={selectAvatar} onSelectAvatarConfig={selectAvatarConfig} />
+            <ChildSettingsScreen childName={childName} onLogOut={logOut} activeThemeId={activeThemeId} onThemeChange={onThemeChange} avatarConfig={avatarConfig} onSelectAvatar={selectAvatar} />
           )
         ) : (
           <ParentDashboardScreen

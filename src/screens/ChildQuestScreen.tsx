@@ -5,7 +5,7 @@ import { PixelConfirmModal } from '../components/PixelConfirmModal';
 import { useNotice } from '../components/PixelNoticeModal';
 import { PomodoroShieldView } from '../components/PomodoroShieldView';
 import { AvatarVariant } from '../components/StudentAvatar';
-import { AvatarConfig, defaultAvatarConfig } from '../components/avatarItems';
+import { AvatarConfig, defaultAvatarConfig } from '../constants/avatarSkins';
 import { HeroPanel } from '../components/childDashboard/HeroPanel';
 import { NextStepCard, pickNextStep } from '../components/childDashboard/NextStepCard';
 import { QuestForgeCard } from '../components/childDashboard/QuestForgeCard';
@@ -41,7 +41,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
     childName,
     dailyLimitMins,
     view = 'full',
-    avatarVariant = 'male',
+    avatarVariant = 'boy',
     avatarConfig,
     onNavigateToTimer,
   }: {
@@ -49,9 +49,9 @@ export const ChildQuestScreen = function ChildQuestScreen(
     dailyLimitMins: number;
     /** 'full' = dashboard (quests + forge); 'timer' = shield controls only. */
     view?: 'full' | 'timer';
-    /** Hero avatar shown in the dashboard HUD (owned by App). */
+    /** Hero gender shown in the dashboard HUD (owned by App). */
     avatarVariant?: AvatarVariant;
-    /** Full dress-up config — overrides avatarVariant when provided. */
+    /** Equipped skin config — overrides avatarVariant when provided. */
     avatarConfig?: AvatarConfig;
     /** "Use game time" in Next step → jump to the TIMER tab. */
     onNavigateToTimer?: () => void;
