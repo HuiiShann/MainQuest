@@ -425,14 +425,14 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
           ) : childTab === 'story' ? (
             <StoryNavigator
               onNavVisibilityChange={setStoryNavVisible}
-              avatarVariant={avatarConfig.variant}
+              avatarVariant={avatarConfig.variant === 'girl' ? 'female' : 'male'}
             />
           ) : childTab === 'reward' ? (
             <ChildRewardStoreScreen />
           ) : childTab === 'logs' ? (
             <ChildLogsScreen onGoToQuests={() => setChildTab('dashboard')} />
           ) : (
-            <ChildSettingsScreen childName={childName} onLogOut={logOut} activeThemeId={activeThemeId} onThemeChange={onThemeChange} avatarConfig={avatarConfig} onSelectAvatar={selectAvatar} />
+            <ChildSettingsScreen childName={childName} onLogOut={logOut} activeThemeId={activeThemeId} onThemeChange={onThemeChange} avatarConfig={avatarConfig} onSelectAvatar={selectAvatar} onGoToDashboard={() => setChildTab('dashboard')} />
           )
         ) : (
           <ParentDashboardScreen

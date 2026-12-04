@@ -30,12 +30,12 @@ import {
   MonsterAvatar,
 } from '../../components/story/FantasyMapSprites';
 import {
+  AvatarVariant,
   directionFromJoystick,
   SPRITE_MOVE_DEADZONE,
   SpriteDirection,
   WalkableSpriteAvatar,
 } from '../../components/story/WalkableSpriteAvatar';
-import { AvatarVariant } from '../../components/avatarItems';
 import { JoystickVector, PixelJoystick } from '../../components/story/PixelJoystick';
 import { DwellProgress } from '../../components/story/DwellProgress';
 import {

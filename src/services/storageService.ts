@@ -31,6 +31,7 @@ import {
   sanitizeEquippedSkin,
   sanitizeUnlockedSkins,
 } from '../constants/avatarSkins';
+import { CHECKIN_XP, LEVEL_UP_COIN_REWARD, getLevel, totalXpFromQuests } from './questRules';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -114,6 +115,7 @@ function defaultProfile(): Profile {
     streak_days: 5,
     daily_game_limit_mins: 60,
     active_theme: 'pixel_dark',
+    xp_bonus: 0,
     avatar_gender: 'boy',
     equipped_outfit: DEFAULT_SKIN_ID,
     unlocked_outfits: DEFAULT_UNLOCKED_SKINS.slice(),
@@ -130,6 +132,8 @@ function normalizeProfileAvatarFields(profile: Profile): Profile {
   const unlocked = sanitizeUnlockedSkins(profile.unlocked_outfits);
   return {
     ...profile,
+    // Older snapshots predate the check-in XP bonus — default to 0.
+    xp_bonus: Number.isFinite(profile.xp_bonus) ? Math.max(0, Math.floor(profile.xp_bonus)) : 0,
     avatar_gender: profile.avatar_gender === 'girl' ? 'girl' : 'boy',
     unlocked_outfits: unlocked,
     equipped_outfit: sanitizeEquippedSkin(profile.equipped_outfit, unlocked),
@@ -412,6 +416,32 @@ export async function spendCoins(coins: number): Promise<Profile> {
   data.profile.coins = Math.max(0, data.profile.coins - coins);
   await persist(data);
   return data.profile;
+}
+
+// ---------------------------------------------------------------------------
+// Daily check-in XP & level-up rewards
+// ---------------------------------------------------------------------------
+
+/**
+ * Awards the daily check-in XP bonus and pays out the 50-coin reward for
+ * every level gained by that bonus (single check, single write). Returns
+ * the level before/after plus the coins granted so the caller can show a
+ * retro level-up celebration.
+ */
+export async function awardCheckInXp(): Promise<{
+  profile: Profile;
+  levelsGained: number;
+  coinsAwarded: number;
+}> {
+  const data = await loadAppData();
+  const before = getLevel(totalXpFromQuests(data.quests, data.profile.xp_bonus));
+  const after = getLevel(totalXpFromQuests(data.quests, data.profile.xp_bonus + CHECKIN_XP));
+  const levelsGained = Math.max(0, after.level - before.level);
+  const coinsAwarded = levelsGained * LEVEL_UP_COIN_REWARD;
+  data.profile.xp_bonus += CHECKIN_XP;
+  if (coinsAwarded > 0) data.profile.coins += coinsAwarded;
+  await persist(data);
+  return { profile: data.profile, levelsGained, coinsAwarded };
 }
 
 // ---------------------------------------------------------------------------

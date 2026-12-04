@@ -32,16 +32,17 @@ import {
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { PixelButton } from '../../components/PixelCard';
+import { AnimatedPixelHourglass } from '../../components/PixelStatIcons';
 import { FantasyMapColors as C } from '../../theme/storyMapTheme';
 import { fonts } from '../../theme/hudTheme';
 import { Checkpoint } from '../../components/story/FantasyMapSprites';
 import {
+  AvatarVariant,
   directionFromJoystick,
   SPRITE_MOVE_DEADZONE,
   SpriteDirection,
   WalkableSpriteAvatar,
 } from '../../components/story/WalkableSpriteAvatar';
-import { AvatarVariant } from '../../components/avatarItems';
 import { PixelJoystick, JoystickVector } from '../../components/story/PixelJoystick';
 import { DwellProgress } from '../../components/story/DwellProgress';
 import {
@@ -704,9 +705,12 @@ export function SubjectRoadmapScreen({
               </View>
             ) : null}
             {upload.parsing && upload.statusText ? (
-              <Text style={{ fontFamily: fonts.px, fontSize: 11, fontWeight: '700', color: C.timberDeep, marginBottom: 8 }}>
-                ⏳ {upload.statusText}
-              </Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
+                <AnimatedPixelHourglass size={16} style={{ marginRight: 6 }} />
+                <Text style={{ flex: 1, fontFamily: fonts.px, fontSize: 11, fontWeight: '700', color: C.timberDeep }}>
+                  {upload.statusText}
+                </Text>
+              </View>
             ) : null}
             <View style={{ flexDirection: 'row' }}>
               <View style={{ flex: 1, marginRight: 6 }}>

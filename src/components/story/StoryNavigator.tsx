@@ -11,7 +11,7 @@ import { SubjectRoadmapScreen } from '../../screens/story/SubjectRoadmapScreen';
 import { ChapterBuildingScreen } from '../../screens/story/ChapterBuildingScreen';
 import { BossBattleScreen } from '../../screens/story/BossBattleScreen';
 import { StoryChapter, SubjectMap } from '../../types/story';
-import { AvatarVariant } from '../avatarItems';
+import { AvatarVariant } from './WalkableSpriteAvatar';
 
 type StoryRoute =
   | { screen: 'choose' }

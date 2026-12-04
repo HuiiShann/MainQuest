@@ -61,6 +61,8 @@ export const ChildQuestScreen = function ChildQuestScreen(
   const { notice, noticeElement } = useNotice();
   const [unlockedSeconds, setUnlockedSeconds] = useState(0);
   const [quests, setQuests] = useState<Quest[]>([]);
+  /** Bonus XP from daily check-ins (profile.xp_bonus). */
+  const [xpBonus, setXpBonus] = useState(0);
   /** Real game minutes used today (Android with Usage Access); 0 when not tracked. */
   const [usedTodayMins, setUsedTodayMins] = useState(0);
 
@@ -93,6 +95,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
   const refresh = useCallback(async () => {
     const data = await loadAppData();
     setQuests(data.quests);
+    setXpBonus(data.profile.xp_bonus ?? 0);
     setUnlockedSeconds(Math.round(data.profile.unlocked_playtime_mins * 60));
     // Only real tracked usage counts against today's limit; the web/iOS mock
     // numbers must not shrink the child's available time.
@@ -376,7 +379,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
   const verifiedCount = quests.filter((q) => q.status === 'verified').length;
   // Dashboard active list: only remaining work. Verified quests move to LOGS.
   const activeQuests = quests.filter((q) => q.status !== 'verified');
-  const levelInfo = getLevel(totalXpFromQuests(quests));
+  const levelInfo = getLevel(totalXpFromQuests(quests, xpBonus));
   const bankMins = Math.floor(unlockedSeconds / 60);
   const gameMinsToday = gameMinutesAvailableToday(bankMins, dailyLimitMins, usedTodayMins);
   const stagedCounts = Object.fromEntries(Object.entries(stagedProofs).map(([id, list]) => [id, list.length]));

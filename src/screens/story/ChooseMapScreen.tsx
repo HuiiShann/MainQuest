@@ -12,6 +12,7 @@ import { Alert, Image, Modal, Pressable, ScrollView, Text, TextInput, View } fro
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { PixelButton } from '../../components/PixelCard';
+import { AnimatedPixelHourglass } from '../../components/PixelStatIcons';
 import { FantasyMapColors as C } from '../../theme/storyMapTheme';
 
 import { fonts } from '../../theme/hudTheme';
@@ -312,18 +313,36 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
                     }
                   }}
                 >
-                  <Text
-                    style={{
-                      fontFamily: fonts.px,
-                      fontSize: 13,
-                      fontWeight: '700',
-                      color: job.status === 'error' ? C.pathCream : C.signText,
-                      textAlign: 'center',
-                    }}
-                    numberOfLines={2}
-                  >
-                    {job.status === 'error' ? '⚠️ Tap for details' : `⏳ ${job.subject}`}
-                  </Text>
+                  {job.status === 'error' ? (
+                    <Text
+                      style={{
+                        fontFamily: fonts.px,
+                        fontSize: 13,
+                        fontWeight: '700',
+                        color: C.pathCream,
+                        textAlign: 'center',
+                      }}
+                      numberOfLines={2}
+                    >
+                      ⚠️ Tap for details
+                    </Text>
+                  ) : (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
+                      <AnimatedPixelHourglass size={14} style={{ marginRight: 5 }} />
+                      <Text
+                        style={{
+                          fontFamily: fonts.px,
+                          fontSize: 13,
+                          fontWeight: '700',
+                          color: C.signText,
+                          textAlign: 'center',
+                        }}
+                        numberOfLines={2}
+                      >
+                        {job.subject}
+                      </Text>
+                    </View>
+                  )}
                 </Pressable>
               </View>
             </View>

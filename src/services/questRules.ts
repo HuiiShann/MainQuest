@@ -116,10 +116,16 @@ export function getLevel(totalXp: number): LevelInfo {
   return { level, title, xpIntoLevel: remaining, xpForNextLevel: xpToNextLevel(level), totalXp: xp };
 }
 
-/** Total XP = coins earned from verified quests (rewards double as XP). */
-export function totalXpFromQuests(quests: { status: string; xp_coins: number }[]): number {
-  return quests.reduce((sum, q) => (q.status === 'verified' ? sum + Math.max(0, q.xp_coins) : sum), 0);
+/** Total XP = coins earned from verified quests (rewards double as XP) + check-in bonus XP. */
+export function totalXpFromQuests(quests: { status: string; xp_coins: number }[], xpBonus = 0): number {
+  const questXp = quests.reduce((sum, q) => (q.status === 'verified' ? sum + Math.max(0, q.xp_coins) : sum), 0);
+  return questXp + Math.max(0, Math.floor(xpBonus));
 }
+
+/** XP awarded per daily check-in. */
+export const CHECKIN_XP = 1;
+/** Coins awarded each time the hero levels up (any level, any source). */
+export const LEVEL_UP_COIN_REWARD = 50;
 
 // ---------------- Game time ----------------
 

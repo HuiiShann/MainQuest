@@ -5,6 +5,7 @@ import { DailyCheckInModal, isoDay, loadMonth, monthKey } from './DailyCheckInMo
 import { useAppTheme } from '../theme/ThemeContext';
 import { fonts } from '../theme/hudTheme';
 import { loadAppData, subscribeAppData } from '../services/storageService';
+import { PixelNoticeModal } from './PixelNoticeModal';
 
 interface Props {
   onOpenTimer: () => void;
@@ -21,8 +22,9 @@ interface Resources {
 
 const EMPTY: Resources = { streakDays: 0, coins: 0, gameMins: 0, checkedInToday: true };
 
-/** Live streak / coins / game-time numbers; re-reads after every data write. */
-function useChildResources(): Resources {
+/** Live streak / coins / game-time numbers; re-reads after every data write.
+ *  Also exposes `load` for manual refreshes (e.g. after a check-in). */
+function useChildResources(): Resources & { load: () => Promise<void> } {
   const [res, setRes] = useState<Resources>(EMPTY);
 
   const load = useCallback(async () => {
@@ -41,7 +43,7 @@ function useChildResources(): Resources {
     return subscribeAppData(() => void load());
   }, [load]);
 
-  return res;
+  return { ...res, load };
 }
 
 interface ChipProps {
@@ -109,8 +111,9 @@ function ResourceChip({ icon, value, a11y, onPress, badge }: ChipProps) {
  * today's check-in is done.
  */
 export function ChildResourceBar({ onOpenTimer, onOpenReward }: Props) {
-  const { streakDays, coins, gameMins, checkedInToday } = useChildResources();
+  const { streakDays, coins, gameMins, checkedInToday, load } = useChildResources();
   const [checkInVisible, setCheckInVisible] = useState(false);
+  const [levelUpCoins, setLevelUpCoins] = useState<number | null>(null);
 
   return (
     <>
@@ -135,7 +138,19 @@ export function ChildResourceBar({ onOpenTimer, onOpenReward }: Props) {
           onPress={onOpenTimer}
         />
       </View>
-      <DailyCheckInModal visible={checkInVisible} onClose={() => setCheckInVisible(false)} />
+      <DailyCheckInModal
+        visible={checkInVisible}
+        onClose={() => setCheckInVisible(false)}
+        onChanged={() => void load()}
+        onLevelUp={(coinsAwarded) => setLevelUpCoins(coinsAwarded)}
+      />
+      <PixelNoticeModal
+        visible={levelUpCoins !== null}
+        title="LEVEL UP!"
+        message={`Your hero leveled up from checking in every day! +${levelUpCoins ?? 0} coins added to your purse.`}
+        tone="success"
+        onClose={() => setLevelUpCoins(null)}
+      />
     </>
   );
 }

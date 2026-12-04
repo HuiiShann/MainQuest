@@ -20,6 +20,8 @@ interface AvatarCustomizerModalProps {
   /** Current avatar (gender + equipped skin) — used for the live preview. */
   config: AvatarConfig;
   onClose: () => void;
+  /** "Go earn coins" jumps to the dashboard quests so the child can top up. */
+  onGoEarnCoins?: () => void;
 }
 
 /** Crisp pixel scaling on web; ignored harmlessly on native. */
@@ -33,7 +35,7 @@ const pixelatedStyle: ImageStyle | null =
  * the gold border treatment. Unlocking opens a retro pixel confirm dialog
  * (preview + name + cost + balance) and equipping a owned skin is instant.
  */
-export function AvatarCustomizerModal({ visible, config, onClose }: AvatarCustomizerModalProps) {
+export function AvatarCustomizerModal({ visible, config, onClose, onGoEarnCoins }: AvatarCustomizerModalProps) {
   const theme = useAppTheme();
   const typeStyles = makeType(theme);
   const { hudLabelText, captionText } = usePixelStyles();
@@ -245,21 +247,31 @@ export function AvatarCustomizerModal({ visible, config, onClose }: AvatarCustom
         </View>
       </View>
 
-      {/* Retro pixel unlock confirmation */}
+      {/* Retro pixel unlock confirmation — insufficient funds routes to the
+          dashboard quests instead of a dead-end confirm. */}
       <PixelConfirmModal
         visible={pendingSkin !== null}
-        title="UNLOCK OUTFIT?"
+        title={pendingSkin && pendingSkin.price > coinBalance ? 'NEED MORE COINS' : 'UNLOCK OUTFIT?'}
         message={
           pendingSkin
             ? pendingSkin.price > coinBalance
-              ? `${pendingSkin.name} costs ${pendingSkin.price} coins — you have ${coinBalance}. Need ${pendingSkin.price - coinBalance} more coins! Complete quests to earn coins.`
+              ? `${pendingSkin.name} costs ${pendingSkin.price} coins — you have ${coinBalance}. Need ${pendingSkin.price - coinBalance} more coins! Head to your quests to earn coins.`
               : `${pendingSkin.name} costs ${pendingSkin.price} coins. You have ${coinBalance}. Unlock and equip it now?`
             : ''
         }
-        confirmLabel={pendingSkin && pendingSkin.price > coinBalance ? 'NEED MORE COINS' : 'UNLOCK'}
+        confirmLabel={pendingSkin && pendingSkin.price > coinBalance ? 'GO EARN COINS' : 'UNLOCK'}
         cancelLabel="CANCEL"
         destructive={pendingSkin != null && pendingSkin.price > coinBalance}
-        onConfirm={confirmUnlock}
+        onConfirm={() => {
+          if (pendingSkin && pendingSkin.price > coinBalance) {
+            // Redirect to the dashboard to earn coins from quests.
+            setPendingSkin(null);
+            setPreviewingSkin(null);
+            onGoEarnCoins?.();
+            return;
+          }
+          confirmUnlock();
+        }}
         onCancel={() => setPendingSkin(null)}
       />
       {noticeElement}

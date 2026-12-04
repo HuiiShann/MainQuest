@@ -12,7 +12,15 @@
 
 import React from 'react';
 import { Image, ImageSourcePropType, View } from 'react-native';
-import { AvatarVariant } from '../avatarItems';
+import { AvatarGender } from '../../constants/avatarSkins';
+
+/** Story-map sprite variant (walk-cycle sheets in assets/sprites/{female,male}). */
+export type AvatarVariant = 'male' | 'female';
+
+/** Maps the profile gender (boy/girl) onto the walk-cycle sprite variant. */
+export function genderToSpriteVariant(gender: AvatarGender): AvatarVariant {
+  return gender === 'girl' ? 'female' : 'male';
+}
 
 export type SpriteDirection = 'down' | 'left' | 'right' | 'up';
 

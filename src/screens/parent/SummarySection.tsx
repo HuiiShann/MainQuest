@@ -52,7 +52,27 @@ export function SummarySection({ ctx }: { ctx: ParentDashboardCtx }) {
             })}
           </View>
           <PixelSlot>
-            <Text style={hudLabelText}>HOMEWORK COMPLETION RATE</Text>
+            {/* All-time verified/total — the same tally the child's dashboard
+                shows, so parents and the child always see one aligned number. */}
+            <Text style={hudLabelText}>TOTAL QUEST PROGRESS (ALL TIME)</Text>
+            <Text style={[hudValueText, { color: theme.successText }]}>
+              {verified.length}/{quests.length} VERIFIED · {Math.round(homeworkRate * 100)}%
+            </Text>
+            <PixelProgressBar
+              value={verified.length}
+              max={Math.max(quests.length, 1)}
+              color={theme.emerald}
+            />
+            {analytics ? (
+              <Text style={captionText}>
+                Child dashboard shows the same {verified.length}/{quests.length}.
+              </Text>
+            ) : null}
+          </PixelSlot>
+          <PixelSlot>
+            <Text style={hudLabelText}>
+              COMPLETION RATE ({analytics ? `LAST ${analyticsRange} DAYS` : 'ALL TIME'})
+            </Text>
             <Text style={[hudValueText, { color: theme.successText }]}>
               {Math.round((analytics ? analytics.completion_rate : homeworkRate) * 100)}%
             </Text>

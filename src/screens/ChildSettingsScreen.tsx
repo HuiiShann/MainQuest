@@ -20,9 +20,11 @@ interface ChildSettingsScreenProps {
   /** Selected hero avatar (gender + equipped skin), owned by App so the dashboard stays in sync. */
   avatarConfig: AvatarConfig;
   onSelectAvatar: (variant: AvatarVariant) => void;
+  /** "Go earn coins" from the outfit shop jumps to the dashboard quests. */
+  onGoToDashboard?: () => void;
 }
 
-export function ChildSettingsScreen({ childName, onLogOut, activeThemeId, onThemeChange, avatarConfig, onSelectAvatar }: ChildSettingsScreenProps) {
+export function ChildSettingsScreen({ childName, onLogOut, activeThemeId, onThemeChange, avatarConfig, onSelectAvatar, onGoToDashboard }: ChildSettingsScreenProps) {
   const theme = useAppTheme();
   const { hudLabelText, hudValueText, bodyText, captionText } = usePixelStyles();
   const [customizerVisible, setCustomizerVisible] = useState(false);
@@ -108,6 +110,10 @@ export function ChildSettingsScreen({ childName, onLogOut, activeThemeId, onThem
           visible={customizerVisible}
           config={avatarConfig}
           onClose={() => setCustomizerVisible(false)}
+          onGoEarnCoins={() => {
+            setCustomizerVisible(false);
+            onGoToDashboard?.();
+          }}
         />
         <PixelSlot>
           <Text style={hudLabelText}>THEME</Text>

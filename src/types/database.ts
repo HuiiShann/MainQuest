@@ -11,6 +11,8 @@ export interface Profile {
   streak_days: number;
   daily_game_limit_mins: number;
   active_theme: string;
+  /** Bonus XP from daily check-ins (added on top of verified-quest XP). */
+  xp_bonus: number;
   /** Hero gender: 'boy' | 'girl' (legacy rows default to 'boy'). */
   avatar_gender: 'boy' | 'girl';
   /** Currently equipped avatar skin id (see avatarSkins.ts catalog). */
