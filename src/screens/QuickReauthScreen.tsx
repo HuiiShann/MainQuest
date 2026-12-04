@@ -47,7 +47,7 @@ export function QuickReauthScreen({
         >
           <PixelSlot>
             <View style={{ alignItems: 'center', paddingVertical: theme.spacing.sm }}>
-              <Text style={[hudValueText, { color: theme.gold, fontSize: 22 }]}>
+              <Text style={[hudValueText, { color: theme.goldText, fontSize: 22 }]}>
                 Hi, {rememberedUser.name}
               </Text>
               {rememberedUser.email ? (

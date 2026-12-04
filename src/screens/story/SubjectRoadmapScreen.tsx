@@ -33,6 +33,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { PixelButton } from '../../components/PixelCard';
 import { FantasyMapColors as C } from '../../theme/storyMapTheme';
+import { fonts } from '../../theme/hudTheme';
 import { Checkpoint, PlayerAvatar, WoodenSign } from '../../components/story/FantasyMapSprites';
 import { PixelJoystick, JoystickVector } from '../../components/story/PixelJoystick';
 import { DwellProgress } from '../../components/story/DwellProgress';
@@ -411,7 +412,7 @@ export function SubjectRoadmapScreen({
             >
               <Text
                 style={{
-                  fontFamily: 'monospace',
+                  fontFamily: fonts.px,
                   fontSize: 13,
                   fontWeight: '700',
                   color: C.signText,
@@ -513,7 +514,7 @@ export function SubjectRoadmapScreen({
                   >
                     <Text
                       style={{
-                        fontFamily: 'monospace',
+                        fontFamily: fonts.px,
                         fontSize: 10,
                         fontWeight: '700',
                         color: C.signText,
@@ -593,12 +594,12 @@ export function SubjectRoadmapScreen({
           }}
         >
           <Text
-            style={{ fontFamily: 'monospace', fontSize: 15, fontWeight: '700', color: C.signText }}
+            style={{ fontFamily: fonts.px, fontSize: 15, fontWeight: '700', color: C.signText }}
             numberOfLines={1}
           >
             {map.subject} Roadmap
           </Text>
-          <Text style={{ fontFamily: 'monospace', fontSize: 10, color: C.timberDeep }}>
+          <Text style={{ fontFamily: fonts.px, fontSize: 10, color: C.timberDeep }}>
             {chapters.length} {chapters.length === 1 ? 'chapter' : 'chapters'} · walk down the trail
           </Text>
         </View>
@@ -641,7 +642,7 @@ export function SubjectRoadmapScreen({
           zIndex: 28,
         }}
       >
-        <Text style={{ fontFamily: 'monospace', fontSize: 10, color: C.pathCream }} numberOfLines={2}>
+        <Text style={{ fontFamily: fonts.px, fontSize: 10, color: C.pathCream }} numberOfLines={2}>
           🕹 Hold joystick to walk · Stand 2s on a Chap sign to enter · 👑 boss beaten
         </Text>
       </View>
@@ -655,7 +656,7 @@ export function SubjectRoadmapScreen({
       <Modal visible={upload.visible} transparent animationType="slide">
         <View style={{ flex: 1, backgroundColor: 'rgba(20,10,4,0.9)', justifyContent: 'flex-end' }}>
           <View style={{ backgroundColor: C.parchment, borderWidth: 4, borderColor: C.umberOutline, padding: 16 }}>
-            <Text style={{ fontFamily: 'monospace', fontSize: 16, fontWeight: '700', color: C.signText, marginBottom: 10 }}>
+            <Text style={{ fontFamily: fonts.px, fontSize: 16, fontWeight: '700', color: C.signText, marginBottom: 10 }}>
               ➕ ADD CHAPTERS TO {map.subject.toUpperCase()}
             </Text>
             <TextInput
@@ -665,7 +666,7 @@ export function SubjectRoadmapScreen({
               placeholder="Paste textbook chapter content here (or attach PDF/photo below)..."
               placeholderTextColor={C.timberDeep}
               style={{
-                fontFamily: 'monospace',
+                fontFamily: fonts.px,
                 fontSize: 13,
                 minHeight: 80,
                 textAlignVertical: 'top',
@@ -698,17 +699,17 @@ export function SubjectRoadmapScreen({
               </View>
             </View>
             {pdfInfo ? (
-              <Text style={{ fontFamily: 'monospace', fontSize: 11, color: C.signText, marginBottom: 6 }}>
+              <Text style={{ fontFamily: fonts.px, fontSize: 11, color: C.signText, marginBottom: 6 }}>
                 📄 {pdfInfo.description}
               </Text>
             ) : null}
             {photoBase64 ? (
-              <Text style={{ fontFamily: 'monospace', fontSize: 11, color: C.signText, marginBottom: 6 }}>
+              <Text style={{ fontFamily: fonts.px, fontSize: 11, color: C.signText, marginBottom: 6 }}>
                 📷 Textbook photo attached
               </Text>
             ) : null}
             {upload.parsing && upload.statusText ? (
-              <Text style={{ fontFamily: 'monospace', fontSize: 11, fontWeight: '700', color: C.timberDeep, marginBottom: 8 }}>
+              <Text style={{ fontFamily: fonts.px, fontSize: 11, fontWeight: '700', color: C.timberDeep, marginBottom: 8 }}>
                 ⏳ {upload.statusText}
               </Text>
             ) : null}

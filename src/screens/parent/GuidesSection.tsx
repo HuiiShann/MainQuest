@@ -1,0 +1,84 @@
+import React from 'react';
+import { Platform, Pressable, Text, View } from 'react-native';
+import { PixelCard, PixelSlot } from '../../components/PixelCard';
+import { ParentDashboardCtx } from './useParentDashboard';
+
+export function GuidesSection({ ctx }: { ctx: ParentDashboardCtx }) {
+  const { theme, hudTitleText, hudLabelText, captionText, articles, setSelectedArticle } = ctx;
+  return (
+    <>
+        <PixelCard title="EXPERT RESEARCH & GUIDES" badge={`${articles.length} STUDIES`} badgeColor={theme.enchanted}>
+          <Text style={[captionText, { color: theme.textMuted, marginBottom: theme.spacing.sm }]}>
+            Peer-reviewed studies and clinical guidance. Tap any card to read the full findings and parent action steps.
+          </Text>
+          {articles.map((article) => (
+            <Pressable
+              key={article.id}
+              onPress={() => setSelectedArticle(article)}
+              style={({ pressed }) => ({
+                opacity: pressed ? 0.85 : 1,
+                ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null),
+              })}
+            >
+              <PixelSlot>
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    justifyContent: 'space-between',
+                    marginBottom: 4,
+                  }}
+                >
+                  <View
+                    style={{
+                      backgroundColor: theme.enchantedDeep,
+                      paddingHorizontal: theme.spacing.xs,
+                    }}
+                  >
+                    <Text style={[hudLabelText, { color: theme.enchanted }]}>{article.category}</Text>
+                  </View>
+                  <Text style={captionText}>{article.read_time_mins} min read</Text>
+                </View>
+                <Text
+                  style={[
+                    hudTitleText,
+                    {
+                      fontSize: theme.typography.body,
+                      lineHeight: 19,
+                      marginBottom: 4,
+                    },
+                  ]}
+                >
+                  {article.title}
+                </Text>
+                <Text style={[captionText, { color: theme.textSecondary, marginBottom: 4 }]} numberOfLines={3}>
+                  {article.summary}
+                </Text>
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                  }}
+                >
+                  <Text style={[captionText, { flex: 1, color: theme.textMuted }]} numberOfLines={1}>
+                    — {article.source_org}
+                  </Text>
+                  <Text
+                    style={[
+                      hudLabelText,
+                      {
+                        color: theme.diamond,
+                        marginLeft: theme.spacing.sm,
+                      },
+                    ]}
+                  >
+                    READ DETAIL ▸
+                  </Text>
+                </View>
+              </PixelSlot>
+            </Pressable>
+          ))}
+        </PixelCard>
+    </>
+  );
+}

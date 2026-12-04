@@ -32,7 +32,12 @@ type TimerScene = 'hub' | 'setup' | 'active' | 'complete' | 'gametime';
 type PresetMode = '30m' | '60m' | 'custom';
 
 interface PomodoroShieldViewProps {
+  /** Seconds the child can play today (earned time capped by today's limit). */
   unlockedSeconds: number;
+  /** All earned game minutes, including those over today's limit. */
+  bankMins?: number;
+  /** Parent's daily game limit in minutes. */
+  dailyLimitMins?: number;
   activeQuests: Quest[];
   onRefreshParent: () => Promise<void>;
   onFinishGameSession: (minutesSpent: number) => Promise<void>;
@@ -53,6 +58,8 @@ function clamp(val: number, min: number, max: number): number {
 
 export function PomodoroShieldView({
   unlockedSeconds,
+  bankMins,
+  dailyLimitMins,
   activeQuests,
   onRefreshParent,
   onFinishGameSession,
@@ -386,7 +393,15 @@ export function PomodoroShieldView({
 
   const enterGameTime = () => {
     if (unlockedSeconds <= 0) {
-      notice('NO GAME TIME', 'Complete homework quests first to unlock game minutes!', 'error');
+      if ((bankMins ?? 0) > 0) {
+        notice(
+          "TODAY'S LIMIT REACHED",
+          `You've used today's ${dailyLimitMins ?? 0}m. Your ${bankMins}m saved game time is waiting for tomorrow.`,
+          'error',
+        );
+      } else {
+        notice('NO GAME TIME', 'Complete homework quests first to unlock game minutes!', 'error');
+      }
       return;
     }
     gameStartSecondsRef.current = unlockedSeconds;
@@ -411,7 +426,7 @@ export function PomodoroShieldView({
           <PixelSlot>
             <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: theme.spacing.xs }}>
               <PixelCoin size={18} style={{ marginRight: theme.spacing.xs }} />
-              <Text style={[hudLabelText, { color: theme.gold }]}>
+              <Text style={[hudLabelText, { color: theme.goldText }]}>
                 EARN +5 COINS EVERY 30 MIN COMPLETED
               </Text>
             </View>
@@ -430,12 +445,16 @@ export function PomodoroShieldView({
 
         <PixelCard icon="controller" title="GAME TIME BANK" badge="PLAYTIME" badgeColor={theme.gold}>
           <PixelSlot>
-            <Text style={hudLabelText}>UNLOCKED BALANCE</Text>
-            <Text style={[hudValueText, { color: theme.gold }]}>
-              {formatClock(unlockedSeconds)} UNLOCKED
-            </Text>
+            <Text style={hudLabelText}>YOU CAN PLAY TODAY</Text>
+            <Text style={[hudValueText, { color: theme.goldText }]}>{formatClock(unlockedSeconds)}</Text>
+            {bankMins !== undefined && dailyLimitMins !== undefined ? (
+              <Text style={[captionText, { color: theme.textSecondary, marginTop: 2 }]}>
+                {bankMins}m earned in total · today&apos;s limit {dailyLimitMins}m
+                {bankMins * 60 > unlockedSeconds ? '. The rest stays saved for later days.' : ''}
+              </Text>
+            ) : null}
             <Text style={[captionText, { color: theme.textMuted, marginTop: 2 }]}>
-              Counts down in real time. Overtime triggers the shield lock.
+              Counts down in real time. At 00:00 you get a time&apos;s-up reminder and your parent sees it.
             </Text>
           </PixelSlot>
           <PixelButton
@@ -545,7 +564,7 @@ export function PomodoroShieldView({
                     >
                       <Text style={hudTitleText}>-</Text>
                     </Pressable>
-                    <Text style={[hudTitleText, { width: 42, textAlign: 'center', color: theme.gold }]}>
+                    <Text style={[hudTitleText, { width: 42, textAlign: 'center', color: theme.goldText }]}>
                       {row.value}
                     </Text>
                     <Pressable
@@ -572,7 +591,7 @@ export function PomodoroShieldView({
           <PixelSlot>
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
               <PixelCoin size={14} style={{ marginRight: 5 }} />
-              <Text style={[captionText, { color: potentialCoins > 0 ? theme.gold : theme.textMuted }]}>
+              <Text style={[captionText, { color: potentialCoins > 0 ? theme.goldText : theme.textMuted }]}>
                 {potentialCoins > 0
                   ? `Completion reward: +${potentialCoins} gold coins`
                   : 'Reach at least 30 min total to earn +5 coins'}
@@ -848,7 +867,7 @@ export function PomodoroShieldView({
                     backgroundColor: done ? theme.emeraldDeep : theme.slotSurface,
                   }}
                 >
-                  <Text style={[hudLabelText, { color: done ? theme.emerald : current ? theme.gold : theme.textMuted }]}>
+                  <Text style={[hudLabelText, { color: done ? theme.successText : current ? theme.goldText : theme.textMuted }]}>
                     R{rNum}
                   </Text>
                 </View>
@@ -899,7 +918,7 @@ export function PomodoroShieldView({
             }}
           >
             <Text style={captionText}>SCREEN AWAKE</Text>
-            <Text style={[hudLabelText, { color: keepScreenOn ? theme.gold : theme.textMuted }]}>
+            <Text style={[hudLabelText, { color: keepScreenOn ? theme.goldText : theme.textMuted }]}>
               {keepScreenOn ? 'ON' : 'OFF (SAFE TO LOCK)'}
             </Text>
           </Pressable>
@@ -934,7 +953,7 @@ export function PomodoroShieldView({
           <PixelSlot>
             <View style={{ alignItems: 'center', paddingVertical: theme.spacing.md }}>
               <PixelCoin size={36} style={{ marginBottom: theme.spacing.sm }} />
-              <Text style={[hudValueText, { color: theme.gold, textAlign: 'center' }]}>
+              <Text style={[hudValueText, { color: theme.goldText, textAlign: 'center' }]}>
                 {completedCoins > 0 ? `+${completedCoins} GOLD COINS EARNED!` : 'SESSION COMPLETE!'}
               </Text>
               <Text style={[captionText, { color: theme.textSecondary, marginTop: theme.spacing.xs, textAlign: 'center' }]}>
@@ -965,11 +984,11 @@ export function PomodoroShieldView({
     <View>
       <PixelCard icon="controller" title="GAME TIME ACTIVE" badge="PLAYING" badgeColor={theme.gold}>
         <View style={{ alignItems: 'center', paddingVertical: theme.spacing.lg }}>
-          <Text style={{ fontFamily: theme.typography.mono, fontSize: 54, fontWeight: '700', color: theme.gold }}>
+          <Text style={{ fontFamily: theme.typography.mono, fontSize: 54, fontWeight: '700', color: theme.goldText }}>
             {formatClock(gameRemainingSeconds)}
           </Text>
           <Text style={[captionText, { color: theme.textSecondary, marginTop: theme.spacing.xs, textAlign: 'center' }]}>
-            Earned minutes drain in real time. Overtime triggers the lock at 00:00.
+            Earned minutes drain in real time. At 00:00 you get a time&apos;s-up reminder.
           </Text>
         </View>
         <PixelProgressBar

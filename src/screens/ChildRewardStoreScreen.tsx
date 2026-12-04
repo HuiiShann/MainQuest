@@ -63,7 +63,7 @@ export function ChildRewardStoreScreen() {
       <PixelCard icon="coins" title="COIN PURSE" badge={`${coins} COINS`} badgeColor={theme.gold}>
         <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: theme.spacing.xs }}>
           <PixelCoin size={24} style={{ marginRight: theme.spacing.sm }} />
-          <Text style={[hudValueText, { color: theme.gold }]}>{coins} COINS</Text>
+          <Text style={[hudValueText, { color: theme.goldText }]}>{coins} COINS</Text>
         </View>
         <Text style={[captionText, { color: theme.textSecondary }]}>
           Earn coins by completing homework quests and clearing NPC stages, then trade them for rewards here.
@@ -86,7 +86,7 @@ export function ChildRewardStoreScreen() {
                     </Text>
                   </View>
                   <View style={{ flexDirection: 'row', alignItems: 'center', marginLeft: theme.spacing.sm }}>
-                    <Text style={[hudValueText, { color: theme.gold, marginRight: 5 }]}>
+                    <Text style={[hudValueText, { color: theme.goldText, marginRight: 5 }]}>
                       {rule.cost_coins}
                     </Text>
                     <PixelCoin size={16} />

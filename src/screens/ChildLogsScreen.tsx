@@ -77,8 +77,8 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: () => void }) 
         {/* Two summary blocks mirroring the DASH stat grid */}
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: theme.spacing.sm }}>
           <PixelSlot style={{ flex: 1, marginRight: theme.spacing.xs, marginBottom: 0, minHeight: 64, justifyContent: 'center' }}>
-            <Text style={[hudLabelText, { color: theme.gold }]}>COINS EARNED</Text>
-            <Text style={[hudValueText, { color: theme.gold }]}>{totalCoinsEarned}</Text>
+            <Text style={[hudLabelText, { color: theme.goldText }]}>COINS EARNED</Text>
+            <Text style={[hudValueText, { color: theme.goldText }]}>{totalCoinsEarned}</Text>
           </PixelSlot>
           <PixelSlot style={{ flex: 1, marginBottom: 0, minHeight: 64, justifyContent: 'center' }}>
             <Text style={[hudLabelText, { color: theme.enchanted }]}>BOSSES CLEARED</Text>
@@ -108,7 +108,7 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: () => void }) 
                   {/* Row 2: rewards */}
                   <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
                     <PixelCoin size={11} style={{ marginRight: 4 }} />
-                    <Text style={[captionText, { color: theme.gold }]}>
+                    <Text style={[captionText, { color: theme.goldText }]}>
                       +{q.xp_coins} coins · +{q.reward_mins} mins
                     </Text>
                   </View>
@@ -182,7 +182,7 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: () => void }) 
                   {c.chapter_title}
                 </Text>
               </View>
-              <Text style={[captionText, { color: theme.gold }]}>
+              <Text style={[captionText, { color: theme.goldText }]}>
                 Boss {c.npc_name} defeated · +{c.reward_coins} coins
               </Text>
             </PixelSlot>

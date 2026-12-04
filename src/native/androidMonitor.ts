@@ -92,8 +92,10 @@ export async function getTodayGameLogs(dailyLimitMins = 60): Promise<MockGameUsa
 }
 
 /**
- * Fire the full-screen overtime lock overlay on Android; everywhere else,
- * show an Alert lock prompt so the flow is testable in Expo Go.
+ * Android: bring MainQuest back to the foreground when game time runs out
+ * (best effort — Android 10+ may block this from the background). It does NOT
+ * lock other apps. Elsewhere: a native Alert reminder (no-op on web; callers
+ * show their own in-app notice).
  */
 export async function triggerOvertimeLockOverlay(childName = 'Little Bro'): Promise<boolean> {
   if (isNativeMonitorAvailable() && UsageStatsModule) {
@@ -104,9 +106,9 @@ export async function triggerOvertimeLockOverlay(childName = 'Little Bro'): Prom
     }
   }
   Alert.alert(
-    '🚨 OVERTIME LOCK',
-    `${childName} has used all unlocked game time. Devices are locked until more game minutes are earned through homework quests!`,
-    [{ text: 'UNDERSTOOD, HERO' }],
+    "TIME'S UP",
+    `${childName} has used all unlocked game time. Finish homework quests to earn more game minutes.`,
+    [{ text: 'OK' }],
   );
   return true;
 }
