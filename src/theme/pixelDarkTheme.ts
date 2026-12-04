@@ -2,7 +2,7 @@
  * AppTheme = HUD palette + shared structure. Both themes keep the same token
  * structure so every component swaps cleanly via ThemeContext; the visual
  * language is deep-blue/light-pink sci-fi HUD: notched panels, recessed slots,
- * segmented bars, Pixelify Sans headings + Inter body.
+ * segmented bars, Chakra Petch headings + Inter body.
  */
 
 import { blue, pink, fonts, Palette, PaletteColors } from './hudTheme';
@@ -42,7 +42,7 @@ const baseTheme = {
     radius: 8,
   },
   typography: {
-    mono: fonts.px, // Pixelify Sans for headings/numbers/labels
+    mono: fonts.px, // Chakra Petch for headings/numbers/labels
     monoBold: fonts.pxBold,
     hudTitle: 15,
     hudLabel: 12,

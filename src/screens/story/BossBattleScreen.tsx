@@ -12,6 +12,7 @@ import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { PixelButton } from '../../components/PixelCard';
 import { FantasyMapColors as C } from '../../theme/storyMapTheme';
+import { fonts } from '../../theme/hudTheme';
 import { MonsterAvatar, PlayerAvatar } from '../../components/story/FantasyMapSprites';
 import { StoryChapter, StoryQuizQuestion, BOSS_REWARD_COINS, BOSS_REWARD_MINS } from '../../types/story';
 import { markBossDefeated, shuffleQuiz } from '../../services/storyService';
@@ -77,7 +78,7 @@ function IconBtn({ label, onPress }: { label: string; onPress: () => void }) {
         paddingHorizontal: 8,
       }}
     >
-      <Text style={{ fontFamily: 'monospace', fontSize: 20, fontWeight: '700', color: C.signText }}>{label}</Text>
+      <Text style={{ fontFamily: fonts.px, fontSize: 20, fontWeight: '700', color: C.signText }}>{label}</Text>
     </Pressable>
   );
 }
@@ -169,7 +170,7 @@ export function BossBattleScreen({
           <View style={{ transform: [{ translateX: hitAnim === 'player' ? 8 : 0 }] }}>
             <PlayerAvatar size={52} />
           </View>
-          <Text style={{ fontFamily: 'monospace', fontSize: 12, fontWeight: '700', color: C.pathCream, marginBottom: 18 }}>
+          <Text style={{ fontFamily: fonts.px, fontSize: 12, fontWeight: '700', color: C.pathCream, marginBottom: 18 }}>
             {chapter.label} · {chapter.title}
           </Text>
           {/* monster (hit shake on player attack) */}
@@ -180,7 +181,7 @@ export function BossBattleScreen({
 
         {/* Monster HP bar */}
         <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingBottom: 8 }}>
-          <Text style={{ fontFamily: 'monospace', fontSize: 13, fontWeight: '700', color: C.pathCream, marginRight: 8 }}>HP</Text>
+          <Text style={{ fontFamily: fonts.px, fontSize: 13, fontWeight: '700', color: C.pathCream, marginRight: 8 }}>HP</Text>
           <View style={{ flex: 1, height: 16, backgroundColor: 'rgba(59,34,22,0.6)', borderWidth: 3, borderColor: C.umberOutline }}>
             <View style={{ width: `${Math.round(rt.monsterHp * 100)}%`, height: '100%', backgroundColor: rt.monsterHp > 0.35 ? C.mossLight : C.bossRed }} />
           </View>
@@ -192,7 +193,7 @@ export function BossBattleScreen({
         onPress={() => setPaused(true)}
         style={{ position: 'absolute', top: 46, right: 12, width: 44, height: 36, backgroundColor: C.parchment, borderWidth: 3, borderColor: C.umberOutline, alignItems: 'center', justifyContent: 'center', zIndex: 30 }}
       >
-        <Text style={{ fontFamily: 'monospace', fontSize: 16, fontWeight: '700', color: C.signText }}>| |</Text>
+        <Text style={{ fontFamily: fonts.px, fontSize: 16, fontWeight: '700', color: C.signText }}>| |</Text>
       </Pressable>
 
       {/* ---- Bottom two thirds: quiz card ---- */}
@@ -200,7 +201,7 @@ export function BossBattleScreen({
         {question ? (
           <ScrollView contentContainerStyle={{ paddingBottom: 12 }}>
             <View style={{ backgroundColor: C.parchment, borderWidth: 4, borderColor: C.umberOutline, padding: 14 }}>
-              <Text style={{ fontFamily: 'monospace', fontSize: 15, fontWeight: '700', color: C.signText, marginBottom: 12 }}>
+              <Text style={{ fontFamily: fonts.px, fontSize: 15, fontWeight: '700', color: C.signText, marginBottom: 12 }}>
                 Q{rt.index + 1}. {question.prompt}
               </Text>
               {question.options.map((opt, i) => {
@@ -220,11 +221,11 @@ export function BossBattleScreen({
                       marginBottom: 10,
                     }}
                   >
-                    <Text style={{ fontFamily: 'monospace', fontSize: 13, fontWeight: '700', color: C.signText }}>
+                    <Text style={{ fontFamily: fonts.px, fontSize: 13, fontWeight: '700', color: C.signText }}>
                       {String.fromCharCode(65 + i)}. {opt}
                     </Text>
                     {revealed && isCorrect ? (
-                      <Text style={{ fontFamily: 'monospace', fontSize: 11, color: C.mossDeep, marginTop: 4 }}>{question.explanation}</Text>
+                      <Text style={{ fontFamily: fonts.px, fontSize: 11, color: C.mossDeep, marginTop: 4 }}>{question.explanation}</Text>
                     ) : null}
                   </Pressable>
                 );
@@ -232,7 +233,7 @@ export function BossBattleScreen({
             </View>
           </ScrollView>
         ) : (
-          <Text style={{ fontFamily: 'monospace', color: C.pathCream, textAlign: 'center' }}>No quiz questions — forge this chapter again.</Text>
+          <Text style={{ fontFamily: fonts.px, color: C.pathCream, textAlign: 'center' }}>No quiz questions — forge this chapter again.</Text>
         )}
 
         {/* 5-heart life bar */}
@@ -250,9 +251,9 @@ export function BossBattleScreen({
         <View style={{ flex: 1, backgroundColor: 'rgba(20,10,4,0.9)', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
           <View style={{ width: '100%', maxWidth: 320, backgroundColor: C.parchment, borderWidth: 4, borderColor: C.umberOutline, padding: 18 }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-              <Text style={{ fontFamily: 'monospace', fontSize: 18, fontWeight: '700', color: C.signText }}>Pause</Text>
+              <Text style={{ fontFamily: fonts.px, fontSize: 18, fontWeight: '700', color: C.signText }}>Pause</Text>
               <Pressable onPress={() => setPaused(false)} style={{ width: 34, height: 34, backgroundColor: C.bossRed, borderWidth: 3, borderColor: C.umberOutline, alignItems: 'center', justifyContent: 'center' }}>
-                <Text style={{ fontFamily: 'monospace', fontSize: 14, fontWeight: '700', color: C.pathCream }}>X</Text>
+                <Text style={{ fontFamily: fonts.px, fontSize: 14, fontWeight: '700', color: C.pathCream }}>X</Text>
               </Pressable>
             </View>
             <PixelButton label="🚪 QUIT" onPress={onQuit} color={C.pathDeep} textStyle={{ color: C.signText }} style={{ marginBottom: 10 }} />
@@ -265,11 +266,11 @@ export function BossBattleScreen({
       <Modal visible={rt.phase === 'won' && !showRecap} transparent animationType="fade">
         <View style={{ flex: 1, backgroundColor: 'rgba(20,10,4,0.92)', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
           <View style={{ width: '100%', maxWidth: 340, backgroundColor: C.parchment, borderWidth: 4, borderColor: C.umberOutline, padding: 20, alignItems: 'center' }}>
-            <Text style={{ fontFamily: 'monospace', fontSize: 22, fontWeight: '700', color: C.signText, marginBottom: 12 }}>Earned!</Text>
-            <Text style={{ fontFamily: 'monospace', fontSize: 16, fontWeight: '700', color: C.signText }}>
+            <Text style={{ fontFamily: fonts.px, fontSize: 22, fontWeight: '700', color: C.signText, marginBottom: 12 }}>Earned!</Text>
+            <Text style={{ fontFamily: fonts.px, fontSize: 16, fontWeight: '700', color: C.signText }}>
               +{earned?.coins ?? BOSS_REWARD_COINS} 🪙 coins
             </Text>
-            <Text style={{ fontFamily: 'monospace', fontSize: 16, fontWeight: '700', color: C.signText, marginBottom: 16 }}>
+            <Text style={{ fontFamily: fonts.px, fontSize: 16, fontWeight: '700', color: C.signText, marginBottom: 16 }}>
               +{earned?.mins ?? BOSS_REWARD_MINS} min game time 🎮
             </Text>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', width: '100%' }}>
@@ -285,7 +286,7 @@ export function BossBattleScreen({
       <Modal visible={rt.phase === 'lost' && !showRecap} transparent animationType="fade">
         <View style={{ flex: 1, backgroundColor: 'rgba(20,10,4,0.92)', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
           <View style={{ width: '100%', maxWidth: 340, backgroundColor: C.parchment, borderWidth: 4, borderColor: C.umberOutline, padding: 20, alignItems: 'center' }}>
-            <Text style={{ fontFamily: 'monospace', fontSize: 22, fontWeight: '700', color: C.bossRed, marginBottom: 16 }}>Try Again!</Text>
+            <Text style={{ fontFamily: fonts.px, fontSize: 22, fontWeight: '700', color: C.bossRed, marginBottom: 16 }}>Try Again!</Text>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', width: '100%', flexWrap: 'wrap' }}>
               <IconBtn label="⟲" onPress={replay} />
               <IconBtn label="🗺" onPress={onQuit} />
@@ -300,28 +301,28 @@ export function BossBattleScreen({
       <Modal visible={showRecap} transparent animationType="slide">
         <View style={{ flex: 1, backgroundColor: 'rgba(20,10,4,0.95)', padding: 18, paddingTop: 56 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
-            <Text style={{ flex: 1, fontFamily: 'monospace', fontSize: 18, fontWeight: '700', color: C.pathCream }}>Recap Mistakes</Text>
+            <Text style={{ flex: 1, fontFamily: fonts.px, fontSize: 18, fontWeight: '700', color: C.pathCream }}>Recap Mistakes</Text>
             <Pressable onPress={() => setShowRecap(false)} style={{ width: 36, height: 36, backgroundColor: C.bossRed, borderWidth: 3, borderColor: C.umberOutline, alignItems: 'center', justifyContent: 'center' }}>
-              <Text style={{ fontFamily: 'monospace', fontSize: 14, fontWeight: '700', color: C.pathCream }}>X</Text>
+              <Text style={{ fontFamily: fonts.px, fontSize: 14, fontWeight: '700', color: C.pathCream }}>X</Text>
             </Pressable>
           </View>
           <ScrollView>
             {rt.mistakes.length === 0 ? (
-              <Text style={{ fontFamily: 'monospace', fontSize: 14, color: C.pathCream }}>Perfect run — no mistakes to review! 🎉</Text>
+              <Text style={{ fontFamily: fonts.px, fontSize: 14, color: C.pathCream }}>Perfect run — no mistakes to review! 🎉</Text>
             ) : (
               rt.mistakes.map((m, i) => (
                 <View key={i} style={{ backgroundColor: C.parchment, borderWidth: 3, borderColor: C.umberOutline, padding: 12, marginBottom: 10 }}>
-                  <Text style={{ fontFamily: 'monospace', fontSize: 13, fontWeight: '700', color: C.signText, marginBottom: 6 }}>
+                  <Text style={{ fontFamily: fonts.px, fontSize: 13, fontWeight: '700', color: C.signText, marginBottom: 6 }}>
                     {m.question.prompt}
                   </Text>
-                  <Text style={{ fontFamily: 'monospace', fontSize: 12, color: C.bossRed }}>
+                  <Text style={{ fontFamily: fonts.px, fontSize: 12, color: C.bossRed }}>
                     Your answer: {m.question.options[m.chosen]}
                   </Text>
-                  <Text style={{ fontFamily: 'monospace', fontSize: 12, color: C.mossDeep }}>
+                  <Text style={{ fontFamily: fonts.px, fontSize: 12, color: C.mossDeep }}>
                     Correct: {m.question.options[m.question.correctIndex]}
                   </Text>
                   {m.question.explanation ? (
-                    <Text style={{ fontFamily: 'monospace', fontSize: 11, color: C.timberDeep, marginTop: 4 }}>{m.question.explanation}</Text>
+                    <Text style={{ fontFamily: fonts.px, fontSize: 11, color: C.timberDeep, marginTop: 4 }}>{m.question.explanation}</Text>
                   ) : null}
                 </View>
               ))

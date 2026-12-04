@@ -9,6 +9,7 @@
 import React from 'react';
 import { Text, View } from 'react-native';
 import { FantasyMapColors as C } from '../../theme/storyMapTheme';
+import { fonts } from '../../theme/hudTheme';
 
 /** Chunky square with a hard dark pixel outline — the base cell of all sprites. */
 function P({ size, color, style }: { size: number; color: string; style?: Record<string, unknown> }) {
@@ -80,7 +81,7 @@ export function WoodenSign({
           numberOfLines={1}
           style={[
             {
-              fontFamily: 'monospace',
+              fontFamily: fonts.px,
               fontSize: 13,
               fontWeight: '700',
               color: C.signText,

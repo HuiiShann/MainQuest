@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Animated, LayoutChangeEvent, Pressable, StyleProp, Text, View, ViewStyle } from 'react-native';
+import { Animated, LayoutChangeEvent, Pressable, StyleProp, Text, TextStyle, View, ViewStyle } from 'react-native';
 import Svg, { Path, Polygon } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
-import { fonts } from '../theme/hudTheme';
+import { fonts, readableInk } from '../theme/hudTheme';
 import { useAppTheme } from '../theme/ThemeContext';
 
 /** Screen background: wrap every screen in this. */
@@ -39,18 +39,22 @@ export const Panel = ({
   const onLayout = (e: LayoutChangeEvent) =>
     setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height });
   return (
-    <View onLayout={onLayout} style={[{ padding: padding + 2 }, style]}>
+    // zIndex 0 makes the panel its own stacking context so the background Svg
+    // (zIndex -1) stays behind children. Without it, on web the absolutely
+    // positioned Svg paints over non-positioned children such as TextInput.
+    <View onLayout={onLayout} style={[{ padding: padding + 2, zIndex: 0 }, style]}>
       {size.w > 0 && (
-        <Svg
-          width={size.w}
-          height={size.h}
-          style={{ position: 'absolute', left: 0, top: 0 }}
-          pointerEvents="none"
-        >
-          <Polygon points={notch(size.w, size.h, 7, 1)} fill={theme.panel} stroke={theme.border} strokeWidth={2} />
-          <Polygon points={notch(size.w, size.h, 6, 3.5)} fill="none" stroke={theme.panelInner} strokeWidth={2} />
-          <Path d={`M10 5 H${size.w - 10}`} stroke={theme.bevel} strokeWidth={3} />
-        </Svg>
+        // react-native-svg drops zIndex on web, so the wrapper View carries it.
+        <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, zIndex: -1 }}>
+          <Svg
+            width={size.w}
+            height={size.h}
+          >
+            <Polygon points={notch(size.w, size.h, 7, 1)} fill={theme.panel} stroke={theme.border} strokeWidth={2} />
+            <Polygon points={notch(size.w, size.h, 6, 3.5)} fill="none" stroke={theme.panelInner} strokeWidth={2} />
+            <Path d={`M10 5 H${size.w - 10}`} stroke={theme.bevel} strokeWidth={3} />
+          </Svg>
+        </View>
       )}
       {children}
     </View>
@@ -151,11 +155,13 @@ export const Chip = ({ label, tone }: { label: string; tone: { fg: string; borde
 );
 
 /** Button variants by importance. Every variant gets a full 4-sided outline. */
-export type HudButtonVariant = 'verify' | 'primary' | 'secondary' | 'gold';
+export type HudButtonVariant = 'verify' | 'primary' | 'secondary' | 'gold' | 'danger' | 'enchanted';
 
 /**
  * Chunky button with a single crisp 2px outline on all four sides — no extra
  * bottom edge/underlay. Pressing sinks the whole button 2px for feedback.
+ * `inert` keeps the colors but drops press feedback (state readouts such as
+ * revealed battle answers); `disabled` dims the button.
  */
 export const HudButton = ({
   label,
@@ -163,29 +169,40 @@ export const HudButton = ({
   variant = 'verify',
   icon,
   style,
+  labelStyle,
   disabled,
+  inert,
+  fill,
 }: {
   label: string;
   onPress?: () => void;
   variant?: HudButtonVariant;
   icon?: React.ReactNode;
   style?: StyleProp<ViewStyle>;
+  labelStyle?: StyleProp<TextStyle>;
   disabled?: boolean;
+  inert?: boolean;
+  /** Custom fill color (overrides the variant's background; label ink is picked for contrast). */
+  fill?: string;
 }) => {
   const theme = useAppTheme();
-  const V: Record<HudButtonVariant, { bg: string; edge: string; fg: string; border?: string }> = {
-    verify: { bg: theme.success, edge: theme.successEdge, fg: theme.successInk },
-    primary: { bg: theme.primary, edge: theme.primaryEdge, fg: theme.primaryInk },
-    secondary: { bg: theme.secondaryBg, edge: theme.secondaryEdge, fg: theme.text, border: theme.border },
-    gold: { bg: theme.goldBg, edge: theme.goldEdge, fg: theme.goldText, border: theme.goldBorder },
+  const V: Record<HudButtonVariant, { bg: string; fg: string; border: string }> = {
+    verify: { bg: theme.success, fg: theme.successInk, border: theme.successEdge },
+    primary: { bg: theme.primary, fg: theme.primaryInk, border: theme.primaryEdge },
+    secondary: { bg: theme.secondaryBg, fg: theme.text, border: theme.border },
+    gold: { bg: theme.goldBg, fg: theme.goldText, border: theme.goldBorder },
+    danger: { bg: theme.danger, fg: theme.dangerInk, border: theme.dangerEdge },
+    enchanted: { bg: theme.enchanted, fg: theme.enchantedInk, border: theme.enchantedDeep },
   };
-  const v = V[variant];
+  const v = fill ? { bg: fill, fg: readableInk(fill), border: theme.border } : V[variant];
+  const blocked = disabled || inert;
   return (
     <Pressable
-      onPress={onPress}
-      disabled={disabled}
+      onPress={blocked ? undefined : onPress}
+      disabled={blocked}
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{ disabled: !!blocked }}
       style={style}
     >
       {({ pressed }) => (
@@ -193,24 +210,22 @@ export const HudButton = ({
           style={{
             minHeight: 44,
             paddingHorizontal: 14,
+            paddingVertical: 6,
             borderRadius: 8,
             backgroundColor: v.bg,
             borderWidth: 2,
             borderColor: v.border,
-            transform: [{ translateY: pressed ? 2 : 0 }],
+            transform: [{ translateY: pressed && !blocked ? 2 : 0 }],
             flexDirection: 'row',
             alignItems: 'center',
             justifyContent: 'center',
             gap: 8,
-            opacity: disabled ? 0.6 : 1,
+            opacity: disabled && !inert ? 0.6 : 1,
           }}
         >
           {icon}
-          <Text
-            style={[{ fontFamily: fonts.px, fontSize: 14 }, { color: v.fg }]}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-          >
+          {/* Wraps to a second line instead of shrinking: adjustsFontSizeToFit is iOS-only. */}
+          <Text style={[{ fontFamily: fonts.px, fontSize: 14, textAlign: 'center', flexShrink: 1 }, { color: v.fg }, labelStyle]} numberOfLines={2}>
             {label}
           </Text>
         </View>

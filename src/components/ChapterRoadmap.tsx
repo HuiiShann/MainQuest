@@ -173,7 +173,7 @@ export function ChapterRoadmap({ chapters, onEnterStage }: ChapterRoadmapProps) 
                               fontFamily: theme.typography.mono,
                               fontSize: theme.typography.micro + 1,
                               fontWeight: '700',
-                              color: isCleared ? theme.emerald : theme.textPrimary,
+                              color: isCleared ? theme.successText : theme.textPrimary,
                               textAlign: 'center',
                               marginTop: 2,
                               minHeight: 30,
