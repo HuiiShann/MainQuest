@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { Platform, Pressable, SafeAreaView, Text, View } from 'react-native';
+import { Image, Platform, Pressable, SafeAreaView, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   Inter_400Regular,
@@ -53,6 +53,7 @@ type ParentTab = 'dashboard' | 'summary' | 'reward' | 'guides' | 'settings';
 type EntryStage = 'splash' | 'roleSelection' | 'quickConfirm' | 'signInForm' | 'mainApp';
 
 const SESSION_KEY = 'mainquest_session_v1';
+const DASHBOARD_BG = require('./assets/dashboardBackground.jpeg');
 
 interface StoredSession {
   role: UserRole;
@@ -391,6 +392,24 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
 
       {/* Screens */}
       <View style={{ flex: 1 }}>
+        {/* Translucent pixel-art village backdrop for Dashboard, Timer, Reward, Logs & Settings */}
+        {role === 'child' && childTab !== 'story' ? (
+          <Image
+            source={DASHBOARD_BG}
+            resizeMode="cover"
+            pointerEvents="none"
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              width: '100%',
+              height: '100%',
+              opacity: 0.28,
+            }}
+          />
+        ) : null}
         {role === 'child' ? (
           childTab === 'dashboard' ? (
             <ChildQuestScreen

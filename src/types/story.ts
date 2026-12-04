@@ -7,11 +7,11 @@
 export type StorySubject = 'Chinese' | 'Math' | 'English' | 'Science' | string;
 
 export interface StoryDiagramSpec {
-  /** Simple text equation shown big, e.g. "0 + 00 = 000". */
+  /** Key formula, rule, or visual summary banner (e.g. "Speed = Distance ÷ Time"). */
   equation?: string;
-  /** Dot-block illustration counts, e.g. [1, 2, 3]. */
+  /** Optional counting-block counts — ONLY used for early-math counting/arithmetic topics. */
   dots?: number[];
-  /** Caption under the visual. */
+  /** Short visual study tip or caption. */
   caption?: string;
 }
 
@@ -20,9 +20,13 @@ export interface StorySubChapter {
   /** Label like "2.1". */
   label: string;
   title: string;
-  /** Kid-friendly concept explanation (2–4 short sentences). */
+  /** Clear, thorough student-friendly explanation (4–6 sentences) teaching the concept. */
   explanation: string;
-  /** Visual aid rendered as pixel blocks on the scroll reader. */
+  /** 3–5 concrete bullet-point key takeaways, rules, steps, or definitions from the section. */
+  keyPoints?: string[];
+  /** Concrete worked example or real-world example from the chapter. */
+  example?: string;
+  /** Visual aid rendered on the scroll reader. */
   diagram: StoryDiagramSpec;
   /** True once the child has opened the scroll reader for this sub-chapter. */
   studied: boolean;

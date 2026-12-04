@@ -13,6 +13,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Image,
   Modal,
   Platform,
   Pressable,
@@ -47,9 +48,30 @@ import {
 const DWELL_MS = 2000;
 const AVATAR_SPEED_PX = 225;
 const CHECKPOINT_RADIUS_PX = 54;
+const BACK_ARROW_IMG = require('../../../assets/back_arrow_button.png');
+const PARCHMENT_SCROLL_IMG = require('../../../assets/parchment_scroll_pixel8.png');
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
+}
+
+/**
+ * Only render blue counting-block squares when the sub-chapter is genuinely
+ * about small-number counting / basic arithmetic (hides generic `[1,2,3]` blocks
+ * on Science, Language, History, and other non-counting notes — including
+ * previously saved scrolls).
+ */
+function shouldShowCountingBlocks(sub: StorySubChapter): boolean {
+  const dots = sub.diagram.dots;
+  if (!dots || dots.length === 0) return false;
+  const hay = `${sub.title} ${sub.explanation}`.toLowerCase();
+  const isCountingTopic =
+    /\b(count|counting|addition|add\s+numbers|subtraction|subtract|number\s+bond|place\s+value|grouping|times\s+table)\b/.test(
+      hay,
+    );
+  if (!isCountingTopic) return false;
+  const eq = sub.diagram.equation ?? '';
+  return /^\s*\d{1,2}\s*[+\-×x÷]\s*\d{1,2}\s*=\s*\d{1,2}\s*$/.test(eq);
 }
 
 export function ChapterBuildingScreen({
@@ -286,6 +308,14 @@ export function ChapterBuildingScreen({
   const topHeaderInset =
     Platform.OS === 'android' ? Math.max(8, Math.round((StatusBar.currentHeight ?? 0) * 0.25)) : 10;
 
+  // Dimensions for the 100%-opacity parchment scroll reader modal (trims transparent margins around rollers).
+  const scrollModalWidth = Math.min(windowWidth - 16, 410);
+  const scrollModalHeight = Math.min(Math.round(windowHeight * 0.86), 680);
+  const parchmentImgWidth = Math.round(scrollModalWidth / 0.92);
+  const parchmentImgHeight = Math.round(scrollModalHeight / 0.72);
+  const parchmentImgLeft = -Math.round(parchmentImgWidth * 0.04);
+  const parchmentImgTop = -Math.round(parchmentImgHeight * 0.14);
+
   return (
     <View
       style={{ flex: 1, backgroundColor: C.timberDeep }}
@@ -511,21 +541,22 @@ export function ChapterBuildingScreen({
         <Pressable
           onPress={onBack}
           hitSlop={10}
+          accessibilityRole="button"
           accessibilityLabel="Back to Subject Roadmap"
-          style={{
+          style={({ pressed }) => ({
             width: 48,
-            height: 44,
-            backgroundColor: C.parchment,
-            borderWidth: 3,
-            borderColor: C.umberOutline,
+            height: 48,
             alignItems: 'center',
             justifyContent: 'center',
-            elevation: 4,
-          }}
+            opacity: pressed ? 0.78 : 1,
+            transform: [{ scale: pressed ? 0.94 : 1 }],
+          })}
         >
-          <Text style={{ fontFamily: fonts.px, fontSize: 20, fontWeight: '700', color: C.signText }}>
-            ←
-          </Text>
+          <Image
+            source={BACK_ARROW_IMG}
+            resizeMode="contain"
+            style={{ width: 48, height: 48 }}
+          />
         </Pressable>
 
         <View
@@ -583,40 +614,77 @@ export function ChapterBuildingScreen({
         <PixelJoystick onMove={moveJoystick} onStop={haltVelocity} size={112} />
       </View>
 
-      {/* Scroll Reader modal (Sketch 4) */}
+      {/* Scroll Reader modal (Sketch 4) — 100% opacity parchment_scroll_pixel8.png backdrop */}
       <Modal visible={readingSub !== null} transparent animationType="fade">
-        <View style={{ flex: 1, backgroundColor: 'rgba(20,10,4,0.92)', padding: 18, justifyContent: 'center' }}>
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: 'rgba(14,8,4,0.88)',
+            alignItems: 'center',
+            justifyContent: 'center',
+            paddingHorizontal: 8,
+          }}
+        >
           {readingSub ? (
             <View
               style={{
-                backgroundColor: C.pathCream,
-                borderWidth: 4,
-                borderColor: C.umberOutline,
-                borderRadius: 6,
+                width: scrollModalWidth,
+                height: scrollModalHeight,
                 overflow: 'hidden',
-                maxHeight: '88%',
               }}
             >
-              {/* rolled scroll top border */}
-              <View style={{ height: 22, backgroundColor: C.parchment, borderWidth: 3, borderColor: C.umberOutline, flexDirection: 'row', alignItems: 'center' }}>
-                <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: C.timber, borderWidth: 2, borderColor: C.umberOutline, marginLeft: -8 }} />
-                <View style={{ flex: 1 }} />
-                <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: C.timber, borderWidth: 2, borderColor: C.umberOutline, marginRight: -8 }} />
-              </View>
+              {/* Full-opacity parchment scroll background */}
+              <Image
+                source={PARCHMENT_SCROLL_IMG}
+                resizeMode="stretch"
+                pointerEvents="none"
+                style={{
+                  position: 'absolute',
+                  left: parchmentImgLeft,
+                  top: parchmentImgTop,
+                  width: parchmentImgWidth,
+                  height: parchmentImgHeight,
+                  opacity: 1,
+                }}
+              />
 
-              <ScrollView contentContainerStyle={{ padding: 16 }}>
+              {/* Scrollable study notes safely inset inside the parchment rollers & edges */}
+              <ScrollView
+                style={{
+                  flex: 1,
+                  marginTop: Math.round(scrollModalHeight * 0.088),
+                  marginBottom: Math.round(scrollModalHeight * 0.088),
+                  marginHorizontal: Math.round(scrollModalWidth * 0.105),
+                }}
+                contentContainerStyle={{ paddingHorizontal: 10, paddingVertical: 8 }}
+                showsVerticalScrollIndicator={false}
+              >
                 {/* back + title row */}
                 <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
                   <Pressable
                     onPress={closeScroll}
-                    style={{ width: 44, height: 36, backgroundColor: C.parchment, borderWidth: 3, borderColor: C.umberOutline, alignItems: 'center', justifyContent: 'center' }}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel="Close scroll"
+                    style={({ pressed }) => ({
+                      width: 42,
+                      height: 42,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      opacity: pressed ? 0.78 : 1,
+                      transform: [{ scale: pressed ? 0.94 : 1 }],
+                    })}
                   >
-                    <Text style={{ fontFamily: fonts.px, fontSize: 16, fontWeight: '700', color: C.signText }}>←</Text>
+                    <Image
+                      source={BACK_ARROW_IMG}
+                      resizeMode="contain"
+                      style={{ width: 42, height: 42 }}
+                    />
                   </Pressable>
                   <Text style={{ flex: 1, textAlign: 'center', fontFamily: fonts.px, fontSize: 20, fontWeight: '700', color: C.signText }}>
                     {readingSub.label}
                   </Text>
-                  <View style={{ width: 44 }} />
+                  <View style={{ width: 42 }} />
                 </View>
                 <Text style={{ fontFamily: fonts.px, fontSize: 15, fontWeight: '700', color: C.signText, marginBottom: 8 }}>
                   {readingSub.title}
@@ -627,19 +695,109 @@ export function ChapterBuildingScreen({
                   {readingSub.explanation}
                 </Text>
 
-                {/* visual diagram blocks: equation + dot groups */}
+                {/* key formula / summary rule banner */}
                 {readingSub.diagram.equation ? (
                   <View style={{ alignItems: 'center', marginBottom: 12 }}>
-                    <View style={{ backgroundColor: C.parchment, borderWidth: 3, borderColor: C.umberOutline, paddingHorizontal: 16, paddingVertical: 10 }}>
+                    <View style={{ backgroundColor: C.parchment, borderWidth: 3, borderColor: C.umberOutline, paddingHorizontal: 16, paddingVertical: 10, width: '100%' }}>
                       <Text style={{ fontFamily: fonts.px, fontSize: 20, fontWeight: '700', color: C.signText, letterSpacing: 2, textAlign: 'center' }}>
                         {readingSub.diagram.equation}
                       </Text>
                     </View>
                   </View>
                 ) : null}
-                {readingSub.diagram.dots?.length ? (
+
+                {/* genuine useful key points */}
+                {readingSub.keyPoints?.length ? (
+                  <View
+                    style={{
+                      backgroundColor: 'rgba(255,247,230,0.82)',
+                      borderWidth: 3,
+                      borderColor: C.umberOutline,
+                      padding: 12,
+                      marginBottom: 14,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontFamily: 'monospace',
+                        fontSize: 12,
+                        fontWeight: '700',
+                        color: C.timberDeep,
+                        letterSpacing: 1,
+                        marginBottom: 8,
+                      }}
+                    >
+                      📌 KEY POINTS
+                    </Text>
+                    {readingSub.keyPoints.map((point, pi) => (
+                      <View
+                        key={pi}
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'flex-start',
+                          marginBottom: pi === readingSub.keyPoints!.length - 1 ? 0 : 7,
+                        }}
+                      >
+                        <View
+                          style={{
+                            width: 8,
+                            height: 8,
+                            backgroundColor: C.goldActive,
+                            borderWidth: 1.5,
+                            borderColor: C.umberOutline,
+                            marginTop: 5,
+                            marginRight: 8,
+                          }}
+                        />
+                        <Text
+                          style={{
+                            flex: 1,
+                            fontFamily: 'monospace',
+                            fontSize: 12.5,
+                            lineHeight: 19,
+                            color: C.signText,
+                          }}
+                        >
+                          {point}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
+
+                {/* concrete worked or real-life example */}
+                {readingSub.example ? (
+                  <View
+                    style={{
+                      backgroundColor: 'rgba(230,194,138,0.82)',
+                      borderWidth: 3,
+                      borderColor: C.timberDeep,
+                      padding: 12,
+                      marginBottom: 14,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontFamily: 'monospace',
+                        fontSize: 11,
+                        fontWeight: '700',
+                        color: C.timberDeep,
+                        letterSpacing: 1,
+                        marginBottom: 5,
+                      }}
+                    >
+                      💡 EXAMPLE
+                    </Text>
+                    <Text style={{ fontFamily: 'monospace', fontSize: 12.5, lineHeight: 19, color: C.signText }}>
+                      {readingSub.example}
+                    </Text>
+                  </View>
+                ) : null}
+
+                {/* counting blocks — ONLY shown for actual early-math counting topics */}
+                {shouldShowCountingBlocks(readingSub) ? (
                   <View style={{ alignItems: 'center', marginBottom: 12 }}>
-                    {readingSub.diagram.dots.map((count, gi) => (
+                    {readingSub.diagram.dots!.map((count, gi) => (
                       <View key={gi} style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', marginBottom: 6 }}>
                         {Array.from({ length: Math.max(1, Math.min(12, count)) }, (_, di) => (
                           <View key={di} style={{ width: 14, height: 14, backgroundColor: C.water, borderWidth: 2, borderColor: C.umberOutline, marginRight: 5, marginBottom: 5 }} />
@@ -648,23 +806,17 @@ export function ChapterBuildingScreen({
                     ))}
                   </View>
                 ) : null}
+
                 {readingSub.diagram.caption ? (
                   <Text style={{ fontFamily: fonts.px, fontSize: 12, color: C.timberDeep, textAlign: 'center', marginBottom: 8 }}>
-                    {readingSub.diagram.caption}
+                    ✨ {readingSub.diagram.caption}
                   </Text>
                 ) : null}
 
-                <Text style={{ fontFamily: fonts.px, fontSize: 11, color: C.timberDeep, textAlign: 'center', marginTop: 6 }}>
+                <Text style={{ fontFamily: fonts.px, fontSize: 11, color: C.timberDeep, textAlign: 'center', marginTop: 6, marginBottom: 8 }}>
                   ✅ Scroll studied! Find the next one, or fight the boss when all are done.
                 </Text>
               </ScrollView>
-
-              {/* rolled scroll bottom border */}
-              <View style={{ height: 22, backgroundColor: C.parchment, borderWidth: 3, borderColor: C.umberOutline, flexDirection: 'row', alignItems: 'center' }}>
-                <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: C.timber, borderWidth: 2, borderColor: C.umberOutline, marginLeft: -8 }} />
-                <View style={{ flex: 1 }} />
-                <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: C.timber, borderWidth: 2, borderColor: C.umberOutline, marginRight: -8 }} />
-              </View>
             </View>
           ) : null}
         </View>

@@ -18,6 +18,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
+  Image,
   Modal,
   Platform,
   Pressable,
@@ -51,6 +52,8 @@ const DWELL_MS = 2000;
 const AVATAR_SPEED_PX = 225;
 /** Generous forgiving checkpoint trigger radius in world pixels. */
 const CHECKPOINT_RADIUS_PX = 54;
+const BACK_ARROW_IMG = require('../../../assets/back_arrow_button.png');
+const PLUS_BUTTON_IMG = require('../../../assets/plus_button.png');
 
 interface UploadState {
   visible: boolean;
@@ -558,21 +561,22 @@ export function SubjectRoadmapScreen({
         <Pressable
           onPress={onBack}
           hitSlop={10}
+          accessibilityRole="button"
           accessibilityLabel="Back to Choose Map"
-          style={{
+          style={({ pressed }) => ({
             width: 48,
-            height: 44,
-            backgroundColor: C.parchment,
-            borderWidth: 3,
-            borderColor: C.umberOutline,
+            height: 48,
             alignItems: 'center',
             justifyContent: 'center',
-            elevation: 4,
-          }}
+            opacity: pressed ? 0.78 : 1,
+            transform: [{ scale: pressed ? 0.94 : 1 }],
+          })}
         >
-          <Text style={{ fontFamily: fonts.px, fontSize: 20, fontWeight: '700', color: C.signText }}>
-            ←
-          </Text>
+          <Image
+            source={BACK_ARROW_IMG}
+            resizeMode="contain"
+            style={{ width: 48, height: 48 }}
+          />
         </Pressable>
 
         <View
@@ -603,21 +607,22 @@ export function SubjectRoadmapScreen({
         <Pressable
           onPress={() => setUpload({ visible: true, parsing: false })}
           hitSlop={10}
+          accessibilityRole="button"
           accessibilityLabel="Add Chapter PDF or Photo"
-          style={{
+          style={({ pressed }) => ({
             width: 48,
-            height: 44,
-            backgroundColor: C.goldActive,
-            borderWidth: 3,
-            borderColor: C.umberOutline,
+            height: 48,
             alignItems: 'center',
             justifyContent: 'center',
-            elevation: 4,
-          }}
+            opacity: pressed ? 0.78 : 1,
+            transform: [{ scale: pressed ? 0.94 : 1 }],
+          })}
         >
-          <Text style={{ fontFamily: fonts.px, fontSize: 22, fontWeight: '700', color: C.signText }}>
-            +
-          </Text>
+          <Image
+            source={PLUS_BUTTON_IMG}
+            resizeMode="contain"
+            style={{ width: 48, height: 48 }}
+          />
         </Pressable>
       </View>
 

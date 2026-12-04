@@ -50,6 +50,8 @@ const AI_ATTEMPTS = 3;
 interface ParsedSubChapter {
   title: string;
   explanation: string;
+  keyPoints?: string[];
+  example?: string;
   equation?: string;
   dots?: number[];
   diagramCaption?: string;
@@ -135,6 +137,18 @@ function isTextReadable(text: string): boolean {
   return dictHit || wellFormed >= 2;
 }
 
+/** True only when a sub-chapter is genuinely about small-number counting / basic arithmetic blocks. */
+function isCountingBlocksRelevant(title: string, explanation: string, equation?: string): boolean {
+  const hay = `${title} ${explanation}`.toLowerCase();
+  const hasCountingTopic =
+    /\b(count|counting|addition|add\s+numbers|subtraction|subtract|number\s+bond|place\s+value|grouping|multiply\s+by\s+\d|times\s+table)\b/.test(
+      hay,
+    );
+  if (!hasCountingTopic) return false;
+  if (!equation) return false;
+  return /^\s*\d{1,2}\s*[+\-×x÷]\s*\d{1,2}\s*=\s*\d{1,2}\s*$/.test(equation);
+}
+
 /**
  * Strict validation + repair of a parsed chapter: required fields checked,
  * strings trimmed, READABILITY GATE applied to every title/explanation/quiz
@@ -156,15 +170,32 @@ function validateChapter(raw: unknown): ParsedChapter | null {
     const ex = typeof so.explanation === 'string' ? so.explanation.trim() : '';
     // Kid-friendly explanation must be readable normal words — never gibberish.
     if (!st || !ex || !isTextReadable(st) || !isTextReadable(ex)) continue;
+    const keyPoints = Array.isArray(so.keyPoints)
+      ? so.keyPoints
+          .filter((kp): kp is string => typeof kp === 'string' && kp.trim().length > 0 && isTextReadable(kp))
+          .map((kp) => kp.replace(/^[-•*]\s*/, '').trim())
+          .slice(0, 6)
+      : undefined;
+    const example =
+      typeof so.example === 'string' && so.example.trim() && isTextReadable(so.example)
+        ? so.example.trim()
+        : undefined;
     const equation = typeof so.equation === 'string' && so.equation.trim() ? so.equation.trim() : undefined;
     const caption =
       typeof so.diagramCaption === 'string' && so.diagramCaption.trim()
         ? so.diagramCaption.trim()
-        : `Key idea for ${st}`;
-    const dots = Array.isArray(so.dots) && so.dots.length > 0 ? so.dots.filter((n) => typeof n === 'number' && n >= 0).slice(0, 6) : undefined;
+        : undefined;
+    // Only keep counting dots when the topic genuinely uses small counting blocks.
+    const rawDots = Array.isArray(so.dots)
+      ? so.dots.filter((n) => typeof n === 'number' && n >= 1 && n <= 12).slice(0, 4)
+      : [];
+    const dots =
+      rawDots.length > 0 && isCountingBlocksRelevant(st, ex, equation) ? rawDots : undefined;
     cleanedSubs.push({
       title: st,
       explanation: ex,
+      keyPoints: keyPoints && keyPoints.length > 0 ? keyPoints : undefined,
+      example,
       equation,
       dots,
       diagramCaption: caption,
@@ -386,24 +417,26 @@ async function geminiGenerateJson(
 }
 
 const GEMINI_PDF_SYSTEM_PROMPT =
-  'You are a NotebookLM-style textbook study guide generator for school kids. ' +
-  'Carefully read EVERY page of the attached document (including scanned pages, diagrams, tables, and worked examples). ' +
+  'You are a NotebookLM-style textbook tutor and study guide author for school students. ' +
+  'Carefully read EVERY page of the attached document (including scanned pages, diagrams, tables, definitions, and worked examples). ' +
   'Organize the real contents into sequential chapters matching the document order. ' +
   'Never duplicate chapters that appear in both a Table of Contents and body pages — merge them into ONE chapter per real chapter/unit. ' +
   'If the PDF is a single chapter, worksheet, or notes packet without multiple chapters, create 1 chapter covering its core sections/concepts. ' +
   'Reply ONLY with valid JSON matching this exact schema: ' +
   '{"chapters":[{"title":string,"topics":[string],' +
-  '"subChapters":[{"title":string,"explanation":string,"equation":string,"dots":[number],"diagramCaption":string}],' +
+  '"subChapters":[{"title":string,"explanation":string,"keyPoints":[string],"example":string,"equation":string,"diagramCaption":string}],' +
   '"quiz":[{"prompt":string,"options":[string,string,string,string],"correctIndex":number,"explanation":string}]}]}. ' +
   'Rules: ' +
-  '1) Each chapter must have 2 to 6 subChapters (or one per real numbered section like 1.1, 1.2, ...). ' +
-  '2) Each subChapter "explanation" must be 2 to 4 clear, warm, kid-friendly study note sentences summarizing the real concepts and examples from the PDF. ' +
-  '3) "topics": 2 to 3 short keywords (1-3 words each) for map signposts. ' +
-  '4) "equation": a concise formula, key rule, or visual summary line (optional if not math/science, or a short memorable takeaway). ' +
-  '5) "dots": optional small array of integers (1-6) for visual block counts when helpful. ' +
-  '6) "diagramCaption": a 1-sentence visual study tip or caption. ' +
-  '7) "quiz": 4 to 5 multiple-choice questions per chapter testing the actual PDF content, each with exactly 4 distinct options, correctIndex 0..3, and a kid-friendly explanation. ' +
-  '8) Match the language of the textbook (e.g. English, Chinese, or Bahasa Melayu). Never invent unrelated content.';
+  '1) Each chapter must have one subChapter per real numbered section (e.g. 1.1, 1.2, ...) or 2 to 6 distinct core concepts. ' +
+  '2) "explanation": write a THOROUGH, easy-to-understand 4 to 6 sentence explanation that genuinely teaches the concept (what it is, why/how it works, and key terms/definitions from the textbook — never write a vague 1-2 sentence summary). ' +
+  '3) "keyPoints": ALWAYS include 3 to 5 specific, memorable bullet-point takeaways directly from the textbook (key definitions, steps, rules, differences/comparisons, or exam facts). ' +
+  '4) "example": include 1 concrete worked example or real-life application from the textbook section (e.g., a step-by-step calculation, real phenomenon, or sample sentence) so the student clearly sees how the concept works. ' +
+  '5) "topics": 2 to 3 short keywords (1-3 words each) for map signposts. ' +
+  '6) "equation": optional concise formula, key rule, or memory equation (omit or leave empty if not relevant). ' +
+  '7) "diagramCaption": optional 1-sentence study tip or memory trick. ' +
+  '8) Do NOT generate "dots" or block arrays unless the lesson is specifically early-primary counting/addition. ' +
+  '9) "quiz": 4 to 5 multiple-choice questions per chapter testing the actual PDF content, each with exactly 4 distinct options, correctIndex 0..3, and a helpful explanation. ' +
+  '10) Match the language of the textbook (e.g. English, Chinese, or Bahasa Melayu). Never invent unrelated content.';
 
 /**
  * Stream a PDF (even 100 MB+ / 300+ page textbooks, up to Gemini's 2 GB / 1,000-page
@@ -622,8 +655,10 @@ async function parsePdfPartWithGemini(
       (c) => c && typeof c.title === 'string' && c.title.trim().length >= 2,
     );
 
-    if (outlines.length > 3) {
-      const BATCH_SIZE = 3;
+    if (outlines.length > 2) {
+      // Batch 2 chapters per call so every sub-chapter has room for detailed
+      // 4-6 sentence explanations, 3-5 key points, and worked examples without truncating.
+      const BATCH_SIZE = 2;
       const allValid: ParsedChapter[] = [];
       let lastBatchError: string | undefined;
 
@@ -845,21 +880,26 @@ function conceptSubChapters(chapterTitle: string, chapterText: string, concepts:
     .split(/(?<=[.!?])\s/)
     .map((s) => s.trim())
     .filter((s) => s.length > 30 && isTextReadable(s)); // quality gate on quoted sentences
-  return concepts.map((concept, i) => {
+  return concepts.map((concept) => {
     const key = concept.toLowerCase();
-    // First 1-2 readable sentences mentioning this concept.
-    const mentions = sentences.filter((s) => s.toLowerCase().includes(key)).slice(0, 2);
+    const mentions = sentences.filter((s) => s.toLowerCase().includes(key)).slice(0, 4);
     const explanation =
       mentions.length > 0
-        ? `${mentions.join(' ')} Try saying "${concept}" out loud and finding it in your book.`
-        : `${chapterTitle} introduces ${concept}. Look for "${concept}" in your book, read that section slowly, then try one example on your own.`;
-    const d = offlineDiagram(chapterTitle.length + concept.length, i);
+        ? mentions.join(' ')
+        : `${chapterTitle} introduces ${concept}. Read this section carefully in your textbook, note the key definition and steps, and practice one example on your own.`;
+    const keyPoints =
+      mentions.length > 1
+        ? mentions.slice(0, 3)
+        : [
+            `Understand what "${concept}" means in ${chapterTitle}.`,
+            `Look for definitions, diagrams, or worked examples of ${concept} in your textbook.`,
+            `Try explaining ${concept} in your own words before taking the boss quiz.`,
+          ];
     return {
       title: `${concept} (from ${chapterTitle})`.slice(0, 80),
       explanation,
-      equation: d.equation,
-      dots: d.dots,
-      diagramCaption: `Visual aid for ${concept}.`,
+      keyPoints,
+      diagramCaption: `Focus on how ${concept} connects to the rest of ${chapterTitle}.`,
     };
   });
 }
@@ -867,19 +907,6 @@ function conceptSubChapters(chapterTitle: string, chapterText: string, concepts:
 // ---------------------------------------------------------------------------
 // Deterministic offline fallback
 // ---------------------------------------------------------------------------
-// Fallbacks are always derived from the SUBJECT / CHAPTER TITLE / extracted
-// text so two different chapters never look identical. The old static
-// "Patterns"/"Basics" template is gone — it leaked identical generic notes
-// into every map when the AI was unreachable.
-// ---------------------------------------------------------------------------
-
-function offlineDiagram(seed: number, index: number): StoryDiagramSpec {
-  return {
-    equation: `0 + ${'0'.repeat((seed + index) % 3 + 2)} = ${'0'.repeat((seed + index) % 3 + 3)}`,
-    dots: [1 + ((seed + index) % 3), 2 + ((seed + index) % 3)],
-    caption: 'Count the blocks to see the idea.',
-  };
-}
 
 /**
  * Text-grounded fallback sub-chapters. Uses the chapter's own extracted text
@@ -903,17 +930,19 @@ function textGroundedFallbackSubs(chapterTitle: string, chapterText: string): Pa
     .filter((w) => w.length >= 4 && !STOP_WORDS.has(w) && !/^(chapter|ch|unit|lesson|module|part)$/.test(w));
   const topics = Array.from(new Set(titleWords)).slice(0, 4);
   if (topics.length === 0) topics.push(chapterTitle.trim() || 'the main idea');
-  return topics.map((topic, i) => {
+  return topics.map((topic) => {
     const label = topic.charAt(0).toUpperCase() + topic.slice(1);
-    const d = offlineDiagram(chapterTitle.length + topic.length, i);
     return {
       title: `${label} — explore & practice`,
       explanation:
-        `${chapterTitle} studies ${topic}. Look for "${topic}" in your book and read that part slowly. ` +
-        `Try one example on your own, then check it against the worked example beside it.`,
-      equation: d.equation,
-      dots: d.dots,
-      diagramCaption: `Visual aid for ${label}.`,
+        `${chapterTitle} studies ${topic}. Look for "${topic}" in your textbook and read that section carefully so you understand both the main rule and why it works. ` +
+        `After reading, test yourself with one worked example before moving on to the boss battle.`,
+      keyPoints: [
+        `Identify the main definition or rule for ${label}.`,
+        `Check any diagrams, tables, or highlighted terms under ${label}.`,
+        `Work through one practice question on your own and check your answer.`,
+      ],
+      diagramCaption: `Review ${label} in your textbook before fighting the chapter boss.`,
     };
   });
 }
@@ -985,6 +1014,8 @@ function toStoryChapters(parsed: ParsedChapter[]): StoryChapter[] {
       label: `${ci + 1}.${si + 1}`,
       title: s.title,
       explanation: s.explanation,
+      keyPoints: s.keyPoints,
+      example: s.example,
       diagram: {
         equation: s.equation,
         dots: s.dots,
@@ -1035,17 +1066,18 @@ function splitIntoChapterSections(fullText: string, hints: string[]): string[] {
 /** Prompt for one chapter's deep pass (sub-chapters + quiz from its own text). */
 function chapterSystemPrompt(subHint: string | null): string {
   return (
-    'You convert ONE school textbook chapter into kid-friendly study content. ' +
+    'You convert ONE school textbook chapter into thorough, easy-to-understand student study notes. ' +
     'Reply ONLY JSON: {"title":string,"topics":[string],' +
-    '"subChapters":[{"title":string,"explanation":string,"equation":string,"dots":[number],"diagramCaption":string}],' +
+    '"subChapters":[{"title":string,"explanation":string,"keyPoints":[string],"example":string,"equation":string,"diagramCaption":string}],' +
     '"quiz":[{"prompt":string,"options":[string,string,string,string],"correctIndex":number,"explanation":string}]}. ' +
     (subHint
       ? `The chapter numbers its sections like ${subHint} — create one subChapter per numbered section present in the text, in order, using their real titles. `
       : 'Create one subChapter per DISTINCT core concept actually covered in the text (no invention). ') +
     'Do NOT skip or merge sections. Do NOT invent sections that are not in the text. ' +
-    'Give EVERY subChapter a 2-3 sentence very simple kid-friendly explanation and 1-4 quiz questions per chapter, 4-5 total quiz questions. ' +
-    'explanation: very simple sentences for a young kid. equation: a tiny visual equation like "0 + 00 = 000". dots: small counts to draw as blocks. ' +
-    'Keep all language extremely simple and friendly.'
+    'Give EVERY subChapter: (1) a clear 4-6 sentence explanation teaching the concept thoroughly, ' +
+    '(2) 3-5 concrete bullet keyPoints from the text (definitions, rules, steps, comparisons), ' +
+    '(3) 1 concrete worked or real-life example, and optional equation/diagramCaption only when helpful. ' +
+    'Include 4-5 multiple-choice quiz questions per chapter.'
   );
 }
 
@@ -1152,12 +1184,12 @@ export async function parseTextbookContent(
     }
 
     const system =
-      'You convert a school textbook photo into kid-friendly RPG story maps. ' +
+      'You convert a school textbook photo into thorough, kid-friendly RPG study notes. ' +
       'Reply ONLY JSON: {"chapters":[{"title":string,"topics":[string],' +
-      '"subChapters":[{"title":string,"explanation":string,"equation":string,"dots":[number],"diagramCaption":string}],' +
+      '"subChapters":[{"title":string,"explanation":string,"keyPoints":[string],"example":string,"equation":string,"diagramCaption":string}],' +
       '"quiz":[{"prompt":string,"options":[string,string,string,string],"correctIndex":number,"explanation":string}]}]}. ' +
       'One chapter per distinct visible lesson, in the order they appear on the page. 2-4 subChapters each, 4-5 quiz questions each. ' +
-      'explanation: 2-3 very simple sentences for a young kid. Keep all language extremely simple and friendly.';
+      'explanation: 4-6 clear sentences teaching the concept thoroughly. keyPoints: 3-5 concrete bullet takeaways. example: 1 worked or real-life example.';
     const raw = await chatCompletion(
       [
         { role: 'system', content: system },
