@@ -13,6 +13,8 @@ export interface MockGameUsage {
 }
 
 interface UsageStatsModuleInterface {
+  hasUsagePermission?(): Promise<boolean>;
+  openUsageAccessSettings?(): Promise<boolean>;
   getTodayGameMinutes(): Promise<number>;
   getTodayGameLogs?(): Promise<{ logs: MockGameUsage[]; totalMinutes: number }>;
   triggerOvertimeLockOverlay(): Promise<boolean>;
@@ -25,6 +27,36 @@ const { UsageStatsModule } = NativeModules as {
 
 export function isNativeMonitorAvailable(): boolean {
   return Platform.OS === 'android' && UsageStatsModule != null;
+}
+
+/**
+ * True when Android Usage Access has been granted (real builds only).
+ * Non-Android / Expo Go resolves true so flows proceed with mocks.
+ */
+export async function hasUsagePermission(): Promise<boolean> {
+  if (isNativeMonitorAvailable() && UsageStatsModule?.hasUsagePermission) {
+    try {
+      return await UsageStatsModule.hasUsagePermission();
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Opens the system Usage Access settings so the parent can grant access.
+ * Returns false when unavailable (iOS / Web / Expo Go).
+ */
+export async function openUsageAccessSettings(): Promise<boolean> {
+  if (isNativeMonitorAvailable() && UsageStatsModule?.openUsageAccessSettings) {
+    try {
+      return await UsageStatsModule.openUsageAccessSettings();
+    } catch {
+      return false;
+    }
+  }
+  return false;
 }
 
 /** Total tracked mobile-game minutes today. Mocks on non-Android platforms. */

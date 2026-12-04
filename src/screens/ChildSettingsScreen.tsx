@@ -1,9 +1,12 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { usePixelStyles, PixelButton,
   PixelCard,
-  PixelSlot } from '../components/PixelCard';
+  PixelSlot,
+  HudButton } from '../components/PixelCard';
 import { StudentAvatar, AvatarVariant } from '../components/StudentAvatar';
+import { AvatarConfig } from '../components/avatarItems';
+import { AvatarCustomizerModal } from '../components/AvatarCustomizerModal';
 import { THEMES, useAppTheme } from '../theme/ThemeContext';
 import { PixelIcon } from '../components/PixelIcon';
 
@@ -14,15 +17,18 @@ interface ChildSettingsScreenProps {
   /** Currently active theme id ('pixel_dark' | 'pixel_pink'). */
   activeThemeId: string;
   onThemeChange: (id: string) => void;
-  /** Selected hero avatar, owned by App so the dashboard stays in sync. */
-  avatarVariant: AvatarVariant;
+  /** Selected hero avatar config, owned by App so the dashboard stays in sync. */
+  avatarConfig: AvatarConfig;
   onSelectAvatar: (variant: AvatarVariant) => void;
+  /** Commits a full customized config (from the dress-up modal). */
+  onSelectAvatarConfig: (config: AvatarConfig) => void;
 }
 
-export function ChildSettingsScreen({ childName, onLogOut, activeThemeId, onThemeChange, avatarVariant, onSelectAvatar }: ChildSettingsScreenProps) {
+export function ChildSettingsScreen({ childName, onLogOut, activeThemeId, onThemeChange, avatarConfig, onSelectAvatar, onSelectAvatarConfig }: ChildSettingsScreenProps) {
   const theme = useAppTheme();
   const { hudLabelText, hudValueText, bodyText, captionText } = usePixelStyles();
-  const avatar = avatarVariant;
+  const [customizerVisible, setCustomizerVisible] = useState(false);
+  const avatar = avatarConfig.variant;
   const selectAvatar = onSelectAvatar;
 
   const avatarOptions: { variant: AvatarVariant; label: string }[] = [
@@ -43,54 +49,73 @@ export function ChildSettingsScreen({ childName, onLogOut, activeThemeId, onThem
         </PixelSlot>
         <PixelSlot>
           <Text style={hudLabelText}>AVATAR</Text>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: theme.spacing.xs }}>
-            {avatarOptions.map((option) => {
-              const active = avatar === option.variant;
-              return (
-                <Pressable
-                  key={option.variant}
-                  onPress={() => selectAvatar(option.variant)}
-                  style={({ pressed }) => ({
-                    flex: 1,
-                    alignItems: 'center',
-                    padding: theme.spacing.xs,
-                    marginRight: option.variant === 'female' ? theme.spacing.sm : 0,
-                    backgroundColor: active
-                      ? theme.colors.enchantedDeep
-                      : pressed
-                        ? theme.colors.slotSurface
-                        : 'transparent',
-                    borderWidth: 2,
-                    borderColor: active ? theme.colors.enchanted : theme.colors.outline,
-                  })}
-                >
-                  <StudentAvatar variant={option.variant} size={84} showBadge={false} />
-                  <View
-                    style={{
-                      backgroundColor: active ? theme.colors.enchanted : theme.colors.slotSurface,
-                      borderWidth: 1,
-                      borderColor: active ? theme.colors.enchanted : theme.colors.outline,
-                      paddingHorizontal: theme.spacing.sm,
-                      marginTop: theme.spacing.xs,
-                    }}
-                  >
-                    <Text
-                      style={[
-                        hudLabelText,
-                        { color: active ? theme.colors.onAccent : theme.colors.textSecondary },
-                      ]}
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: theme.spacing.xs }}>
+            {/* Current customized avatar preview */}
+            <View style={{ alignItems: 'center' }}>
+              <StudentAvatar config={avatarConfig} size={84} showBadge={false} />
+              <Text style={[hudLabelText, { color: avatar === 'female' ? theme.colors.textSecondary : theme.colors.textSecondary, marginTop: 4 }]}>
+                {avatar === 'female' ? 'GIRL' : 'BOY'}
+              </Text>
+            </View>
+            {/* Base gender selection + customize entry point */}
+            <View style={{ flex: 1, marginLeft: theme.spacing.md, gap: 10 }}>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                {avatarOptions.map((option) => {
+                  const active = avatar === option.variant;
+                  return (
+                    <Pressable
+                      key={option.variant}
+                      onPress={() => selectAvatar(option.variant)}
+                      accessibilityRole="radio"
+                      accessibilityLabel={option.label}
+                      accessibilityState={{ selected: active }}
+                      style={({ pressed }) => ({
+                        flex: 1,
+                        alignItems: 'center',
+                        padding: theme.spacing.xs,
+                        backgroundColor: active
+                          ? theme.colors.enchantedDeep
+                          : pressed
+                            ? theme.colors.slotSurface
+                            : 'transparent',
+                        borderWidth: 2,
+                        borderColor: active ? theme.colors.enchanted : theme.colors.outline,
+                      })}
                     >
-                      {active ? `${option.label} ON` : option.label}
-                    </Text>
-                  </View>
-                </Pressable>
-              );
-            })}
+                      <Text
+                        style={[
+                          hudLabelText,
+                          { color: active ? theme.colors.onAccent : theme.colors.textSecondary },
+                        ]}
+                      >
+                        {active ? `${option.label} ✓` : option.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <HudButton
+                label="+ Customize Avatar"
+                variant="primary"
+                onPress={() => setCustomizerVisible(true)}
+              />
+            </View>
           </View>
           <Text style={[captionText, { marginTop: theme.spacing.xs, color: theme.colors.textMuted }]}>
-            Pick your hero — the dashboard avatar updates instantly and is saved for next launch.
+            Pick your hero base and dress it up — the dashboard avatar updates instantly and is saved for next launch.
           </Text>
         </PixelSlot>
+
+        {/* Dress-up customizer */}
+        <AvatarCustomizerModal
+          visible={customizerVisible}
+          config={avatarConfig}
+          onClose={() => setCustomizerVisible(false)}
+          onSave={(next) => {
+            onSelectAvatarConfig(next);
+            setCustomizerVisible(false);
+          }}
+        />
         <PixelSlot>
           <Text style={hudLabelText}>THEME</Text>
           <View
