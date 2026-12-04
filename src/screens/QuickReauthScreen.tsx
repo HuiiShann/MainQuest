@@ -50,6 +50,11 @@ export function QuickReauthScreen({
               <Text style={[hudValueText, { color: theme.goldText, fontSize: 22 }]}>
                 Hi, {rememberedUser.name}
               </Text>
+              {rememberedUser.childNickname ? (
+                <Text style={[captionText, { color: theme.textSecondary, marginTop: theme.spacing.xs }]}>
+                  @{rememberedUser.childNickname}
+                </Text>
+              ) : null}
               {rememberedUser.email ? (
                 <Text style={[captionText, { color: theme.textSecondary, marginTop: theme.spacing.xs }]}>
                   {rememberedUser.email}

@@ -7,16 +7,19 @@ import { usePixelStyles, PixelButton,
 import { AppTheme } from '../theme/pixelDarkTheme';
 import { useAppTheme } from '../theme/ThemeContext';
 import { UserRole } from '../types/database';
-import { signInWithGoogleOAuth } from '../services/storageService';
+import { isChildNicknameTaken, registerChildNickname, signInWithGoogleOAuth } from '../services/storageService';
 
 
 interface SignInFormScreenProps {
   role: UserRole;
   onBack: () => void;
-  onSubmit: (name: string, email: string, provider: 'google' | 'local') => void;
+  onSubmit: (
+    name: string,
+    email: string,
+    provider: 'google' | 'local',
+    extra?: { childNickname?: string; parentPin?: string },
+  ) => void;
 }
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const slotInputStyle = (theme: AppTheme) => ({
   backgroundColor: theme.slotSurface,
@@ -39,7 +42,8 @@ export function SignInFormScreen({ role, onBack, onSubmit }: SignInFormScreenPro
   const { hudLabelText, bodyText, captionText } = usePixelStyles();
   const [name, setName] = useState('');
   const [age, setAge] = useState('');
-  const [gmail, setGmail] = useState('');
+  const [nickname, setNickname] = useState('');
+  const [pin, setPin] = useState('');
   const [googleLoading, setGoogleLoading] = useState(false);
   const [statusError, setStatusError] = useState('');
 
@@ -53,6 +57,18 @@ export function SignInFormScreen({ role, onBack, onSubmit }: SignInFormScreenPro
   };
 
   const handleGoogleSignIn = async () => {
+    const trimmedNickname = nickname.trim();
+    const cleanPin = pin.trim();
+    if (!isChild) {
+      if (!trimmedNickname) {
+        notify('INPUT NEEDED', "Ask your child for their nickname and enter it below first.");
+        return;
+      }
+      if (!/^\d{4}$/.test(cleanPin)) {
+        notify('INVALID PIN', 'Set a 4-digit Parent PIN (e.g. 2580) before signing in.');
+        return;
+      }
+    }
     setGoogleLoading(true);
     setStatusError('');
     try {
@@ -62,33 +78,55 @@ export function SignInFormScreen({ role, onBack, onSubmit }: SignInFormScreenPro
         return;
       }
       if (!res.redirecting) {
-        onSubmit(res.user.name, res.user.email, 'google');
+        onSubmit(res.user.name, res.user.email, 'google', {
+          childNickname: trimmedNickname || undefined,
+          parentPin: !isChild ? cleanPin : undefined,
+        });
       }
     } finally {
       setGoogleLoading(false);
     }
   };
 
-  const submit = () => {
+  const submit = async () => {
     setStatusError('');
     const trimmedName = name.trim();
-    const trimmedGmail = gmail.trim();
+    const trimmedNickname = nickname.trim();
     if (!trimmedName) {
       notify('INPUT NEEDED', 'Enter your name to continue.');
       return;
     }
     if (isChild) {
       const parsedAge = parseInt(age, 10);
-      if (!age.trim() || Number.isNaN(parsedAge) || parsedAge < 3 || parsedAge > 19) {
-        notify('INVALID AGE', 'Enter an age between 3 and 19.');
+      if (!age.trim() || Number.isNaN(parsedAge) || parsedAge < 1) {
+        notify('INVALID AGE', 'Enter your age (number greater than 0).');
         return;
       }
-    }
-    if (!EMAIL_RE.test(trimmedGmail)) {
-      notify('INVALID EMAIL', 'Enter a valid email address (e.g. hero@gmail.com).');
+      if (!trimmedNickname) {
+        notify('NICKNAME NEEDED', 'Enter a unique nickname for your hero.');
+        return;
+      }
+      if (await isChildNicknameTaken(trimmedNickname)) {
+        notify('NICKNAME TAKEN', 'This child nickname is already used. Please choose a different nickname.');
+        return;
+      }
+      await registerChildNickname(trimmedNickname);
+      onSubmit(trimmedName, '', 'local', { childNickname: trimmedNickname });
       return;
     }
-    onSubmit(trimmedName, trimmedGmail, 'local');
+    if (!trimmedNickname) {
+      notify('INPUT NEEDED', "Ask your child for their nickname and enter it to pair.");
+      return;
+    }
+    const cleanPin = pin.trim();
+    if (!/^\d{4}$/.test(cleanPin)) {
+      notify('INVALID PIN', 'Set a 4-digit Parent PIN (e.g. 2580).');
+      return;
+    }
+    onSubmit(trimmedName, '', 'local', {
+      childNickname: trimmedNickname,
+      parentPin: cleanPin,
+    });
   };
 
   return (
@@ -103,8 +141,8 @@ export function SignInFormScreen({ role, onBack, onSubmit }: SignInFormScreenPro
           <PixelSlot>
             <Text style={hudLabelText}>
               {isChild
-                ? 'Sign in with Google Gmail or enter your hero profile below.'
-                : 'Sign in with Google Gmail or enter your parent profile below.'}
+                ? 'Enter your name, age, and a unique nickname. Tell your parents your nickname so they can pair with you!'
+                : "Enter your parent profile, your child's nickname, and set your 4-digit Parent PIN."}
             </Text>
           </PixelSlot>
 
@@ -140,31 +178,53 @@ export function SignInFormScreen({ role, onBack, onSubmit }: SignInFormScreenPro
               <Text style={[hudLabelText, { marginBottom: theme.spacing.xs }]}>AGE</Text>
               <TextInput
                 value={age}
-                onChangeText={setAge}
+                onChangeText={(v) => setAge(v.replace(/\D/g, ''))}
                 placeholder="e.g. 12"
                 placeholderTextColor={theme.textMuted}
                 keyboardType="number-pad"
-                maxLength={2}
+                maxLength={3}
+                style={[bodyText, slotInputStyle(theme)]}
+              />
+              <Text style={[hudLabelText, { marginBottom: theme.spacing.xs }]}>CHILD NICKNAME (UNIQUE)</Text>
+              <TextInput
+                value={nickname}
+                onChangeText={setNickname}
+                placeholder="e.g. pixel_kai99"
+                placeholderTextColor={theme.textMuted}
+                autoCapitalize="none"
+                autoCorrect={false}
                 style={[bodyText, slotInputStyle(theme)]}
               />
             </View>
-          ) : null}
-
-          <Text style={[hudLabelText, { marginBottom: theme.spacing.xs }]}>GMAIL</Text>
-          <TextInput
-            value={gmail}
-            onChangeText={setGmail}
-            placeholder="e.g. hero@gmail.com"
-            placeholderTextColor={theme.textMuted}
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoCorrect={false}
-            style={[bodyText, slotInputStyle(theme)]}
-          />
+          ) : (
+            <View>
+              <Text style={[hudLabelText, { marginBottom: theme.spacing.xs }]}>CHILD&apos;S NICKNAME (FOR PAIRING)</Text>
+              <TextInput
+                value={nickname}
+                onChangeText={setNickname}
+                placeholder="Ask your child for their nickname"
+                placeholderTextColor={theme.textMuted}
+                autoCapitalize="none"
+                autoCorrect={false}
+                style={[bodyText, slotInputStyle(theme)]}
+              />
+              <Text style={[hudLabelText, { marginBottom: theme.spacing.xs }]}>SET 4-DIGIT PARENT PIN</Text>
+              <TextInput
+                value={pin}
+                onChangeText={(v) => setPin(v.replace(/\D/g, '').slice(0, 4))}
+                placeholder="e.g. 2580"
+                placeholderTextColor={theme.textMuted}
+                keyboardType="number-pad"
+                maxLength={4}
+                secureTextEntry
+                style={[bodyText, slotInputStyle(theme)]}
+              />
+            </View>
+          )}
 
           <PixelButton
             icon={isChild ? 'sword' : 'question_mark'} label={isChild ? 'START QUEST' : 'CONTINUE'}
-            onPress={submit}
+            onPress={() => void submit()}
             color={isChild ? theme.emerald : theme.enchanted}
           />
           <PixelButton label="◀ BACK" onPress={onBack} color={theme.slotSurface} textStyle={{ color: theme.textSecondary }} style={{ marginBottom: 0 }} />

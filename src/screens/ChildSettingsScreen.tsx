@@ -7,8 +7,8 @@ import { usePixelStyles, PixelButton,
 import { StudentAvatar, AvatarVariant } from '../components/StudentAvatar';
 import { AvatarConfig } from '../constants/avatarSkins';
 import { AvatarCustomizerModal } from '../components/AvatarCustomizerModal';
-import { THEMES, useAppTheme } from '../theme/ThemeContext';
-import { PixelIcon } from '../components/PixelIcon';
+import { ThemePickerSlot } from '../components/ThemePickerSlot';
+import { useAppTheme } from '../theme/ThemeContext';
 
 
 interface ChildSettingsScreenProps {
@@ -20,11 +20,12 @@ interface ChildSettingsScreenProps {
   /** Selected hero avatar (gender + equipped skin), owned by App so the dashboard stays in sync. */
   avatarConfig: AvatarConfig;
   onSelectAvatar: (variant: AvatarVariant) => void;
-  /** "Go earn coins" from the outfit shop jumps to the dashboard quests. */
+  /** "Go earn coins" from the outfit shop jumps to the dashboard quests or story. */
   onGoToDashboard?: () => void;
+  onGoToStory?: () => void;
 }
 
-export function ChildSettingsScreen({ childName, onLogOut, activeThemeId, onThemeChange, avatarConfig, onSelectAvatar, onGoToDashboard }: ChildSettingsScreenProps) {
+export function ChildSettingsScreen({ childName, onLogOut, activeThemeId, onThemeChange, avatarConfig, onSelectAvatar, onGoToDashboard, onGoToStory }: ChildSettingsScreenProps) {
   const theme = useAppTheme();
   const { hudLabelText, hudValueText, bodyText, captionText } = usePixelStyles();
   const [customizerVisible, setCustomizerVisible] = useState(false);
@@ -114,52 +115,12 @@ export function ChildSettingsScreen({ childName, onLogOut, activeThemeId, onThem
             setCustomizerVisible(false);
             onGoToDashboard?.();
           }}
+          onGoStory={() => {
+            setCustomizerVisible(false);
+            onGoToStory?.();
+          }}
         />
-        <PixelSlot>
-          <Text style={hudLabelText}>THEME</Text>
-          <View
-            style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: theme.spacing.xs }}
-            accessibilityRole="radiogroup"
-            accessibilityLabel="Theme"
-          >
-            {(['pixel_dark', 'pixel_pink'] as const).map((id, i) => {
-              const preview = THEMES[id];
-              const selected = activeThemeId === id;
-              const swatches = [preview.canvas, preview.cardSurface, preview.gold, preview.emerald];
-              return (
-                <Pressable
-                  key={id}
-                  onPress={() => onThemeChange(id)}
-                  accessibilityRole="radio"
-                  accessibilityLabel={preview.name}
-                  accessibilityState={{ selected }}
-                  style={{
-                    flex: 1,
-                    marginRight: i === 0 ? theme.spacing.sm : 0,
-                    backgroundColor: preview.cardSurface,
-                    borderWidth: selected ? 3 : 2,
-                    borderColor: selected ? theme.gold : theme.outline,
-                    padding: theme.spacing.xs,
-                    minHeight: 90,
-                  }}
-                >
-                  {/* Preview strip: 4 squares straight from that theme */}
-                  <View style={{ flexDirection: 'row', height: 36 }}>
-                    {swatches.map((color, j) => (
-                      <View key={j} style={{ flex: 1, backgroundColor: color, borderWidth: 1, borderColor: preview.outline }} />
-                    ))}
-                  </View>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: theme.spacing.xs }}>
-                    {selected ? <PixelIcon name="check" size={14} style={{ marginRight: theme.spacing.xs }} /> : null}
-                    <Text style={[hudLabelText, { color: preview.textPrimary }]}>
-                      {id === 'pixel_dark' ? 'DEEP BLUE' : 'PINK'}
-                    </Text>
-                  </View>
-                </Pressable>
-              );
-            })}
-          </View>
-        </PixelSlot>
+        <ThemePickerSlot activeThemeId={activeThemeId} onThemeChange={onThemeChange} />
       </PixelCard>
 
       <PixelCard icon="gear" title="SETTINGS" badge="APP" badgeColor={theme.enchanted}>

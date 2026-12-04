@@ -2,18 +2,84 @@ import React from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 import { PixelCoin } from '../../components/PixelCoin';
 import { PixelButton, PixelCard, PixelIcon, PixelSlot } from '../../components/PixelCard';
+import { StudentAvatar } from '../../components/StudentAvatar';
+import { readableInk } from '../../theme/hudTheme';
 import { Quest } from '../../types/database';
 import { openUsageAccessSettings } from '../../native/androidMonitor';
-import { ParentDashboardCtx } from './useParentDashboard';
+import { ParentDashboardCtx, ParentQuestFilter } from './useParentDashboard';
 import { cleanQuestTitle, isOverdue } from '../../services/questRules';
 import { normalizeSubject } from '../../services/ilmuAi';
 
 export function MonitorSection({ ctx }: { ctx: ParentDashboardCtx }) {
-  const { dailyLimitMins, theme, hudLabelText, hudValueText, bodyText, captionText, quests, gameMinutes, gameLogs, needsUsagePermission, isSampleUsage, showAllQuests, setShowAllQuests, overtime, limitNotchPct, verified, openQuestDetail } = ctx;
+  const {
+    dailyLimitMins,
+    childName,
+    coins,
+    childStreak,
+    childAvatarGender,
+    childEquippedOutfit,
+    childLevel,
+    questFilter,
+    setQuestFilter,
+    theme,
+    hudTitleText,
+    hudLabelText,
+    hudValueText,
+    bodyText,
+    captionText,
+    quests,
+    gameMinutes,
+    gameLogs,
+    needsUsagePermission,
+    isSampleUsage,
+    showAllQuests,
+    setShowAllQuests,
+    overtime,
+    limitNotchPct,
+    verified,
+    openQuestDetail,
+  } = ctx;
   const overdueCount = quests.filter((q) => q.status !== 'verified' && isOverdue(q.due_date, q.created_at)).length;
+  const proofCount = quests.filter((q) => Boolean(q.proof_image_url)).length;
+  const filteredQuests = quests.filter((q) => {
+    if (questFilter === 'proof') return Boolean(q.proof_image_url);
+    if (questFilter === 'overdue') return q.status !== 'verified' && isOverdue(q.due_date, q.created_at);
+    return true;
+  });
   return (
     <>
+        {/* Child quick status overview bar */}
+        <PixelCard style={{ paddingVertical: theme.spacing.sm }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <StudentAvatar
+              skinId={childEquippedOutfit}
+              variant={childAvatarGender}
+              size={56}
+              level={childLevel}
+              showBadge={false}
+            />
+            <View style={{ flex: 1, marginLeft: theme.spacing.sm }}>
+              <Text style={[hudTitleText, { fontSize: theme.typography.body }]} numberOfLines={1}>
+                {childName}
+              </Text>
+              <Text style={[captionText, { color: theme.textSecondary, marginTop: 2 }]}>
+                Level {childLevel} · {verified.length}/{quests.length} quests verified
+              </Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4 }}>
+                <PixelCoin size={13} style={{ marginRight: 4 }} />
+                <Text style={[hudLabelText, { color: theme.goldText, marginRight: theme.spacing.md }]}>
+                  {coins} COINS
+                </Text>
+                <PixelIcon name="fire" size={13} style={{ marginRight: 4 }} />
+                <Text style={[hudLabelText, { color: theme.barStreak }]}>
+                  {childStreak}D STREAK
+                </Text>
+              </View>
+            </View>
+          </View>
+        </PixelCard>
         <PixelCard
+          icon="timer"
           title="TODAY'S MONITOR"
           badge={overtime ? 'OVERTIME ALERT' : 'WITHIN LIMITS'}
           badgeColor={overtime ? theme.redstone : theme.emerald}
@@ -29,7 +95,10 @@ export function MonitorSection({ ctx }: { ctx: ParentDashboardCtx }) {
           <PixelSlot>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
               <View>
-                <Text style={hudLabelText}>{isSampleUsage ? 'GAMING TODAY (SAMPLE)' : 'TRACKED GAMING TODAY'}</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <PixelIcon name="controller" size={13} style={{ marginRight: 5 }} />
+                  <Text style={hudLabelText}>{isSampleUsage ? 'GAMING TODAY (SAMPLE)' : 'TRACKED GAMING TODAY'}</Text>
+                </View>
                 <Text
                   style={[
                     hudValueText,
@@ -42,7 +111,10 @@ export function MonitorSection({ ctx }: { ctx: ParentDashboardCtx }) {
                 </Text>
               </View>
               <View>
-                <Text style={hudLabelText}>EARNED ALLOWANCE</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <PixelIcon name="hourglass" size={13} style={{ marginRight: 5 }} />
+                  <Text style={hudLabelText}>EARNED ALLOWANCE</Text>
+                </View>
                 <Text style={[hudValueText, { color: theme.goldText }]}>{dailyLimitMins} min</Text>
               </View>
             </View>
@@ -157,7 +229,10 @@ export function MonitorSection({ ctx }: { ctx: ParentDashboardCtx }) {
                 marginBottom: theme.spacing.xs,
               }}
             >
-              <Text style={hudLabelText}>QUESTS</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <PixelIcon name="old_script" size={13} style={{ marginRight: 5 }} />
+                <Text style={hudLabelText}>QUESTS</Text>
+              </View>
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                 {overdueCount > 0 ? (
                   <Text style={[hudLabelText, { color: theme.redstone, marginRight: 8 }]}>
@@ -170,10 +245,53 @@ export function MonitorSection({ ctx }: { ctx: ParentDashboardCtx }) {
                 <PixelIcon name="check" size={12} style={{ marginLeft: 4 }} />
               </View>
             </View>
-            {quests.length === 0 ? (
-              <Text style={captionText}>No quests logged today yet.</Text>
+            <View style={{ flexDirection: 'row', marginBottom: theme.spacing.xs }}>
+              {([
+                { id: 'all', label: `ALL (${quests.length})` },
+                { id: 'proof', label: `WITH PROOF (${proofCount})` },
+                { id: 'overdue', label: `OVERDUE (${overdueCount})` },
+              ] as { id: ParentQuestFilter; label: string }[]).map((tab, idx) => {
+                const active = questFilter === tab.id;
+                const chipBg = active ? theme.diamond : theme.canvas;
+                return (
+                  <Pressable
+                    key={tab.id}
+                    onPress={() => setQuestFilter(tab.id)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    style={{
+                      flex: 1,
+                      marginRight: idx < 2 ? theme.spacing.xs : 0,
+                      paddingVertical: 6,
+                      paddingHorizontal: 4,
+                      alignItems: 'center',
+                      backgroundColor: chipBg,
+                      borderWidth: 1,
+                      borderColor: active ? theme.diamondDeep : theme.outline,
+                    }}
+                  >
+                    <Text
+                      style={[
+                        hudLabelText,
+                        {
+                          fontSize: 10,
+                          color: active ? readableInk(chipBg) : theme.textSecondary,
+                        },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {tab.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            {filteredQuests.length === 0 ? (
+              <Text style={captionText}>
+                {quests.length === 0 ? 'No quests logged today yet.' : 'No quests match this filter.'}
+              </Text>
             ) : (
-              [...quests]
+              [...filteredQuests]
                 .sort((a, b) => {
                   // Photo-bearing unreviewed first, then pending, then the rest.
                   // Sorting happens for both collapsed and expanded views so
@@ -181,11 +299,12 @@ export function MonitorSection({ ctx }: { ctx: ParentDashboardCtx }) {
                   const rank = (x: Quest) => (x.proof_image_url && x.status !== 'verified' ? 0 : x.status === 'pending' ? 1 : 2);
                   return rank(a) - rank(b);
                 })
-                .slice(0, showAllQuests ? quests.length : 8)
+                .slice(0, showAllQuests ? filteredQuests.length : 8)
                 .map((q) => {
                   const statusIcon = q.status === 'verified' ? 'check' : q.status === 'rejected' ? 'cross' : 'question_mark';
                   const hasProof = Boolean(q.proof_image_url);
                   const overdue = q.status !== 'verified' && isOverdue(q.due_date, q.created_at);
+                  const dateLabel = (q.due_date ?? q.created_at ?? '').slice(0, 10);
                   return (
                     <Pressable
                       key={q.id}
@@ -227,6 +346,7 @@ export function MonitorSection({ ctx }: { ctx: ParentDashboardCtx }) {
                         <View
                           style={{
                             flexDirection: 'row',
+                            flexWrap: 'wrap',
                             alignItems: 'center',
                             marginTop: 3,
                           }}
@@ -234,7 +354,7 @@ export function MonitorSection({ ctx }: { ctx: ParentDashboardCtx }) {
                           <Text style={[hudLabelText, { color: theme.textMuted, marginRight: 5 }]}>{normalizeSubject(q.subject, q.title)} ·</Text>
                           <PixelCoin size={11} style={{ marginRight: 3 }} />
                           <Text style={[hudLabelText, { color: theme.textMuted }]}>
-                            {q.xp_coins} · +{q.reward_mins}m
+                            {q.xp_coins} · +{q.reward_mins}m{dateLabel ? ` · ${dateLabel}` : ''}
                           </Text>
                           {overdue ? (
                             <Text style={[hudLabelText, { color: theme.redstone, marginLeft: 6 }]}>
@@ -248,24 +368,24 @@ export function MonitorSection({ ctx }: { ctx: ParentDashboardCtx }) {
                           style={{
                             flexDirection: 'row',
                             alignItems: 'center',
-                            backgroundColor: theme.diamondDeep,
+                            backgroundColor: theme.diamond,
                             borderWidth: 1,
-                            borderColor: theme.diamond,
+                            borderColor: theme.diamondDeep,
                             paddingHorizontal: theme.spacing.xs,
                             paddingVertical: 2,
                           }}
                         >
                           <PixelIcon name="photo" size={11} style={{ marginRight: 4 }} />
-                          <Text style={[hudLabelText, { color: theme.diamond }]}>VIEW</Text>
+                          <Text style={[hudLabelText, { color: readableInk(theme.diamond) }]}>VIEW</Text>
                         </View>
                       ) : null}
                     </Pressable>
                   );
                 })
             )}
-            {quests.length > 8 ? (
+            {filteredQuests.length > 8 ? (
               <PixelButton
-                label={showAllQuests ? 'SHOW LESS' : `SHOW ALL (${quests.length})`}
+                label={showAllQuests ? 'SHOW LESS' : `SHOW ALL (${filteredQuests.length})`}
                 onPress={() => setShowAllQuests((v) => !v)}
                 color={theme.slotSurface}
                 textStyle={{ color: theme.textPrimary }}

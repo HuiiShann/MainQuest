@@ -35,7 +35,7 @@ function dayLabel(iso: string): string {
  */
 const FEEDBACK_ONE_LINE_CHARS = 40;
 
-export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: () => void }) {
+export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: (questId?: string) => void }) {
   const theme = useAppTheme();
   const { hudTitleText, hudLabelText, hudValueText, bodyText, captionText } = usePixelStyles();
   const [quests, setQuests] = useState<Quest[]>([]);
@@ -88,7 +88,7 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: () => void }) 
         {verified.length === 0 ? (
           <PixelSlot>
             <Text style={captionText}>No completed quests yet — your legend starts on the Dashboard!</Text>
-            <PixelButton icon="check" label="GO TO QUESTS" onPress={onGoToQuests} color={theme.enchanted} style={{ marginTop: theme.spacing.xs, marginBottom: 0 }} />
+            <PixelButton icon="check" label="GO TO QUESTS" onPress={() => onGoToQuests()} color={theme.enchanted} style={{ marginTop: theme.spacing.xs, marginBottom: 0 }} />
           </PixelSlot>
         ) : (
           visibleGroups.map(([label, dayQuests]) => (
@@ -155,19 +155,30 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: () => void }) 
       {rejected.length > 0 ? (
         <PixelCard icon="cross" title="FAILED QUESTS" badge={`${rejected.length}`} badgeColor={theme.redstone}>
           {rejected.map((q) => (
-            <PixelSlot key={q.id}>
-              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <PixelIcon name="cross" size={14} style={{ marginRight: theme.spacing.xs }} />
-                <Text style={[bodyText, { flex: 1, color: theme.textPrimary }]} numberOfLines={2}>
-                  {q.title}
+            <Pressable
+              key={q.id}
+              onPress={() => onGoToQuests(q.id)}
+              accessibilityRole="button"
+              accessibilityLabel={`Go to ${q.title} on Dashboard`}
+              style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}
+            >
+              <PixelSlot>
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <PixelIcon name="cross" size={14} style={{ marginRight: theme.spacing.xs }} />
+                  <Text style={[bodyText, { flex: 1, color: theme.textPrimary }]} numberOfLines={2}>
+                    {q.title}
+                  </Text>
+                </View>
+                {q.ai_feedback ? (
+                  <Text style={[captionText, { color: theme.textSecondary, marginTop: 2 }]} numberOfLines={2}>
+                    {q.ai_feedback}
+                  </Text>
+                ) : null}
+                <Text style={[hudLabelText, { color: theme.diamond, marginTop: 4 }]}>
+                  VIEW ON DASHBOARD ▸
                 </Text>
-              </View>
-              {q.ai_feedback ? (
-                <Text style={[captionText, { color: theme.textSecondary }]} numberOfLines={2}>
-                  {q.ai_feedback}
-                </Text>
-              ) : null}
-            </PixelSlot>
+              </PixelSlot>
+            </Pressable>
           ))}
         </PixelCard>
       ) : null}

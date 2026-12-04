@@ -20,8 +20,9 @@ interface AvatarCustomizerModalProps {
   /** Current avatar (gender + equipped skin) — used for the live preview. */
   config: AvatarConfig;
   onClose: () => void;
-  /** "Go earn coins" jumps to the dashboard quests so the child can top up. */
+  /** "Go earn coins" jumps to the dashboard quests or story so the child can top up. */
   onGoEarnCoins?: () => void;
+  onGoStory?: () => void;
 }
 
 /** Crisp pixel scaling on web; ignored harmlessly on native. */
@@ -35,10 +36,10 @@ const pixelatedStyle: ImageStyle | null =
  * the gold border treatment. Unlocking opens a retro pixel confirm dialog
  * (preview + name + cost + balance) and equipping a owned skin is instant.
  */
-export function AvatarCustomizerModal({ visible, config, onClose, onGoEarnCoins }: AvatarCustomizerModalProps) {
+export function AvatarCustomizerModal({ visible, config, onClose, onGoEarnCoins, onGoStory }: AvatarCustomizerModalProps) {
   const theme = useAppTheme();
   const typeStyles = makeType(theme);
-  const { hudLabelText, captionText } = usePixelStyles();
+  const { hudTitleText, hudLabelText, bodyText, captionText } = usePixelStyles();
   const { notice, noticeElement } = useNotice();
 
   const [coinBalance, setCoinBalance] = useState(0);
@@ -209,10 +210,6 @@ export function AvatarCustomizerModal({ visible, config, onClose, onGoEarnCoins 
                 );
               })}
             </View>
-
-            <Text style={[captionText, { color: theme.textMuted, textAlign: 'center' }]}>
-              Tap any outfit to preview it. Owned outfits equip right away; locked previews reset when you close.
-            </Text>
           </ScrollView>
 
           {/* Footer */}
@@ -247,33 +244,74 @@ export function AvatarCustomizerModal({ visible, config, onClose, onGoEarnCoins 
         </View>
       </View>
 
-      {/* Retro pixel unlock confirmation — insufficient funds routes to the
-          dashboard quests instead of a dead-end confirm. */}
+      {/* Unlock confirmation when child has enough coins */}
       <PixelConfirmModal
-        visible={pendingSkin !== null}
-        title={pendingSkin && pendingSkin.price > coinBalance ? 'NEED MORE COINS' : 'UNLOCK OUTFIT?'}
+        visible={pendingSkin !== null && pendingSkin.price <= coinBalance}
+        title="UNLOCK OUTFIT?"
         message={
           pendingSkin
-            ? pendingSkin.price > coinBalance
-              ? `${pendingSkin.name} costs ${pendingSkin.price} coins — you have ${coinBalance}. Need ${pendingSkin.price - coinBalance} more coins! Head to your quests to earn coins.`
-              : `${pendingSkin.name} costs ${pendingSkin.price} coins. You have ${coinBalance}. Unlock and equip it now?`
+            ? `${pendingSkin.name} costs ${pendingSkin.price} coins. You have ${coinBalance}. Unlock and equip it now?`
             : ''
         }
-        confirmLabel={pendingSkin && pendingSkin.price > coinBalance ? 'GO EARN COINS' : 'UNLOCK'}
+        confirmLabel="UNLOCK"
         cancelLabel="CANCEL"
-        destructive={pendingSkin != null && pendingSkin.price > coinBalance}
-        onConfirm={() => {
-          if (pendingSkin && pendingSkin.price > coinBalance) {
-            // Redirect to the dashboard to earn coins from quests.
-            setPendingSkin(null);
-            setPreviewingSkin(null);
-            onGoEarnCoins?.();
-            return;
-          }
-          confirmUnlock();
-        }}
+        onConfirm={confirmUnlock}
         onCancel={() => setPendingSkin(null)}
       />
+
+      {/* Insufficient coins: let the child choose Dashboard (Do Quests) or Story */}
+      <Modal
+        visible={pendingSkin !== null && pendingSkin.price > coinBalance}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPendingSkin(null)}
+      >
+        <View style={{ flex: 1, backgroundColor: theme.overlayScrim, justifyContent: 'center', padding: theme.spacing.lg }}>
+          <View
+            style={{
+              backgroundColor: theme.panel,
+              borderWidth: 2,
+              borderColor: theme.border,
+              borderRadius: 10,
+              padding: theme.spacing.md,
+            }}
+          >
+            <Text style={[hudTitleText, { color: theme.textHeading, marginBottom: theme.spacing.xs }]}>
+              NEED MORE COINS
+            </Text>
+            <Text style={[bodyText, { color: theme.textPrimary, marginBottom: theme.spacing.md }]}>
+              {pendingSkin
+                ? `${pendingSkin.name} costs ${pendingSkin.price} coins — you have ${coinBalance}. Need ${pendingSkin.price - coinBalance} more coins! Choose where to earn coins:`
+                : ''}
+            </Text>
+            <HudButton
+              label="DO QUESTS (DASHBOARD)"
+              variant="verify"
+              onPress={() => {
+                setPendingSkin(null);
+                setPreviewingSkin(null);
+                onGoEarnCoins?.();
+              }}
+              style={{ marginBottom: theme.spacing.xs }}
+            />
+            <HudButton
+              label="GO TO STORY"
+              variant="primary"
+              onPress={() => {
+                setPendingSkin(null);
+                setPreviewingSkin(null);
+                onGoStory?.();
+              }}
+              style={{ marginBottom: theme.spacing.xs }}
+            />
+            <HudButton
+              label="CANCEL"
+              variant="secondary"
+              onPress={() => setPendingSkin(null)}
+            />
+          </View>
+        </View>
+      </Modal>
       {noticeElement}
     </Modal>
   );

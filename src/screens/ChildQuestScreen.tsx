@@ -45,6 +45,8 @@ export const ChildQuestScreen = function ChildQuestScreen(
     avatarVariant = 'boy',
     avatarConfig,
     onNavigateToTimer,
+    initialFocusQuestId,
+    onFocusQuestHandled,
   }: {
     childName: string;
     dailyLimitMins: number;
@@ -56,6 +58,9 @@ export const ChildQuestScreen = function ChildQuestScreen(
     avatarConfig?: AvatarConfig;
     /** "Use game time" in Next step → jump to the TIMER tab. */
     onNavigateToTimer?: () => void;
+    /** Quest id to expand and scroll to when redirected from Adventure Log. */
+    initialFocusQuestId?: string | null;
+    onFocusQuestHandled?: () => void;
   }
 ) {
   const theme = useAppTheme();
@@ -109,6 +114,17 @@ export const ChildQuestScreen = function ChildQuestScreen(
     // Stay in sync when the header bar's check-in (or another tab) changes data.
     return subscribeAppData(() => void refresh());
   }, [refresh]);
+
+  // Redirect from Adventure Log (Failed Quests) → expand that quest and scroll to Quest Log.
+  useEffect(() => {
+    if (!initialFocusQuestId || view !== 'full') return;
+    const timer = setTimeout(() => {
+      setExpandedQuestId(initialFocusQuestId);
+      scrollViewRef.current?.scrollTo({ y: questLogYRef.current, animated: true });
+      onFocusQuestHandled?.();
+    }, 100);
+    return () => clearTimeout(timer);
+  }, [initialFocusQuestId, view, onFocusQuestHandled]);
 
   // ---------------- Verification progress ticker ----------------
   // Creeps toward 90% while the AI request runs, then verifyProof sets 100%

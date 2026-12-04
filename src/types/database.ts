@@ -71,6 +71,8 @@ export interface PlaytimeLog {
 
 export type RewardType = 'playtime' | 'real_world';
 
+export type RewardRequestStatus = 'pending' | 'approved' | 'rejected';
+
 export interface RewardRule {
   id: string;
   profile_id: string;
@@ -80,6 +82,18 @@ export interface RewardRule {
   playtime_mins: number | null;
   is_active: boolean;
   created_at: string;
+}
+
+export interface RewardRequest {
+  id: string;
+  profile_id: string;
+  title: string;
+  cost_coins: number;
+  reward_type: RewardType;
+  playtime_mins: number | null;
+  status: RewardRequestStatus;
+  created_at: string;
+  reviewed_at: string | null;
 }
 
 export interface ExpertArticle {
@@ -109,4 +123,5 @@ export interface AppData {
   rewards: RewardRule[];
   articles: ExpertArticle[];
   redemptions: Redemption[];
+  rewardRequests?: RewardRequest[];
 }

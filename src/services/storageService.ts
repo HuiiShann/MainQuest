@@ -20,7 +20,9 @@ import {
   Profile,
   Quest,
   Redemption,
+  RewardRequest,
   RewardRule,
+  RewardType,
   UserRole,
 } from '../types/database';
 import { EXPERT_ARTICLES } from '../data/expertResearch';
@@ -194,6 +196,7 @@ function defaultData(): AppData {
     ],
     articles: defaultArticles(),
     redemptions: [],
+    rewardRequests: [],
   };
 }
 
@@ -324,6 +327,7 @@ export async function syncFromSupabase(): Promise<AppData> {
         articles: mergeCuratedArticles((articles ?? data.articles) as ExpertArticle[]),
         // Redemptions are local-only history — never overwritten by cloud rows.
         redemptions: data.redemptions ?? [],
+        rewardRequests: data.rewardRequests ?? [],
       };
       await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(cache));
       notifyAppDataChanged();
@@ -349,6 +353,7 @@ export async function loadAppData(): Promise<AppData> {
         articles: mergeCuratedArticles(parsed.articles ?? []),
         // Older snapshots predate the redemptions feature — default to [].
         redemptions: parsed.redemptions ?? [],
+        rewardRequests: parsed.rewardRequests ?? [],
       };
       return cache;
     }
@@ -378,6 +383,7 @@ export async function loadAppData(): Promise<AppData> {
           rewards: (rewards ?? []) as RewardRule[],
           articles: (articles?.length ? articles : defaultArticles()) as ExpertArticle[],
           redemptions: [],
+          rewardRequests: [],
         };
         await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(cache));
         return cache;
@@ -631,6 +637,97 @@ export async function getRewardRules(): Promise<RewardRule[]> {
   return data.rewards.filter((r) => r.is_active);
 }
 
+/** Update fields (e.g. coin cost) on an existing reward rule. */
+export async function updateRewardRule(
+  ruleId: string,
+  patch: { cost_coins?: number; title?: string },
+): Promise<void> {
+  const data = await loadAppData();
+  data.rewards = data.rewards.map((r) => (r.id === ruleId ? { ...r, ...patch } : r));
+  await persistLocal(data);
+  if (supabase) {
+    const { error } = await supabase.from('reward_rules').update(patch).eq('id', ruleId);
+    if (error) logSupabaseError('update:reward_rules', error);
+  }
+}
+
+/** Deactivate (soft-delete) a custom reward rule so it no longer appears in the store. */
+export async function deactivateRewardRule(ruleId: string): Promise<void> {
+  const data = await loadAppData();
+  data.rewards = data.rewards.map((r) => (r.id === ruleId ? { ...r, is_active: false } : r));
+  await persistLocal(data);
+  if (supabase) {
+    const { error } = await supabase.from('reward_rules').update({ is_active: false }).eq('id', ruleId);
+    if (error) logSupabaseError('deactivate:reward_rules', error);
+  }
+}
+
+/** Child submits a custom reward request for parent approval. */
+export async function submitRewardRequest(input: {
+  title: string;
+  cost_coins: number;
+  reward_type: RewardType;
+  playtime_mins: number | null;
+}): Promise<RewardRequest> {
+  const data = await loadAppData();
+  const created: RewardRequest = {
+    id: uid(),
+    profile_id: data.profile.id,
+    title: input.title,
+    cost_coins: input.cost_coins,
+    reward_type: input.reward_type,
+    playtime_mins: input.reward_type === 'playtime' ? input.playtime_mins : null,
+    status: 'pending',
+    created_at: new Date().toISOString(),
+    reviewed_at: null,
+  };
+  data.rewardRequests = [created, ...(data.rewardRequests ?? [])];
+  await persistLocal(data);
+  return created;
+}
+
+/** Parent approves or rejects a child's custom reward request; approved items become active RewardRules. */
+export async function reviewRewardRequest(
+  requestId: string,
+  decision: 'approved' | 'rejected',
+  overrideCoins?: number,
+): Promise<RewardRequest | null> {
+  const data = await loadAppData();
+  const existing = (data.rewardRequests ?? []).find((r) => r.id === requestId);
+  if (!existing) return null;
+
+  const finalCoins =
+    typeof overrideCoins === 'number' && !Number.isNaN(overrideCoins) && overrideCoins > 0
+      ? Math.round(overrideCoins)
+      : existing.cost_coins;
+
+  const updated: RewardRequest = {
+    ...existing,
+    cost_coins: finalCoins,
+    status: decision,
+    reviewed_at: new Date().toISOString(),
+  };
+  data.rewardRequests = (data.rewardRequests ?? []).map((r) => (r.id === requestId ? updated : r));
+
+  if (decision === 'approved') {
+    const newRule: RewardRule = {
+      id: uid(),
+      profile_id: data.profile.id,
+      title: existing.title,
+      cost_coins: finalCoins,
+      reward_type: existing.reward_type,
+      playtime_mins: existing.reward_type === 'playtime' ? existing.playtime_mins : null,
+      is_active: true,
+      created_at: new Date().toISOString(),
+    };
+    data.rewards = [newRule, ...data.rewards];
+    await persist(data);
+  } else {
+    await persistLocal(data);
+  }
+  return updated;
+}
+
 // ---------------------------------------------------------------------------
 // Playtime logs (local-first, RPC-backed)
 // ---------------------------------------------------------------------------
@@ -742,7 +839,39 @@ export interface RememberedUser {
   email: string;
   role: UserRole;
   provider: 'google' | 'local';
+  childNickname?: string;
   updatedAt: string;
+}
+
+const USED_CHILD_NICKNAMES_KEY = 'mainquest_used_child_nicknames_v1';
+
+/** True when another child profile already claimed this nickname (case-insensitive). */
+export async function isChildNicknameTaken(nickname: string): Promise<boolean> {
+  const clean = nickname.trim().toLowerCase();
+  if (!clean) return false;
+  try {
+    const raw = await AsyncStorage.getItem(USED_CHILD_NICKNAMES_KEY);
+    if (!raw) return false;
+    const list = JSON.parse(raw) as unknown;
+    return Array.isArray(list) && list.includes(clean);
+  } catch {
+    return false;
+  }
+}
+
+/** Reserve a child nickname so future child sign-ups cannot overlap it. */
+export async function registerChildNickname(nickname: string): Promise<void> {
+  const clean = nickname.trim().toLowerCase();
+  if (!clean) return;
+  try {
+    const raw = await AsyncStorage.getItem(USED_CHILD_NICKNAMES_KEY);
+    const list: string[] = raw ? ((JSON.parse(raw) as unknown[]) ?? []).filter((x): x is string => typeof x === 'string') : [];
+    if (!list.includes(clean)) {
+      await AsyncStorage.setItem(USED_CHILD_NICKNAMES_KEY, JSON.stringify([...list, clean]));
+    }
+  } catch {
+    // storage unavailable
+  }
 }
 
 export type GoogleSignInResult =
@@ -766,6 +895,7 @@ export async function loadRememberedUser(): Promise<RememberedUser | null> {
         email: parsed.email,
         role: parsed.role,
         provider: parsed.provider === 'google' ? 'google' : 'local',
+        childNickname: typeof parsed.childNickname === 'string' ? parsed.childNickname : undefined,
         updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
       };
     }
@@ -878,7 +1008,7 @@ export async function signInWithGoogleOAuth(role: UserRole): Promise<GoogleSignI
     if (Platform.OS === 'web') {
       await AsyncStorage.setItem(PENDING_OAUTH_ROLE_KEY, role);
       const redirectTo =
-        typeof window !== 'undefined' ? window.location.origin : Linking.createURL('/auth/callback');
+        typeof window !== 'undefined' ? window.location.origin : Linking.createURL('auth/callback');
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: { redirectTo },
@@ -890,7 +1020,8 @@ export async function signInWithGoogleOAuth(role: UserRole): Promise<GoogleSignI
       return { ok: true, redirecting: true };
     }
 
-    const redirectTo = Linking.createURL('/auth/callback');
+    const redirectTo = Linking.createURL('auth/callback');
+    console.log('[auth:google] redirectTo =', redirectTo);
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {

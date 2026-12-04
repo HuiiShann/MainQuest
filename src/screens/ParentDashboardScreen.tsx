@@ -1,15 +1,16 @@
-import React from 'react';
-import { Image, Modal, RefreshControl, ScrollView, ScrollViewInstance, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { Image, Modal, Pressable, RefreshControl, ScrollView, ScrollViewInstance, Text, TextInput, View } from 'react-native';
 import { PixelCoin } from '../components/PixelCoin';
 import { PixelButton, PixelCard, PixelIcon, PixelSlot } from '../components/PixelCard';
 
 import { RESEARCH_DETAILS } from '../data/expertResearch';
-import { ParentSection, useParentDashboard } from './parent/useParentDashboard';
+import { ParentSection, slotInputStyle, useParentDashboard } from './parent/useParentDashboard';
 import { MonitorSection } from './parent/MonitorSection';
 import { SummarySection } from './parent/SummarySection';
 import { RewardsSection } from './parent/RewardsSection';
 import { GuidesSection } from './parent/GuidesSection';
 import { DailyLimitControl } from './parent/DailyLimitControl';
+import { ThemePickerSlot } from '../components/ThemePickerSlot';
 
 export type { ParentSection };
 
@@ -21,9 +22,13 @@ export function ParentDashboardScreen(props: {
   onLogOut?: () => void;
   /** Parent changed the daily game limit in Settings. */
   onDailyLimitChange?: (mins: number) => void;
+  activeThemeId?: string;
+  onThemeChange?: (id: string) => void;
+  onParentPinChange?: (pin: string) => void;
 }) {
   const ctx = useParentDashboard(props);
-  const { dailyLimitMins, childName, activeSection, onLogOut, theme, noticeElement, hudTitleText, hudLabelText, bodyText, captionText, refreshing, scrollRef, selectedQuest, setSelectedQuest, proofLoadError, setProofLoadError, selectedArticle, setSelectedArticle, pullToRefresh, openArticleUrl } = ctx;
+  const [showChangePinView, setShowChangePinView] = useState(false);
+  const { dailyLimitMins, childName, activeSection, onLogOut, theme, noticeElement, hudTitleText, hudLabelText, bodyText, captionText, refreshing, scrollRef, selectedQuest, setSelectedQuest, proofLoadError, setProofLoadError, selectedArticle, setSelectedArticle, pullToRefresh, openArticleUrl, currentPinInput, setCurrentPinInput, pinInput, setPinInput, saveParentPin } = ctx;
   return (
     <ScrollView
       ref={(r: ScrollViewInstance | null) => {
@@ -49,14 +54,81 @@ export function ParentDashboardScreen(props: {
 
       {/* Settings */}
       {activeSection === 'settings' ? (
-        <PixelCard title="PARENT SETTINGS" badge="APP" badgeColor={theme.enchanted}>
-          <PixelSlot>
-            <Text style={hudLabelText}>MANAGED CHILD PROFILE</Text>
-            <Text style={bodyText}>{childName}</Text>
-          </PixelSlot>
-          <DailyLimitControl dailyLimitMins={dailyLimitMins} onChange={props.onDailyLimitChange} />
-          {onLogOut ? <PixelButton label="LOG OUT" onPress={onLogOut} color={theme.redstone} style={{ marginBottom: 0 }} /> : null}
-        </PixelCard>
+        showChangePinView ? (
+          <PixelCard title="CHANGE PARENT PIN" badge="SECURITY" badgeColor={theme.diamond}>
+            <Pressable
+              onPress={() => {
+                setCurrentPinInput('');
+                setPinInput('');
+                setShowChangePinView(false);
+              }}
+              accessibilityRole="button"
+              style={{ marginBottom: theme.spacing.sm, alignSelf: 'flex-start', paddingVertical: 4 }}
+            >
+              <Text style={[hudLabelText, { color: theme.diamond }]}>◂ BACK TO SETTINGS</Text>
+            </Pressable>
+            <PixelSlot>
+              <Text style={hudLabelText}>ENTER CURRENT PIN</Text>
+              <TextInput
+                value={currentPinInput}
+                onChangeText={(v) => setCurrentPinInput(v.replace(/\D/g, '').slice(0, 4))}
+                placeholder="Current 4-digit PIN"
+                placeholderTextColor={theme.textMuted}
+                keyboardType="number-pad"
+                maxLength={4}
+                secureTextEntry
+                style={[bodyText, slotInputStyle(theme), { marginTop: theme.spacing.xs, marginBottom: theme.spacing.sm }]}
+              />
+              <Text style={hudLabelText}>ENTER NEW PIN</Text>
+              <TextInput
+                value={pinInput}
+                onChangeText={(v) => setPinInput(v.replace(/\D/g, '').slice(0, 4))}
+                placeholder="New 4-digit PIN"
+                placeholderTextColor={theme.textMuted}
+                keyboardType="number-pad"
+                maxLength={4}
+                secureTextEntry
+                style={[bodyText, slotInputStyle(theme), { marginTop: theme.spacing.xs, marginBottom: 0 }]}
+              />
+            </PixelSlot>
+            <PixelButton
+              icon="shield"
+              label="UPDATE PIN"
+              onPress={() => {
+                void saveParentPin().then((ok) => {
+                  if (ok) setShowChangePinView(false);
+                });
+              }}
+              color={theme.diamond}
+              style={{ marginBottom: 0 }}
+            />
+          </PixelCard>
+        ) : (
+          <PixelCard title="PARENT SETTINGS" badge="APP" badgeColor={theme.enchanted}>
+            <PixelSlot>
+              <Text style={hudLabelText}>MANAGED CHILD PROFILE</Text>
+              <Text style={bodyText}>{childName}</Text>
+            </PixelSlot>
+            <DailyLimitControl dailyLimitMins={dailyLimitMins} onChange={props.onDailyLimitChange} />
+            <PixelSlot>
+              <Text style={hudLabelText}>PARENT PIN</Text>
+              <Text style={[captionText, { color: theme.textMuted, marginTop: 2, marginBottom: theme.spacing.xs }]}>
+                4-digit PIN required when entering Parent Mode.
+              </Text>
+              <PixelButton
+                icon="shield"
+                label="CHANGE NEW PIN"
+                onPress={() => setShowChangePinView(true)}
+                color={theme.diamond}
+                style={{ marginBottom: 0 }}
+              />
+            </PixelSlot>
+            {props.activeThemeId && props.onThemeChange ? (
+              <ThemePickerSlot activeThemeId={props.activeThemeId} onThemeChange={props.onThemeChange} />
+            ) : null}
+            {onLogOut ? <PixelButton label="LOG OUT" onPress={onLogOut} color={theme.redstone} style={{ marginBottom: 0 }} /> : null}
+          </PixelCard>
+        )
       ) : null}
 
       {/* Quest proof photo detail modal */}
