@@ -8,10 +8,10 @@ import {
   Inter_600SemiBold,
 } from '@expo-google-fonts/inter';
 import {
-  PixelifySans_500Medium,
-  PixelifySans_600SemiBold,
-  PixelifySans_700Bold,
-} from '@expo-google-fonts/pixelify-sans';
+  ChakraPetch_500Medium,
+  ChakraPetch_600SemiBold,
+  ChakraPetch_700Bold,
+} from '@expo-google-fonts/chakra-petch';
 import { useFonts } from 'expo-font';
 import { Ionicons } from '@expo/vector-icons';
 import { RolePinModal } from './src/components/RolePinModal';
@@ -110,9 +110,9 @@ async function saveThemeId(id: string): Promise<void> {
 export default function App() {
   const [themeId, setThemeId] = useState<string>(DEFAULT_THEME_ID);
   const [fontsLoaded] = useFonts({
-    PixelifySans_500Medium,
-    PixelifySans_600SemiBold,
-    PixelifySans_700Bold,
+    ChakraPetch_500Medium,
+    ChakraPetch_600SemiBold,
+    ChakraPetch_700Bold,
     Inter_400Regular,
     Inter_500Medium,
     Inter_600SemiBold,

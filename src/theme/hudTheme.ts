@@ -258,10 +258,10 @@ export const pink: Palette = {
 export const themes = { blue, pink };
 
 export const fonts = {
-  // Pixelify Sans: HUD face for headings, numbers, level text, chips,
-  // buttons and nav labels. Inter for everything a parent reads.
-  px: 'PixelifySans_600SemiBold',
-  pxBold: 'PixelifySans_700Bold',
+  // Chakra Petch: crisp geometric tech-game HUD face for headings, numbers,
+  // level text, chips, buttons and nav labels. Inter for readable body copy.
+  px: 'ChakraPetch_600SemiBold',
+  pxBold: 'ChakraPetch_700Bold',
   body: 'Inter_400Regular',
   bodyMedium: 'Inter_500Medium',
   bodySemi: 'Inter_600SemiBold',
