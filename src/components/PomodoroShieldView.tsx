@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   PixelButton,
   PixelCard,
@@ -20,6 +21,8 @@ import {
   isNativeMonitorAvailable,
   openUsageAccessSettings,
   setFocusDoNotDisturb,
+  startLiveCountdownNotification,
+  stopLiveCountdownNotification,
 } from '../native/androidMonitor';
 import { awardCoinsAndMinutes } from '../services/storageService';
 import {
@@ -52,6 +55,38 @@ interface PomodoroShieldViewProps {
 }
 
 const KEEP_AWAKE_TAG = 'mainquest-pomodoro-shield';
+const ACTIVE_GAME_TIME_KEY = 'mainquest_active_gametime_v1';
+
+interface PersistedGameTimeState {
+  startSeconds: number;
+  endTimeMs: number;
+}
+
+async function saveActiveGameTime(state: PersistedGameTimeState | null): Promise<void> {
+  try {
+    if (!state) {
+      await AsyncStorage.removeItem(ACTIVE_GAME_TIME_KEY);
+    } else {
+      await AsyncStorage.setItem(ACTIVE_GAME_TIME_KEY, JSON.stringify(state));
+    }
+  } catch {
+    // storage unavailable — non-fatal
+  }
+}
+
+async function loadActiveGameTime(): Promise<PersistedGameTimeState | null> {
+  try {
+    const raw = await AsyncStorage.getItem(ACTIVE_GAME_TIME_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PersistedGameTimeState>;
+    if (typeof parsed.startSeconds === 'number' && typeof parsed.endTimeMs === 'number') {
+      return { startSeconds: parsed.startSeconds, endTimeMs: parsed.endTimeMs };
+    }
+  } catch {
+    // ignore corrupted data
+  }
+  return null;
+}
 
 function formatClock(totalSeconds: number): string {
   const safe = Math.max(0, Math.floor(totalSeconds));
@@ -115,31 +150,62 @@ export function PomodoroShieldView({
   const [gameTotalSeconds, setGameTotalSeconds] = useState(unlockedSeconds);
   const [gameRemainingSeconds, setGameRemainingSeconds] = useState(unlockedSeconds);
 
+  const refreshPhoneGameUsage = useCallback(async () => {
+    try {
+      const [mins, logs, granted] = await Promise.all([
+        getTodayGameMinutes(),
+        getTodayGameLogs(),
+        hasUsagePermission(),
+      ]);
+      setTodayGameMinutes(mins);
+      setTodayGameLogs(logs);
+      setUsagePermissionGranted(granted);
+      return { mins, granted };
+    } catch {
+      return null;
+    }
+  }, []);
+
   // Today's phone game time from the Android usage monitor (mock fallback
-  // on web / Expo Go). Refreshed when returning to the hub/gametime scenes
-  // and when the unlocked balance changes.
+  // on web / Expo Go). Refreshed on hub/gametime entry, balance changes,
+  // and when returning from Android Usage Access Settings.
   useEffect(() => {
     if (scene !== 'hub' && scene !== 'gametime') return;
     let cancelled = false;
-    (async () => {
-      try {
-        const [mins, logs, granted] = await Promise.all([
-          getTodayGameMinutes(),
-          getTodayGameLogs(),
-          hasUsagePermission(),
-        ]);
-        if (cancelled) return;
-        setTodayGameMinutes(mins);
-        setTodayGameLogs(logs);
-        setUsagePermissionGranted(granted);
-      } catch {
-        // Leave last known values; the monitor is best-effort.
+    void Promise.resolve().then(async () => {
+      if (!cancelled) await refreshPhoneGameUsage();
+    });
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        void refreshPhoneGameUsage();
       }
-    })();
+    });
     return () => {
       cancelled = true;
+      sub.remove();
     };
-  }, [scene, unlockedSeconds]);
+  }, [scene, unlockedSeconds, refreshPhoneGameUsage]);
+
+  const handlePhoneGamesPress = async () => {
+    if (isNativeMonitorAvailable()) {
+      const granted = await hasUsagePermission();
+      if (!granted) {
+        await openUsageAccessSettings();
+        return;
+      }
+      const res = await refreshPhoneGameUsage();
+      if (res) {
+        notice('SYNCED GAME TIME', `Today's tracked phone game time: ${res.mins} min.`, 'success');
+      }
+      return;
+    }
+    await refreshPhoneGameUsage();
+    notice(
+      'ANDROID APK TRACKING',
+      'In an exported Android APK, tapping here grants Usage Access & syncs real phone game time. Expo Go / Web shows preview data.',
+      'info',
+    );
+  };
 
   const phaseEndTimeRef = useRef<number>(0);
   const notificationIdRef = useRef<string | null>(null);
@@ -167,33 +233,64 @@ export function PomodoroShieldView({
     void deactivateKeepAwake(KEEP_AWAKE_TAG).catch(() => {});
   }, [scene, keepScreenOn]);
 
-  // Restore any in-progress Pomodoro session if the app/tab remounts
+  // Restore any in-progress Pomodoro or Game Time session if the app/tab remounts
   useEffect(() => {
     initPomodoroNotifications();
     let cancelled = false;
     (async () => {
       const saved = await loadActivePomodoro();
-      if (cancelled || !saved) return;
-      const secsLeft = Math.max(0, Math.ceil((saved.phaseEndTimeMs - Date.now()) / 1000));
-      phaseEndTimeRef.current = saved.phaseEndTimeMs;
-      notificationIdRef.current = saved.notificationId;
-      setPhase(saved.phase);
-      setRound(saved.round);
-      setTotalRounds(saved.totalRounds);
-      setActiveFocusMins(saved.focusMins);
-      setActiveBreakMins(saved.breakMins);
-      setPhaseTotalSeconds(saved.phaseTotalSeconds);
-      setRemainingSeconds(secsLeft);
-      setSoundId(saved.soundId);
-      setSelectedQuestTitle(saved.boundQuestTitle);
-      setScene('active');
-      void startAmbientSound(saved.soundId);
+      if (cancelled) return;
+      if (saved) {
+        const secsLeft = Math.max(0, Math.ceil((saved.phaseEndTimeMs - Date.now()) / 1000));
+        phaseEndTimeRef.current = saved.phaseEndTimeMs;
+        notificationIdRef.current = saved.notificationId;
+        setPhase(saved.phase);
+        setRound(saved.round);
+        setTotalRounds(saved.totalRounds);
+        setActiveFocusMins(saved.focusMins);
+        setActiveBreakMins(saved.breakMins);
+        setPhaseTotalSeconds(saved.phaseTotalSeconds);
+        setRemainingSeconds(secsLeft);
+        setSoundId(saved.soundId);
+        setSelectedQuestTitle(saved.boundQuestTitle);
+        setScene('active');
+        void startAmbientSound(saved.soundId);
+        void startLiveCountdownNotification(
+          saved.phase === 'focus'
+            ? `Focus Shield · Round ${saved.round}/${saved.totalRounds}`
+            : `Break Time · Round ${saved.round}/${saved.totalRounds}`,
+          saved.boundQuestTitle ? `Quest: ${saved.boundQuestTitle}` : 'Counting down in background',
+          saved.phaseEndTimeMs,
+        );
+        return;
+      }
+
+      const savedGame = await loadActiveGameTime();
+      if (cancelled || !savedGame) return;
+      const gameSecsLeft = Math.max(0, Math.ceil((savedGame.endTimeMs - Date.now()) / 1000));
+      if (gameSecsLeft > 0) {
+        gameStartSecondsRef.current = savedGame.startSeconds;
+        gameEndTimeRef.current = savedGame.endTimeMs;
+        setGameTotalSeconds(savedGame.startSeconds);
+        setGameRemainingSeconds(gameSecsLeft);
+        setScene('gametime');
+        void startLiveCountdownNotification(
+          'Game Time Active',
+          'Earned playtime counting down',
+          savedGame.endTimeMs,
+        );
+      } else {
+        await saveActiveGameTime(null);
+        void stopLiveCountdownNotification();
+        const spentMins = Math.max(1, Math.ceil(savedGame.startSeconds / 60));
+        void onFinishGameSession(spentMins);
+      }
     })();
     return () => {
       cancelled = true;
       void stopAmbientSound();
     };
-  }, []);
+  }, [onFinishGameSession]);
 
   const scheduleNotificationForPhase = useCallback(
     async (nextPhase: 'focus' | 'break', r: number, maxRounds: number, endTimeMs: number) => {
@@ -221,6 +318,7 @@ export function PomodoroShieldView({
       notificationIdRef.current = null;
       await saveActivePomodoro(null);
       await stopAmbientSound();
+      void stopLiveCountdownNotification();
       setFocusDoNotDisturb(false);
       await playSoftAlarmChime();
 
@@ -253,6 +351,11 @@ export function PomodoroShieldView({
           setPhaseTotalSeconds(breakSecs);
           setRemainingSeconds(breakSecs);
           await scheduleNotificationForPhase('break', round, totalRounds, endMs);
+          void startLiveCountdownNotification(
+            `Break Time · Round ${round}/${totalRounds}`,
+            'Rest your eyes!',
+            endMs,
+          );
           const nextState: PersistedPomodoroState = {
             phase: 'break',
             round,
@@ -282,6 +385,11 @@ export function PomodoroShieldView({
         setPhaseTotalSeconds(focusSecs);
         setRemainingSeconds(focusSecs);
         await scheduleNotificationForPhase('focus', nextRound, totalRounds, endMs);
+        void startLiveCountdownNotification(
+          `Focus Shield · Round ${nextRound}/${totalRounds}`,
+          selectedQuestTitle ? `Quest: ${selectedQuestTitle}` : 'Stay focused!',
+          endMs,
+        );
         const nextState: PersistedPomodoroState = {
           phase: 'focus',
           round: nextRound,
@@ -341,6 +449,8 @@ export function PomodoroShieldView({
       setGameRemainingSeconds(secs);
       if (secs <= 0) {
         const spentMins = Math.max(1, Math.ceil(gameStartSecondsRef.current / 60));
+        void saveActiveGameTime(null);
+        void stopLiveCountdownNotification();
         void playSoftAlarmChime();
         setScene('hub');
         void onFinishGameSession(spentMins);
@@ -401,6 +511,11 @@ export function PomodoroShieldView({
     setFocusDoNotDisturb(true);
     await startAmbientSound(soundId);
     await scheduleNotificationForPhase('focus', 1, rounds, endMs);
+    void startLiveCountdownNotification(
+      `Focus Shield · Round 1/${rounds}`,
+      selectedQuestTitle ? `Quest: ${selectedQuestTitle}` : 'Stay focused!',
+      endMs,
+    );
     await saveActivePomodoro({
       phase: 'focus',
       round: 1,
@@ -420,6 +535,7 @@ export function PomodoroShieldView({
     notificationIdRef.current = null;
     await saveActivePomodoro(null);
     await stopAmbientSound();
+    void stopLiveCountdownNotification();
     setFocusDoNotDisturb(false);
     setConfirmAbandon(false);
     setScene('hub');
@@ -443,16 +559,25 @@ export function PomodoroShieldView({
       }
       return;
     }
+    const endMs = Date.now() + unlockedSeconds * 1000;
     gameStartSecondsRef.current = unlockedSeconds;
-    gameEndTimeRef.current = Date.now() + unlockedSeconds * 1000;
+    gameEndTimeRef.current = endMs;
     setGameTotalSeconds(unlockedSeconds);
     setGameRemainingSeconds(unlockedSeconds);
     setScene('gametime');
+    void saveActiveGameTime({ startSeconds: unlockedSeconds, endTimeMs: endMs });
+    void startLiveCountdownNotification(
+      'Game Time Active',
+      'Earned playtime counting down',
+      endMs,
+    );
   };
 
   const stopGameTimeEarly = () => {
     const elapsedSecs = Math.max(0, gameStartSecondsRef.current - gameRemainingSeconds);
     const spentMins = Math.max(1, Math.round(elapsedSecs / 60));
+    void saveActiveGameTime(null);
+    void stopLiveCountdownNotification();
     setScene('hub');
     void onFinishGameSession(spentMins);
   };
@@ -463,73 +588,118 @@ export function PomodoroShieldView({
       <View>
         <PixelCard icon="shield" title="FOCUS SHIELD" badge="+5 COINS / 30M" badgeColor={theme.diamond}>
           <PixelSlot>
-            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: theme.spacing.xs }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
               <PixelCoin size={18} style={{ marginRight: theme.spacing.xs }} />
               <Text style={[hudLabelText, { color: theme.goldText }]}>
                 EARN +5 COINS EVERY 30 MIN COMPLETED
               </Text>
             </View>
             <Text style={[captionText, { color: theme.textSecondary }]}>
-              Pick a focus cycle with light music and a soft chime — it keeps running when the phone locks.
+              Runs in background with light music & soft chime.
             </Text>
           </PixelSlot>
-          <PixelButton
-            icon="timer"
-            label="FOCUS SETUP"
-            onPress={() => setScene('setup')}
-            color={theme.diamond}
-            style={{ marginBottom: 0 }}
-          />
+          <View style={{ flexDirection: 'row', alignItems: 'stretch', gap: theme.spacing.sm }}>
+            <View style={{ flex: 1 }}>
+              <PixelButton
+                icon="sword"
+                label={`START ${effectiveConfig.focusMins}M`}
+                onPress={() => void startPomodoro()}
+                color={theme.emerald}
+                style={{ marginBottom: 0, flex: 1, minHeight: 48 }}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <PixelButton
+                icon="timer"
+                label="CONFIGURE"
+                onPress={() => setScene('setup')}
+                color={theme.diamond}
+                style={{ marginBottom: 0, flex: 1, minHeight: 48 }}
+              />
+            </View>
+          </View>
         </PixelCard>
 
         <PixelCard icon="controller" title="GAME TIME BANK" badge="PLAYTIME" badgeColor={theme.gold}>
-          <PixelSlot>
-            <Text style={hudLabelText}>YOU CAN PLAY TODAY</Text>
-            <Text style={[hudValueText, { color: theme.goldText }]}>{formatClock(unlockedSeconds)}</Text>
-            {bankMins !== undefined && dailyLimitMins !== undefined ? (
-              <Text style={[captionText, { color: theme.textSecondary, marginTop: 2 }]}>
-                {bankMins}m earned in total · today&apos;s limit {dailyLimitMins}m
-                {bankMins * 60 > unlockedSeconds ? '. The rest stays saved for later days.' : ''}
+          {/* Side-by-side 2-column summary: Earned Bank vs. Phone Game Usage */}
+          <View style={{ flexDirection: 'row', gap: theme.spacing.sm }}>
+            <PixelSlot style={{ flex: 1 }}>
+              <Text style={hudLabelText}>EARNED TODAY</Text>
+              <Text style={[hudValueText, { color: theme.goldText, marginTop: 2 }]}>
+                {formatClock(unlockedSeconds)}
               </Text>
-            ) : null}
-            <Text style={[captionText, { color: theme.textMuted, marginTop: 2 }]}>
-              Counts down in real time. At 00:00 you get a time&apos;s-up reminder and your parent sees it.
-            </Text>
-          </PixelSlot>
-          <PixelSlot>
-            <Text style={hudLabelText}>TODAY&apos;S PHONE GAME TIME</Text>
-            <Text style={[hudValueText, { color: todayGameMinutes != null && todayGameMinutes > 0 ? theme.diamond : theme.textPrimary }]}>
-              {todayGameMinutes != null ? `${todayGameMinutes} MIN TODAY` : 'LOADING…'}
-            </Text>
-            {todayGameLogs.length > 0 ? (
-              <View style={{ marginTop: theme.spacing.xs, gap: 2 }}>
+              {dailyLimitMins !== undefined ? (
+                <Text style={[captionText, { color: theme.textMuted, marginTop: 2 }]} numberOfLines={1}>
+                  Limit {dailyLimitMins}m{bankMins !== undefined ? ` · ${bankMins}m total` : ''}
+                </Text>
+              ) : null}
+            </PixelSlot>
+
+            <Pressable
+              onPress={() => void handlePhoneGamesPress()}
+              accessibilityRole="button"
+              accessibilityLabel="Sync phone game time"
+              style={({ pressed }) => ({
+                flex: 1,
+                opacity: pressed ? 0.85 : 1,
+                ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null),
+              })}
+            >
+              <PixelSlot style={{ flex: 1 }}>
+                <Text style={hudLabelText}>PHONE GAMES</Text>
+                <Text
+                  style={[
+                    hudValueText,
+                    {
+                      color: todayGameMinutes != null && todayGameMinutes > 0 ? theme.diamond : theme.textPrimary,
+                      marginTop: 2,
+                    },
+                  ]}
+                >
+                  {todayGameMinutes != null ? `${todayGameMinutes}m` : '…'}
+                </Text>
+                <Text style={[captionText, { color: theme.diamond, marginTop: 2 }]} numberOfLines={1}>
+                  {isNativeMonitorAvailable() && !usagePermissionGranted ? 'Tap to allow access' : 'Tap to sync'}
+                </Text>
+              </PixelSlot>
+            </Pressable>
+          </View>
+
+          {todayGameLogs.length > 0 ? (
+            <PixelSlot>
+              <View style={{ gap: 2 }}>
                 {todayGameLogs.map((log) => (
                   <Text key={log.app_package} style={[captionText, { color: theme.textSecondary }]} numberOfLines={1}>
                     {log.app_name}: {log.minutes_used} min
                   </Text>
                 ))}
               </View>
-            ) : null}
-            {isNativeMonitorAvailable() && !usagePermissionGranted ? (
-              <Pressable
-                onPress={() => void openUsageAccessSettings()}
-                accessibilityRole="button"
-                accessibilityLabel="Grant usage access"
-                style={{
-                  marginTop: theme.spacing.xs,
-                  alignSelf: 'flex-start',
-                  backgroundColor: theme.redstone,
-                  borderWidth: 2,
-                  borderColor: theme.outline,
-                  paddingHorizontal: theme.spacing.sm,
-                  paddingVertical: 4,
-                  ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null),
-                }}
-              >
-                <Text style={[hudLabelText, { color: theme.onAccent }]}>GRANT USAGE ACCESS</Text>
-              </Pressable>
-            ) : null}
-          </PixelSlot>
+            </PixelSlot>
+          ) : null}
+
+          {isNativeMonitorAvailable() && !usagePermissionGranted ? (
+            <Pressable
+              onPress={() => void openUsageAccessSettings()}
+              accessibilityRole="button"
+              accessibilityLabel="Grant usage access"
+              style={{
+                marginBottom: theme.spacing.sm,
+                alignSelf: 'flex-start',
+                backgroundColor: theme.redstone,
+                borderWidth: 2,
+                borderColor: theme.outline,
+                paddingHorizontal: theme.spacing.sm,
+                paddingVertical: 4,
+                ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null),
+              }}
+            >
+              <Text style={[hudLabelText, { color: theme.onAccent }]}>GRANT USAGE ACCESS</Text>
+            </Pressable>
+          ) : null}
+
+          <Text style={[captionText, { color: theme.textMuted, marginBottom: theme.spacing.sm }]}>
+            Phone usage tracks installed games; tap below to run your earned countdown.
+          </Text>
           <PixelButton
             icon="controller"
             label={`USE GAME TIME (${formatClock(unlockedSeconds)})`}
