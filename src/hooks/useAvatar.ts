@@ -1,73 +1,39 @@
 import { useCallback, useEffect, useState } from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import {
-  AvatarConfig,
-  AvatarVariant,
-  defaultAvatarConfig,
-  sanitizeAvatarConfig,
-} from '../components/avatarItems';
-
-const AVATAR_KEY = 'mainquest_avatar_v2';
-// Legacy key from the variant-only era — migrated once on first load.
-const LEGACY_AVATAR_KEY = 'mainquest_avatar_v1';
-
-async function loadAvatarConfig(): Promise<AvatarConfig> {
-  try {
-    const raw = await AsyncStorage.getItem(AVATAR_KEY);
-    if (raw) {
-      const config = sanitizeAvatarConfig(JSON.parse(raw));
-      if (config) return config;
-    }
-    // Fall back to the old variant-only choice, then to defaults.
-    const legacy = await AsyncStorage.getItem(LEGACY_AVATAR_KEY);
-    if (legacy === 'male' || legacy === 'female') {
-      return defaultAvatarConfig(legacy);
-    }
-  } catch {
-    // corrupted value — fall through to default
-  }
-  return defaultAvatarConfig('male');
-}
-
-async function saveAvatarConfig(config: AvatarConfig): Promise<void> {
-  try {
-    await AsyncStorage.setItem(AVATAR_KEY, JSON.stringify(config));
-  } catch {
-    // storage unavailable — choice just won't persist
-  }
-}
+import { AvatarConfig, defaultAvatarConfig } from '../constants/avatarSkins';
+import { loadAppData, setAvatarGender, subscribeAppData } from '../services/storageService';
 
 /**
- * Full hero avatar dress-up config, persisted in AsyncStorage and shared
- * across the dashboard HUD and the Hero Profile settings screen. All-'none'
- * renders the untouched reference duo characters; any equipped item switches
- * to the layered renderer. `variant` is kept as a convenience accessor for
- * the base gender.
+ * Hero avatar state, derived from the persisted profile (coins, unlocked
+ * and equipped skins) so purchases anywhere in the app keep the dashboard
+ * HUD and settings screen in sync. Falls back to the school-uniform boy
+ * until the first storage read resolves.
  */
 export function useAvatar() {
-  const [config, setConfig] = useState<AvatarConfig>(() => defaultAvatarConfig('male'));
+  const [config, setConfig] = useState<AvatarConfig>(() => defaultAvatarConfig('boy'));
 
+  // Initial read + follow every data write (coin spends, unlocks, equips).
   useEffect(() => {
-    void loadAvatarConfig().then(setConfig);
+    let mounted = true;
+    const readProfile = () => {
+      void loadAppData()
+        .then((data) => {
+          if (!mounted) return;
+          setConfig({ variant: data.profile.avatar_gender, skinId: data.profile.equipped_outfit as AvatarConfig['skinId'] });
+        })
+        .catch(() => {});
+    };
+    readProfile();
+    const unsubscribe = subscribeAppData(readProfile);
+    return () => {
+      mounted = false;
+      unsubscribe();
+    };
   }, []);
 
-  /** Commit a full config (Save in the customizer / base switch). */
-  const selectAvatarConfig = useCallback((next: AvatarConfig) => {
-    setConfig(next);
-    void saveAvatarConfig(next);
+  /** Switch the hero gender; the equipped skin carries over. */
+  const selectAvatar = useCallback((variant: 'boy' | 'girl') => {
+    void setAvatarGender(variant);
   }, []);
 
-  /** Switch the base gender, keeping the current outfit. */
-  const selectAvatar = useCallback(
-    (variant: AvatarVariant) => {
-      setConfig((prev) => {
-        const next: AvatarConfig = { ...prev, variant };
-        void saveAvatarConfig(next);
-        return next;
-      });
-    },
-    [],
-  );
-
-  return { config, variant: config.variant, selectAvatar, selectAvatarConfig };
+  return { config, variant: config.variant, selectAvatar };
 }
