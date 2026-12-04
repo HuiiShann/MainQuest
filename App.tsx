@@ -19,6 +19,7 @@ import { ChildQuickActions } from './src/components/ChildQuickActions';
 import { usePixelStyles, PixelButton } from './src/components/PixelCard';
 import { PixelIcon, PixelIconName } from './src/components/PixelIcon';
 import { HudNav, HudScreen } from './src/components/hud';
+import { fonts } from './src/theme/hudTheme';
 import { DEFAULT_THEME_ID, THEMES, ThemeProvider, useAppTheme } from './src/theme/ThemeContext';
 import { UserRole } from './src/types/database';
 import {
@@ -364,10 +365,18 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
         }}
       >
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-            <PixelIcon name={role === 'child' ? 'pixel_monster' : 'sword'} size={18} style={{ marginRight: theme.spacing.xs }} />
-            <Text style={hudTitleText} numberOfLines={1}>
-              {role === 'child' ? `${greeting}, ${childName}` : 'PARENT COMMAND CENTER'}
+          <View style={{ flexDirection: 'column', flex: 1, marginRight: theme.spacing.sm }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <PixelIcon name={role === 'child' ? 'pixel_monster' : 'sword'} size={18} style={{ marginRight: theme.spacing.xs }} />
+              <Text style={hudTitleText} numberOfLines={1}>
+                {role === 'child' ? `${greeting}, ${childName}` : 'PARENT COMMAND CENTER'}
+              </Text>
+            </View>
+            <Text
+              style={{ fontFamily: fonts.px, fontSize: 11, color: theme.textMuted, marginTop: 1, marginLeft: 18 + theme.spacing.xs }}
+              numberOfLines={1}
+            >
+              Discipline today, freedom tomorrow.
             </Text>
           </View>
           <View style={{ width: 110, marginLeft: theme.spacing.sm }}>
