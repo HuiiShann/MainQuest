@@ -886,7 +886,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
 
                             {/* Staged photo summary when collapsed */}
                             {!isExpanded && staged.length > 0 ? (
-                              <Text style={[hudLabelText, { color: theme.emerald, marginTop: 8 }]}>
+                              <Text style={[hudLabelText, { color: theme.successText, marginTop: 8 }]}>
                                 {staged.length} photo{staged.length === 1 ? '' : 's'} staged
                               </Text>
                             ) : null}
@@ -896,7 +896,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
                                 {/* Staged proof photos — removable before submission */}
                                 {staged.length > 0 ? (
                                   <View style={{ marginTop: 8 }}>
-                                    <Text style={[hudLabelText, { color: theme.emerald }]}>
+                                    <Text style={[hudLabelText, { color: theme.successText }]}>
                                       {staged.length} photo{staged.length === 1 ? '' : 's'} staged
                                     </Text>
                                     {staged.map((photo, i) => (

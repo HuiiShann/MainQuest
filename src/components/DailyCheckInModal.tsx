@@ -181,7 +181,7 @@ export function DailyCheckInModal({ visible, onClose, onChanged }: DailyCheckInM
         >
           <ScrollView nestedScrollEnabled>
             {/* Month header */}
-            <Text style={[hudTitleText, { color: theme.gold, textAlign: 'center', marginBottom: theme.spacing.xs }]}>
+            <Text style={[hudTitleText, { color: theme.goldText, textAlign: 'center', marginBottom: theme.spacing.xs }]}>
               {MONTH_NAMES[now.getMonth()].toUpperCase()} {now.getFullYear()}
             </Text>
             <Text style={[captionText, { textAlign: 'center', marginBottom: theme.spacing.sm }]}>
@@ -206,7 +206,7 @@ export function DailyCheckInModal({ visible, onClose, onChanged }: DailyCheckInM
                       style={{ alignItems: 'center', opacity: status === 'locked' ? 0.75 : 1 }}
                     >
                       <PixelChest tier={m.tier} status={status} size={m.tier === 'grand' ? 34 : 22 + milestones.indexOf(m) * 4} />
-                      <Text style={[hudLabelText, { color: theme.gold, marginTop: 2 }]}>+{m.coins}</Text>
+                      <Text style={[hudLabelText, { color: theme.goldText, marginTop: 2 }]}>+{m.coins}</Text>
                       <Text style={[hudLabelText, { color: theme.textMuted }]}>{m.day}d</Text>
                     </Pressable>
                   </View>
@@ -252,7 +252,7 @@ export function DailyCheckInModal({ visible, onClose, onChanged }: DailyCheckInM
                         <Text
                           style={[
                             hudLabelText,
-                            { color: isChecked ? theme.gold : theme.textSecondary },
+                            { color: isChecked ? theme.goldText : theme.textSecondary },
                           ]}
                         >
                           {day}

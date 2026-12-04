@@ -23,6 +23,7 @@ import {
   View,
 } from 'react-native';
 import { FantasyMapColors as C } from '../../theme/storyMapTheme';
+import { fonts } from '../../theme/hudTheme';
 import {
   Checkpoint,
   MonsterAvatar,
@@ -393,7 +394,7 @@ export function ChapterBuildingScreen({
                 >
                   <Text
                     style={{
-                      fontFamily: 'monospace',
+                      fontFamily: fonts.px,
                       fontSize: 10,
                       fontWeight: '700',
                       color: C.signText,
@@ -453,7 +454,7 @@ export function ChapterBuildingScreen({
               >
                 <Text
                   style={{
-                    fontFamily: 'monospace',
+                    fontFamily: fonts.px,
                     fontSize: 11,
                     fontWeight: '700',
                     color: bossDefeated ? C.signText : C.pathCream,
@@ -522,7 +523,7 @@ export function ChapterBuildingScreen({
             elevation: 4,
           }}
         >
-          <Text style={{ fontFamily: 'monospace', fontSize: 20, fontWeight: '700', color: C.signText }}>
+          <Text style={{ fontFamily: fonts.px, fontSize: 20, fontWeight: '700', color: C.signText }}>
             ←
           </Text>
         </Pressable>
@@ -542,12 +543,12 @@ export function ChapterBuildingScreen({
           }}
         >
           <Text
-            style={{ fontFamily: 'monospace', fontSize: 14, fontWeight: '700', color: C.signText }}
+            style={{ fontFamily: fonts.px, fontSize: 14, fontWeight: '700', color: C.signText }}
             numberOfLines={1}
           >
             {chapter.label} · {chapter.title}
           </Text>
-          <Text style={{ fontFamily: 'monospace', fontSize: 10, color: C.timberDeep }}>
+          <Text style={{ fontFamily: fonts.px, fontSize: 10, color: C.timberDeep }}>
             📖 {studiedCount}/{subs.length} scrolls studied {bossUnlocked ? '· ⚔️ Boss ready!' : ''}
           </Text>
         </View>
@@ -569,7 +570,7 @@ export function ChapterBuildingScreen({
           zIndex: 28,
         }}
       >
-        <Text style={{ fontFamily: 'monospace', fontSize: 10, color: C.pathCream }} numberOfLines={3}>
+        <Text style={{ fontFamily: fonts.px, fontSize: 10, color: C.pathCream }} numberOfLines={3}>
           {bossHint ??
             (bossUnlocked
               ? '⚔️ Boss unlocked — walk to the bottom monster and stand 2s to fight!'
@@ -610,19 +611,19 @@ export function ChapterBuildingScreen({
                     onPress={closeScroll}
                     style={{ width: 44, height: 36, backgroundColor: C.parchment, borderWidth: 3, borderColor: C.umberOutline, alignItems: 'center', justifyContent: 'center' }}
                   >
-                    <Text style={{ fontFamily: 'monospace', fontSize: 16, fontWeight: '700', color: C.signText }}>←</Text>
+                    <Text style={{ fontFamily: fonts.px, fontSize: 16, fontWeight: '700', color: C.signText }}>←</Text>
                   </Pressable>
-                  <Text style={{ flex: 1, textAlign: 'center', fontFamily: 'monospace', fontSize: 20, fontWeight: '700', color: C.signText }}>
+                  <Text style={{ flex: 1, textAlign: 'center', fontFamily: fonts.px, fontSize: 20, fontWeight: '700', color: C.signText }}>
                     {readingSub.label}
                   </Text>
                   <View style={{ width: 44 }} />
                 </View>
-                <Text style={{ fontFamily: 'monospace', fontSize: 15, fontWeight: '700', color: C.signText, marginBottom: 8 }}>
+                <Text style={{ fontFamily: fonts.px, fontSize: 15, fontWeight: '700', color: C.signText, marginBottom: 8 }}>
                   {readingSub.title}
                 </Text>
 
                 {/* kid explanation */}
-                <Text style={{ fontFamily: 'monospace', fontSize: 13, lineHeight: 20, color: C.signText, marginBottom: 14 }}>
+                <Text style={{ fontFamily: fonts.px, fontSize: 13, lineHeight: 20, color: C.signText, marginBottom: 14 }}>
                   {readingSub.explanation}
                 </Text>
 
@@ -630,7 +631,7 @@ export function ChapterBuildingScreen({
                 {readingSub.diagram.equation ? (
                   <View style={{ alignItems: 'center', marginBottom: 12 }}>
                     <View style={{ backgroundColor: C.parchment, borderWidth: 3, borderColor: C.umberOutline, paddingHorizontal: 16, paddingVertical: 10 }}>
-                      <Text style={{ fontFamily: 'monospace', fontSize: 20, fontWeight: '700', color: C.signText, letterSpacing: 2, textAlign: 'center' }}>
+                      <Text style={{ fontFamily: fonts.px, fontSize: 20, fontWeight: '700', color: C.signText, letterSpacing: 2, textAlign: 'center' }}>
                         {readingSub.diagram.equation}
                       </Text>
                     </View>
@@ -648,12 +649,12 @@ export function ChapterBuildingScreen({
                   </View>
                 ) : null}
                 {readingSub.diagram.caption ? (
-                  <Text style={{ fontFamily: 'monospace', fontSize: 12, color: C.timberDeep, textAlign: 'center', marginBottom: 8 }}>
+                  <Text style={{ fontFamily: fonts.px, fontSize: 12, color: C.timberDeep, textAlign: 'center', marginBottom: 8 }}>
                     {readingSub.diagram.caption}
                   </Text>
                 ) : null}
 
-                <Text style={{ fontFamily: 'monospace', fontSize: 11, color: C.timberDeep, textAlign: 'center', marginTop: 6 }}>
+                <Text style={{ fontFamily: fonts.px, fontSize: 11, color: C.timberDeep, textAlign: 'center', marginTop: 6 }}>
                   ✅ Scroll studied! Find the next one, or fight the boss when all are done.
                 </Text>
               </ScrollView>

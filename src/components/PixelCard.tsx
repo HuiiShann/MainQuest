@@ -11,23 +11,38 @@ import {
 import { PixelIcon, PixelIconName } from './PixelIcon';
 import { useAppTheme } from '../theme/ThemeContext';
 import { AppTheme } from '../theme/pixelDarkTheme';
+import { readableInk } from '../theme/hudTheme';
 
 // Re-exported so screens can import every pixel primitive from one module.
 export { PixelIcon, PixelIconName };
 export { HudBar, HudButton, HudButtonVariant, HudNav, Panel, Slot };
 
-/** Old accent-name → HUD button variant mapping. */
-function accentToVariant(color: string | undefined, emerald: string, gold: string, goldAlt: string, diamond: string): HudButtonVariant {
+/**
+ * Old accent color → HUD button variant. Colors that aren't theme accents
+ * (e.g. Story map palette) return null and are drawn as a custom fill.
+ */
+function accentToVariant(color: string | undefined, theme: AppTheme): HudButtonVariant | null {
+  if (color === undefined) return 'secondary';
   switch (color) {
-    case emerald:
+    case theme.success:
       return 'verify';
-    case gold:
-    case goldAlt:
+    case theme.gold:
+    case theme.goldText:
       return 'gold';
-    case diamond:
+    case theme.primary:
       return 'primary';
-    default:
+    case theme.danger:
+    case theme.redstoneDeep:
+      return 'danger';
+    case theme.enchanted:
+    case theme.enchantedDeep:
+      return 'enchanted';
+    case theme.slotSurface:
+    case theme.cardSurface:
+    case theme.secondaryBg:
       return 'secondary';
+    default:
+      return null;
   }
 }
 
@@ -71,7 +86,7 @@ export function PixelCard({ title, badge, badgeColor, icon, children, style }: P
           )}
           {badge ? (
             <View style={badgeStyle}>
-              <Text style={[hudLabelStyle(theme), { color: theme.textPrimary }]}>{badge}</Text>
+              <Text style={[hudLabelStyle(theme), { color: readableInk(badgeStyle.backgroundColor as string) }]}>{badge}</Text>
             </View>
           ) : null}
         </View>
@@ -136,22 +151,20 @@ interface PixelButtonProps {
 }
 
 /** Thin wrapper: old PixelButton → HUD chunky HudButton. */
-export function PixelButton({ label, onPress, color, disabled, inert, style, icon }: PixelButtonProps) {
+export function PixelButton({ label, onPress, color, disabled, inert, style, textStyle, icon }: PixelButtonProps) {
   const theme = useAppTheme();
-  const variant = accentToVariant(
-    color,
-    theme.success,
-    theme.gold,
-    theme.goldText,
-    theme.primary,
-  );
+  const variant = accentToVariant(color, theme);
+  const iconNode = icon ? <PixelIcon name={icon} size={16} /> : undefined;
   return (
     <HudButton
       label={label}
-      onPress={inert ? () => {} : onPress}
-      variant={variant}
-      disabled={disabled && !inert}
-      icon={icon ? <PixelIcon name={icon} size={16} /> : undefined}
+      onPress={onPress}
+      variant={variant ?? 'secondary'}
+      fill={variant === null ? color : undefined}
+      disabled={disabled}
+      inert={inert}
+      icon={iconNode}
+      labelStyle={textStyle}
       style={[{ marginBottom: 12 }, style]}
     />
   );

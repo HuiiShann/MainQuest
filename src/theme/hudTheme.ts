@@ -36,12 +36,19 @@ export interface PaletteColors {
   success: string;
   successEdge: string;
   successInk: string;
+  /** Green for TEXT on panels; `success` is a fill color and too light for text on Light Pink. */
+  successText: string;
   gold: string;
   goldText: string;
   goldBg: string;
   goldBorder: string;
   goldEdge: string;
   danger: string;
+  dangerEdge: string;
+  /** Label color on a `danger` fill. */
+  dangerInk: string;
+  /** Label color on an `enchanted` fill. */
+  enchantedInk: string;
   navBg: string;
   navActiveBg: string;
   navActiveFg: string;
@@ -112,12 +119,16 @@ const blueSpec: Omit<PaletteColors, 'canvas' | 'cardSurface' | 'slotSurface' | '
   success: '#34D399',
   successEdge: '#0B7A52',
   successInk: '#052313',
+  successText: '#34D399',
   gold: '#FBBF24',
   goldText: '#FCD34D',
   goldBg: 'rgba(251,191,36,0.12)',
   goldBorder: '#B8860B',
   goldEdge: '#6B4E08',
   danger: '#F87171',
+  dangerEdge: '#7A2A1E',
+  dangerInk: '#04132B',
+  enchantedInk: '#04132B',
   navBg: '#081028',
   navActiveBg: '#12296A',
   navActiveFg: '#7DD3FC',
@@ -154,9 +165,9 @@ const pinkSpec: Omit<PaletteColors, 'canvas' | 'cardSurface' | 'slotSurface' | '
   barTrack: '#FFE0EE',
   text: '#4A1A3A',
   textHeading: '#7A2459',
-  textMuted: '#8E5E7D',
+  textMuted: '#7A4A6A',
   greeting: '#4A1A3A',
-  primary: '#DB2777',
+  primary: '#BE185D',
   primaryEdge: '#9D174D',
   primaryInk: '#FFFFFF',
   levelText: '#BE185D',
@@ -167,23 +178,27 @@ const pinkSpec: Omit<PaletteColors, 'canvas' | 'cardSurface' | 'slotSurface' | '
   success: '#34D399',
   successEdge: '#1F9D70',
   successInk: '#052313',
+  successText: '#065F46',
   gold: '#F59E0B',
-  goldText: '#B45309',
+  goldText: '#92400E',
   goldBg: 'rgba(251,191,36,0.18)',
   goldBorder: '#D99A06',
   goldEdge: '#E0A82E',
-  danger: '#E11D48',
+  danger: '#BE123C',
+  dangerEdge: '#9F1239',
+  dangerInk: '#FFFFFF',
+  enchantedInk: '#FFFFFF',
   navBg: '#FFF0F7',
   navActiveBg: '#FFD6EA',
   navActiveFg: '#BE185D',
   secondaryBg: '#FFF0F7',
   secondaryEdge: '#F2A6CB',
   avatarBg: '#F3EEF4',
-  avatarBorder: '#DB2777',
+  avatarBorder: '#BE185D',
   math: { fg: '#BE185D', border: '#F5A3C8', bg: 'rgba(236,72,153,0.10)' },
   science: { fg: '#047857', border: '#86D8B8', bg: 'rgba(16,185,129,0.12)' },
   english: { fg: '#6D28D9', border: '#C4B0F5', bg: 'rgba(139,92,246,0.10)' },
-  general: { fg: '#B45309', border: '#D99A06', bg: 'rgba(251,191,36,0.18)' },
+  general: { fg: '#92400E', border: '#D99A06', bg: 'rgba(251,191,36,0.18)' },
   icons: {
     gem: ['#EC4899', '#FBCFE8'],
     hourglass: ['#A78BFA', '#EDE9FE'],
@@ -217,7 +232,7 @@ export const blue: Palette = {
   emeraldDeep: blueSpec.successEdge,
   goldDeep: blueSpec.goldText,
   redstone: blueSpec.danger,
-  redstoneDeep: '#7A2A1E',
+  redstoneDeep: blueSpec.dangerEdge,
   diamond: blueSpec.primary,
   diamondDeep: blueSpec.primaryEdge,
   enchanted: blueSpec.barTime,
@@ -247,15 +262,39 @@ export const pink: Palette = {
   emeraldDeep: pinkSpec.successEdge,
   goldDeep: pinkSpec.goldText,
   redstone: pinkSpec.danger,
-  redstoneDeep: '#9F1239',
+  redstoneDeep: pinkSpec.dangerEdge,
   diamond: pinkSpec.primary,
   diamondDeep: pinkSpec.primaryEdge,
-  enchanted: '#8B5CF6',
-  enchantedDeep: '#6D28D9',
+  enchanted: '#6D28D9',
+  enchantedDeep: '#5B21B6',
   overlayScrim: 'rgba(255, 248, 252, 0.95)',
 };
 
 export const themes = { blue, pink };
+
+function luminance(hex: string): number {
+  const h = hex.replace('#', '');
+  const ch = [0, 2, 4].map((i) => {
+    const v = parseInt(h.slice(i, i + 2), 16) / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+}
+
+/** Contrast ratio between two #RRGGBB colors (WCAG 2.x). */
+export function contrastRatio(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/**
+ * Text color for a label on a solid `bg` fill: white or a near-black ink,
+ * whichever reads better. Non-hex colors (rgba, names) fall back to white.
+ */
+export function readableInk(bg: string): string {
+  if (!/^#[0-9a-f]{6}$/i.test(bg)) return '#FFFFFF';
+  return contrastRatio('#FFFFFF', bg) >= contrastRatio('#04132B', bg) ? '#FFFFFF' : '#04132B';
+}
 
 export const fonts = {
   // Chakra Petch: crisp geometric tech-game HUD face for headings, numbers,

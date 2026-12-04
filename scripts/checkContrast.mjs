@@ -1,77 +1,53 @@
 /**
- * Contrast gate for both themes (WCAG):
- * - body text on surfaces: >= 4.5 (textMuted is small helper text: >= 3.5)
- * - accent colors used as bold/large values on surfaces: >= 3
- * - onAccent (button/badge text) on accent fills: >= 4.5
+ * Contrast gate for both HUD themes (WCAG 2.x, normal-size text = 4.5).
  *
- * Reads the theme objects straight from src/theme/pixelDarkTheme.ts.
+ * - Text tokens (text, textHeading, textMuted, goldText, successText, danger,
+ *   enchanted, levelText) on every surface they are placed on.
+ * - Each HudButton variant's label on its fill.
+ * - Nav active label on its pill.
+ *
+ * Reads the palettes from src/theme/hudTheme.ts directly: Node 22.18+/24
+ * strips TypeScript types natively, so no build step is needed.
  * Exits non-zero when any pair fails, printing the offenders.
  */
 
-import { createRequire } from 'node:module';
-const require = createRequire(import.meta.url);
+import { themes, contrastRatio } from '../src/theme/hudTheme.ts';
 
-// The theme file is TypeScript; strip types with a tiny transform via ts-node
-// is overkill — instead re-declare the two objects by importing the compiled
-// source through a regex-free eval of the file with types removed.
-import { readFileSync } from 'node:fs';
-const raw = readFileSync(new URL('../src/theme/pixelDarkTheme.ts', import.meta.url), 'utf8');
-// Remove TS-only syntax: interface blocks (through their closing brace at
-// column 0), type annotations on the exported consts.
-const withoutInterfaces = raw.replace(/export interface[\s\S]*?\r?\n}\r?\n/g, '');
-let js = withoutInterfaces
-  .replace(/: AppTheme(?=\s*=\s*\{)/g, '')
-  .replace(/export const /g, 'const ');
-const { PixelDarkTheme, PixelPinkTheme } = new Function(`${js}; return { PixelDarkTheme, PixelPinkTheme };`)();
+const MIN_TEXT = 4.5;
 
-function luminance(hex) {
-  const h = hex.replace('#', '');
-  const rgb = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255)
-    .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-  return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
-}
-
-function contrast(fg, bg) {
-  const l1 = luminance(fg);
-  const l2 = luminance(bg);
-  const [hi, lo] = l1 > l2 ? [l1, l2] : [l2, l1];
-  return (hi + 0.05) / (lo + 0.05);
+/** Resolve '#RRGGBB' or 'rgba(r,g,b,a)' over an opaque base to '#RRGGBB'. */
+function solid(color, base) {
+  const m = color.match(/^rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([\d.]+)\s*\)$/);
+  if (!m) return color;
+  const b = [1, 3, 5].map((i) => parseInt(base.slice(i, i + 2), 16));
+  const a = Number(m[4]);
+  const mixed = [1, 2, 3].map((i, k) => Math.round(Number(m[i]) * a + b[k] * (1 - a)));
+  return '#' + mixed.map((v) => v.toString(16).padStart(2, '0')).join('');
 }
 
 const failures = [];
-const check = (theme, label, fg, bg, min) => {
-  const ratio = contrast(fg, bg);
-  if (ratio < min) {
-    failures.push(`${theme.name}: ${label} — ${fg} on ${bg} = ${ratio.toFixed(2)} (min ${min})`);
-  }
+const check = (theme, label, fg, bg, min = MIN_TEXT) => {
+  const ratio = contrastRatio(fg, bg);
+  if (ratio < min) failures.push(`${theme.name}: ${label} — ${fg} on ${bg} = ${ratio.toFixed(2)} (min ${min})`);
 };
 
-for (const theme of [PixelDarkTheme, PixelPinkTheme]) {
-  const c = theme.colors;
-  const surfaces = { canvas: c.canvas, cardSurface: c.cardSurface, slotSurface: c.slotSurface };
+for (const t of Object.values(themes)) {
+  const surfaces = { panel: t.panel, panelInner: t.panelInner, slot: t.slot, bgTop: t.bgTop, navBg: t.navBg };
+  const textTokens = ['text', 'textHeading', 'textMuted', 'goldText', 'successText', 'danger', 'enchanted', 'levelText'];
 
   for (const [surfaceName, surface] of Object.entries(surfaces)) {
-    check(theme, `textPrimary on ${surfaceName}`, c.textPrimary, surface, 4.5);
-    check(theme, `textSecondary on ${surfaceName}`, c.textSecondary, surface, 4.5);
-    check(theme, `textMuted on ${surfaceName}`, c.textMuted, surface, 3.5);
-    for (const accent of ['gold', 'diamond', 'emerald', 'redstone', 'enchanted']) {
-      check(theme, `${accent} on ${surfaceName}`, c[accent], surface, 3);
-      check(theme, `onAccent on ${accent}`, c.onAccent, c[accent], 4.5);
-    }
+    for (const token of textTokens) check(t, `${token} on ${surfaceName}`, t[token], surface);
   }
 
-  // Text on tinted accent fills (badges, bubbles, completed cells, overtime
-  // rows). Allowed there: body/caption text in textPrimary (4.5) and bold
-  // accent labels (3.0 large-text threshold). textSecondary and textMuted do
-  // NOT pass on tints (e.g. textMuted on redstoneTint is 3.50 dark / 4.37
-  // pink), so captions placed on a tint must override their color to
-  // textPrimary.
-  const tints = { emeraldTint: 'emerald', diamondTint: 'diamond', enchantedTint: 'enchanted' };
-  for (const [tintName, accentName] of Object.entries(tints)) {
-    check(theme, 'textPrimary on ' + tintName, c.textPrimary, c[tintName], 4.5);
-    check(theme, accentName + ' (bold label) on ' + tintName, c[accentName], c[tintName], 3);
-  }
-  check(theme, 'textPrimary on redstoneTint', c.textPrimary, c.redstoneTint, 4.5);
+  // HudButton variants (see src/components/hud.tsx). goldBg is translucent: drawn over a panel.
+  check(t, 'verify button label', t.successInk, t.success);
+  check(t, 'primary button label', t.primaryInk, t.primary);
+  check(t, 'secondary button label', t.text, t.secondaryBg);
+  check(t, 'gold button label', t.goldText, solid(t.goldBg, t.panel));
+  check(t, 'danger button label', t.dangerInk, t.danger);
+  check(t, 'enchanted button label', t.enchantedInk, t.enchanted);
+
+  check(t, 'nav active label', t.navActiveFg, t.navActiveBg);
 }
 
 if (failures.length) {
@@ -79,4 +55,4 @@ if (failures.length) {
   for (const f of failures) console.error('  ' + f);
   process.exit(1);
 }
-console.log(`Contrast check passed for ${PixelDarkTheme.name} and ${PixelPinkTheme.name}.`);
+console.log(`Contrast check passed for ${Object.keys(themes).join(' and ')}.`);

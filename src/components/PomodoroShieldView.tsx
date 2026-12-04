@@ -411,7 +411,7 @@ export function PomodoroShieldView({
           <PixelSlot>
             <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: theme.spacing.xs }}>
               <PixelCoin size={18} style={{ marginRight: theme.spacing.xs }} />
-              <Text style={[hudLabelText, { color: theme.gold }]}>
+              <Text style={[hudLabelText, { color: theme.goldText }]}>
                 EARN +5 COINS EVERY 30 MIN COMPLETED
               </Text>
             </View>
@@ -431,7 +431,7 @@ export function PomodoroShieldView({
         <PixelCard icon="controller" title="GAME TIME BANK" badge="PLAYTIME" badgeColor={theme.gold}>
           <PixelSlot>
             <Text style={hudLabelText}>UNLOCKED BALANCE</Text>
-            <Text style={[hudValueText, { color: theme.gold }]}>
+            <Text style={[hudValueText, { color: theme.goldText }]}>
               {formatClock(unlockedSeconds)} UNLOCKED
             </Text>
             <Text style={[captionText, { color: theme.textMuted, marginTop: 2 }]}>
@@ -545,7 +545,7 @@ export function PomodoroShieldView({
                     >
                       <Text style={hudTitleText}>-</Text>
                     </Pressable>
-                    <Text style={[hudTitleText, { width: 42, textAlign: 'center', color: theme.gold }]}>
+                    <Text style={[hudTitleText, { width: 42, textAlign: 'center', color: theme.goldText }]}>
                       {row.value}
                     </Text>
                     <Pressable
@@ -572,7 +572,7 @@ export function PomodoroShieldView({
           <PixelSlot>
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
               <PixelCoin size={14} style={{ marginRight: 5 }} />
-              <Text style={[captionText, { color: potentialCoins > 0 ? theme.gold : theme.textMuted }]}>
+              <Text style={[captionText, { color: potentialCoins > 0 ? theme.goldText : theme.textMuted }]}>
                 {potentialCoins > 0
                   ? `Completion reward: +${potentialCoins} gold coins`
                   : 'Reach at least 30 min total to earn +5 coins'}
@@ -848,7 +848,7 @@ export function PomodoroShieldView({
                     backgroundColor: done ? theme.emeraldDeep : theme.slotSurface,
                   }}
                 >
-                  <Text style={[hudLabelText, { color: done ? theme.emerald : current ? theme.gold : theme.textMuted }]}>
+                  <Text style={[hudLabelText, { color: done ? theme.successText : current ? theme.goldText : theme.textMuted }]}>
                     R{rNum}
                   </Text>
                 </View>
@@ -899,7 +899,7 @@ export function PomodoroShieldView({
             }}
           >
             <Text style={captionText}>SCREEN AWAKE</Text>
-            <Text style={[hudLabelText, { color: keepScreenOn ? theme.gold : theme.textMuted }]}>
+            <Text style={[hudLabelText, { color: keepScreenOn ? theme.goldText : theme.textMuted }]}>
               {keepScreenOn ? 'ON' : 'OFF (SAFE TO LOCK)'}
             </Text>
           </Pressable>
@@ -934,7 +934,7 @@ export function PomodoroShieldView({
           <PixelSlot>
             <View style={{ alignItems: 'center', paddingVertical: theme.spacing.md }}>
               <PixelCoin size={36} style={{ marginBottom: theme.spacing.sm }} />
-              <Text style={[hudValueText, { color: theme.gold, textAlign: 'center' }]}>
+              <Text style={[hudValueText, { color: theme.goldText, textAlign: 'center' }]}>
                 {completedCoins > 0 ? `+${completedCoins} GOLD COINS EARNED!` : 'SESSION COMPLETE!'}
               </Text>
               <Text style={[captionText, { color: theme.textSecondary, marginTop: theme.spacing.xs, textAlign: 'center' }]}>
@@ -965,7 +965,7 @@ export function PomodoroShieldView({
     <View>
       <PixelCard icon="controller" title="GAME TIME ACTIVE" badge="PLAYING" badgeColor={theme.gold}>
         <View style={{ alignItems: 'center', paddingVertical: theme.spacing.lg }}>
-          <Text style={{ fontFamily: theme.typography.mono, fontSize: 54, fontWeight: '700', color: theme.gold }}>
+          <Text style={{ fontFamily: theme.typography.mono, fontSize: 54, fontWeight: '700', color: theme.goldText }}>
             {formatClock(gameRemainingSeconds)}
           </Text>
           <Text style={[captionText, { color: theme.textSecondary, marginTop: theme.spacing.xs, textAlign: 'center' }]}>

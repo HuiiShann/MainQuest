@@ -152,10 +152,10 @@ export function PixelChest({ tier, status, size = 32 }: PixelChestProps) {
         <PixelSprite rows={rows} palette={TIER_PALETTES[tier]} cellSize={cellSize} />
       </View>
       {claimed ? (
-        <Text style={[hudLabelText, { color: theme.emerald, marginTop: 1 }]}>✓</Text>
+        <Text style={[hudLabelText, { color: theme.successText, marginTop: 1 }]}>✓</Text>
       ) : null}
       {ready ? (
-        <Text style={[hudLabelText, { color: theme.gold, marginTop: 1 }]}>CLAIM</Text>
+        <Text style={[hudLabelText, { color: theme.goldText, marginTop: 1 }]}>CLAIM</Text>
       ) : null}
     </View>
   );

@@ -206,7 +206,7 @@ export function ChildQuickActions() {
                       maxWidth: '85%',
                     }}
                   >
-                    <Text style={[hudLabelText, { color: msg.role === 'kid' ? theme.gold : theme.enchanted, marginBottom: 2 }]}>
+                    <Text style={[hudLabelText, { color: msg.role === 'kid' ? theme.goldText : theme.enchanted, marginBottom: 2 }]}>
                       {msg.role === 'kid' ? 'YOU' : 'MENTOR'}
                     </Text>
                     <Text style={[bodyText, { color: theme.textPrimary }]}>{msg.text}</Text>

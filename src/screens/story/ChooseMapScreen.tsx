@@ -13,6 +13,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { PixelButton } from '../../components/PixelCard';
 import { FantasyMapColors as C } from '../../theme/storyMapTheme';
+import { fonts } from '../../theme/hudTheme';
 import { AutumnTree, MossBush, Pond, PlayerAvatar } from '../../components/story/FantasyMapSprites';
 import { SubjectMap } from '../../types/story';
 import { deleteSubjectMap, loadStoryData } from '../../services/storyService';
@@ -65,10 +66,10 @@ function DownloadingOverlay({ progress, statusText, failed }: { progress: number
         })}
         <View style={{ position: 'absolute', left: 24, top: 24, width: 16, height: 16, borderRadius: 8, backgroundColor: failed ? C.bossRed : C.pathCream, borderWidth: 2, borderColor: C.umberOutline }} />
       </View>
-      <Text style={{ fontFamily: 'monospace', fontSize: 16, fontWeight: '700', color: failed ? C.bossRed : C.pathCream }}>
+      <Text style={{ fontFamily: fonts.px, fontSize: 16, fontWeight: '700', color: failed ? C.bossRed : C.pathCream }}>
         {failed ? '✗' : `${Math.round(progress)}%`}
       </Text>
-      <Text style={{ fontFamily: 'monospace', fontSize: 10, color: C.pathCream, textAlign: 'center', paddingHorizontal: 8 }} numberOfLines={4}>
+      <Text style={{ fontFamily: fonts.px, fontSize: 10, color: C.pathCream, textAlign: 'center', paddingHorizontal: 8 }} numberOfLines={4}>
         {statusText}
       </Text>
     </View>
@@ -235,7 +236,7 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
       {/* Header banner + plus button (parchment plaque) */}
       <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 64, paddingHorizontal: 16 }}>
         <View style={{ flex: 1, backgroundColor: C.parchment, borderWidth: 4, borderColor: C.umberOutline, paddingVertical: 12, alignItems: 'center' }}>
-          <Text style={{ fontFamily: 'monospace', fontSize: 22, fontWeight: '700', color: C.signText, letterSpacing: 2 }}>
+          <Text style={{ fontFamily: fonts.px, fontSize: 22, fontWeight: '700', color: C.signText, letterSpacing: 2 }}>
             CHOOSE MAP
           </Text>
         </View>
@@ -252,7 +253,7 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
             justifyContent: 'center',
           }}
         >
-          <Text style={{ fontFamily: 'monospace', fontSize: 26, fontWeight: '700', color: C.signText }}>+</Text>
+          <Text style={{ fontFamily: fonts.px, fontSize: 26, fontWeight: '700', color: C.signText }}>+</Text>
         </Pressable>
       </View>
 
@@ -299,7 +300,7 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
                 >
                   <Text
                     style={{
-                      fontFamily: 'monospace',
+                      fontFamily: fonts.px,
                       fontSize: 13,
                       fontWeight: '700',
                       color: job.status === 'error' ? C.pathCream : C.signText,
@@ -335,7 +336,7 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
                       <PlayerAvatar size={30} />
                     </View>
                     <View style={{ backgroundColor: 'rgba(59,34,22,0.35)', paddingVertical: 3, paddingHorizontal: 8 }}>
-                      <Text style={{ fontFamily: 'monospace', fontSize: 11, fontWeight: '700', color: C.pathCream }}>
+                      <Text style={{ fontFamily: fonts.px, fontSize: 11, fontWeight: '700', color: C.pathCream }}>
                         {done}/{map.chapters.length} 👑
                       </Text>
                     </View>
@@ -358,11 +359,11 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
                       justifyContent: 'center',
                     }}
                   >
-                    <Text style={{ fontFamily: 'monospace', fontSize: 15, fontWeight: '700', color: C.signText, letterSpacing: -1 }}>⋮</Text>
+                    <Text style={{ fontFamily: fonts.px, fontSize: 15, fontWeight: '700', color: C.signText, letterSpacing: -1 }}>⋮</Text>
                   </Pressable>
                 </View>
                 <View style={{ backgroundColor: C.parchment, borderWidth: 3, borderColor: C.umberOutline, paddingVertical: 5, alignItems: 'center' }}>
-                  <Text style={{ fontFamily: 'monospace', fontSize: 14, fontWeight: '700', color: C.signText }} numberOfLines={1}>
+                  <Text style={{ fontFamily: fonts.px, fontSize: 14, fontWeight: '700', color: C.signText }} numberOfLines={1}>
                     {map.subject}
                   </Text>
                 </View>
@@ -376,7 +377,7 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
       <Modal visible={sheet.visible} transparent animationType="slide">
         <View style={{ flex: 1, backgroundColor: 'rgba(20,10,4,0.9)', justifyContent: 'flex-end' }}>
           <View style={{ backgroundColor: C.parchment, borderWidth: 4, borderColor: C.umberOutline, padding: 16 }}>
-            <Text style={{ fontFamily: 'monospace', fontSize: 16, fontWeight: '700', color: C.signText, marginBottom: 10 }}>
+            <Text style={{ fontFamily: fonts.px, fontSize: 16, fontWeight: '700', color: C.signText, marginBottom: 10 }}>
               {sheet.mapId ? '➕ ADD CHAPTERS TO MAP' : '🗺 NEW SUBJECT MAP'}
             </Text>
             {!sheet.mapId ? (
@@ -386,7 +387,7 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
                 placeholder="Subject name (e.g. Chinese)"
                 placeholderTextColor={C.timberDeep}
                 style={{
-                  fontFamily: 'monospace',
+                  fontFamily: fonts.px,
                   fontSize: 14,
                   backgroundColor: '#FFF7E6',
                   borderWidth: 3,
@@ -404,7 +405,7 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
               placeholder="Paste textbook chapter content here..."
               placeholderTextColor={C.timberDeep}
               style={{
-                fontFamily: 'monospace',
+                fontFamily: fonts.px,
                 fontSize: 13,
                 minHeight: 80,
                 textAlignVertical: 'top',
@@ -424,8 +425,8 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
                 <PixelButton label="📷 SNAP PAGE" onPress={snapPhoto} color={C.timber} textStyle={{ color: C.signText }} style={{ marginBottom: 0 }} />
               </View>
             </View>
-            {pdfInfo ? <Text style={{ fontFamily: 'monospace', fontSize: 12, color: C.signText, marginBottom: 6 }}>📄 {pdfInfo.description}</Text> : null}
-            {photoBase64 ? <Text style={{ fontFamily: 'monospace', fontSize: 12, color: C.signText, marginBottom: 6 }}>📷 Textbook photo attached</Text> : null}
+            {pdfInfo ? <Text style={{ fontFamily: fonts.px, fontSize: 12, color: C.signText, marginBottom: 6 }}>📄 {pdfInfo.description}</Text> : null}
+            {photoBase64 ? <Text style={{ fontFamily: fonts.px, fontSize: 12, color: C.signText, marginBottom: 6 }}>📷 Textbook photo attached</Text> : null}
             <View style={{ flexDirection: 'row' }}>
               <View style={{ flex: 1, marginRight: 6 }}>
                 <PixelButton
