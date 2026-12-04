@@ -2,14 +2,18 @@ import React, { useEffect, useState } from 'react';
 import { Animated, LayoutChangeEvent, Pressable, StyleProp, Text, View, ViewStyle } from 'react-native';
 import Svg, { Path, Polygon } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
-import { colors, fonts, type } from '../theme/hudTheme';
+import { fonts } from '../theme/hudTheme';
+import { useAppTheme } from '../theme/ThemeContext';
 
 /** Screen background: wrap every screen in this. */
-export const HudScreen = ({ children }: { children: React.ReactNode }) => (
-  <LinearGradient colors={[colors.bgTop, colors.bgBottom]} style={{ flex: 1 }}>
-    {children}
-  </LinearGradient>
-);
+export const HudScreen = ({ children }: { children: React.ReactNode }) => {
+  const theme = useAppTheme();
+  return (
+    <LinearGradient colors={[theme.bgTop, theme.bgBottom]} style={{ flex: 1 }}>
+      {children}
+    </LinearGradient>
+  );
+};
 
 /** Notched (corner-cut) polygon points with an optional inset. */
 function notch(w: number, h: number, c: number, inset = 0): string {
@@ -30,6 +34,7 @@ export const Panel = ({
   style?: StyleProp<ViewStyle>;
   padding?: number;
 }) => {
+  const theme = useAppTheme();
   const [size, setSize] = useState({ w: 0, h: 0 });
   const onLayout = (e: LayoutChangeEvent) =>
     setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height });
@@ -42,9 +47,9 @@ export const Panel = ({
           style={{ position: 'absolute', left: 0, top: 0 }}
           pointerEvents="none"
         >
-          <Polygon points={notch(size.w, size.h, 7, 1)} fill={colors.panel} stroke={colors.border} strokeWidth={2} />
-          <Polygon points={notch(size.w, size.h, 6, 3.5)} fill="none" stroke={colors.panelDeep} strokeWidth={2} />
-          <Path d={`M10 5 H${size.w - 10}`} stroke="rgba(130,180,255,0.10)" strokeWidth={3} />
+          <Polygon points={notch(size.w, size.h, 7, 1)} fill={theme.panel} stroke={theme.border} strokeWidth={2} />
+          <Polygon points={notch(size.w, size.h, 6, 3.5)} fill="none" stroke={theme.panelInner} strokeWidth={2} />
+          <Path d={`M10 5 H${size.w - 10}`} stroke={theme.bevel} strokeWidth={3} />
         </Svg>
       )}
       {children}
@@ -61,30 +66,34 @@ export const Slot = ({
   children?: React.ReactNode;
   size?: number;
   style?: StyleProp<ViewStyle>;
-}) => (
-  <View
-    style={[
-      {
-        width: size,
-        height: size,
-        borderRadius: 7,
-        backgroundColor: colors.slot,
-        borderWidth: 2,
-        borderColor: colors.border,
-        borderBottomWidth: 4,
-        borderBottomColor: '#1D3A75',
-        alignItems: 'center',
-        justifyContent: 'center',
-      },
-      style,
-    ]}
-  >
-    {children}
-  </View>
-);
+}) => {
+  const theme = useAppTheme();
+  return (
+    <View
+      style={[
+        {
+          width: size,
+          height: size,
+          borderRadius: 7,
+          backgroundColor: theme.slot,
+          borderWidth: 2,
+          borderColor: theme.border,
+          borderBottomWidth: 4,
+          borderBottomColor: theme.slotEdge,
+          alignItems: 'center',
+          justifyContent: 'center',
+        },
+        style,
+      ]}
+    >
+      {children}
+    </View>
+  );
+};
 
 /** Segmented progress bar (10px tall, tick every 9px). Fills once on mount. */
 export const HudBar = ({ value, color, max }: { value: number; color: string; max?: number }) => {
+  const theme = useAppTheme();
   const ratio = max && max > 0 ? value / max : value;
   const [w, setW] = useState(0);
   const [anim] = useState(() => new Animated.Value(0));
@@ -101,9 +110,9 @@ export const HudBar = ({ value, color, max }: { value: number; color: string; ma
       onLayout={(e) => setW(e.nativeEvent.layout.width)}
       style={{
         height: 10,
-        backgroundColor: colors.barTrack,
+        backgroundColor: theme.barTrack,
         borderWidth: 2,
-        borderColor: colors.barBorder,
+        borderColor: theme.barBorder,
         borderRadius: 3,
         overflow: 'hidden',
       }}
@@ -118,14 +127,14 @@ export const HudBar = ({ value, color, max }: { value: number; color: string; ma
       {Array.from({ length: Math.floor(inner / 9) }).map((_, i) => (
         <View
           key={i}
-          style={{ position: 'absolute', top: 0, bottom: 0, left: 7 + i * 9, width: 2, backgroundColor: colors.barTrack }}
+          style={{ position: 'absolute', top: 0, bottom: 0, left: 7 + i * 9, width: 2, backgroundColor: theme.barTrack }}
         />
       ))}
     </View>
   );
 };
 
-/** Subject / status chip. Pass a subject tone from theme (colors.math etc.). */
+/** Subject / status chip. Pass a subject tone from the active theme. */
 export const Chip = ({ label, tone }: { label: string; tone: { fg: string; border: string; bg: string } }) => (
   <View
     style={{
@@ -143,14 +152,6 @@ export const Chip = ({ label, tone }: { label: string; tone: { fg: string; borde
 
 /** Button variants by importance. Every variant gets a full 4-sided outline. */
 export type HudButtonVariant = 'verify' | 'primary' | 'secondary' | 'gold';
-const V: Record<HudButtonVariant, { bg: string; edge: string; fg: string; border: string }> = {
-  // Crisp white text on emerald — the old emeraldInk dark-on-green was low
-  // contrast and hard to read on small buttons.
-  verify: { bg: colors.emerald, edge: colors.emeraldDark, fg: '#FFFFFF', border: colors.emeraldDark },
-  primary: { bg: colors.cyan, edge: '#0369A1', fg: '#04132B', border: '#0369A1' },
-  secondary: { bg: '#0A1534', edge: '#050B1E', fg: colors.text, border: colors.border },
-  gold: { bg: 'rgba(251,191,36,0.12)', edge: '#6B4E08', fg: colors.goldText, border: '#B8860B' },
-};
 
 /**
  * Chunky button with a single crisp 2px outline on all four sides — no extra
@@ -171,6 +172,13 @@ export const HudButton = ({
   style?: StyleProp<ViewStyle>;
   disabled?: boolean;
 }) => {
+  const theme = useAppTheme();
+  const V: Record<HudButtonVariant, { bg: string; edge: string; fg: string; border?: string }> = {
+    verify: { bg: theme.success, edge: theme.successEdge, fg: theme.successInk },
+    primary: { bg: theme.primary, edge: theme.primaryEdge, fg: theme.primaryInk },
+    secondary: { bg: theme.secondaryBg, edge: theme.secondaryEdge, fg: theme.text, border: theme.border },
+    gold: { bg: theme.goldBg, edge: theme.goldEdge, fg: theme.goldText, border: theme.goldBorder },
+  };
   const v = V[variant];
   return (
     <Pressable
@@ -199,7 +207,7 @@ export const HudButton = ({
         >
           {icon}
           <Text
-            style={[type.button, { color: v.fg }]}
+            style={[{ fontFamily: fonts.px, fontSize: 14 }, { color: v.fg }]}
             numberOfLines={1}
             adjustsFontSizeToFit
           >
@@ -220,54 +228,60 @@ export const HudNav = ({
   items: { key: string; label: string; icon: (c: string) => React.ReactNode }[];
   active: string;
   onChange: (k: string) => void;
-}) => (
-  <View
-    style={{
-      flexDirection: 'row',
-      gap: 2,
-      backgroundColor: colors.panelDeep,
-      borderTopWidth: 2,
-      borderTopColor: colors.border,
-      paddingHorizontal: 6,
-      paddingTop: 6,
-      paddingBottom: 14,
-    }}
-  >
-    {items.map((it) => {
-      const on = it.key === active;
-      const c = on ? colors.cyanLight : colors.textMuted;
-      return (
-        <Pressable
-          key={it.key}
-          onPress={() => onChange(it.key)}
-          accessibilityRole="button"
-          accessibilityLabel={it.label}
-          style={{
-            flex: 1,
-            minHeight: 56,
-            borderRadius: 8,
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 3,
-            backgroundColor: on ? colors.navActiveBg : 'transparent',
-            borderWidth: on ? 2 : 0,
-            borderColor: colors.border,
-          }}
-        >
-          {it.icon(c)}
-          <Text style={[type.nav, { color: c }]}>{it.label}</Text>
-        </Pressable>
-      );
-    })}
-  </View>
-);
+}) => {
+  const theme = useAppTheme();
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        gap: 2,
+        backgroundColor: theme.navBg,
+        borderTopWidth: 2,
+        borderTopColor: theme.border,
+        paddingHorizontal: 6,
+        paddingTop: 6,
+        paddingBottom: 14,
+      }}
+    >
+      {items.map((it) => {
+        const on = it.key === active;
+        const c = on ? theme.navActiveFg : theme.textMuted;
+        return (
+          <Pressable
+            key={it.key}
+            onPress={() => onChange(it.key)}
+            accessibilityRole="button"
+            accessibilityLabel={it.label}
+            style={{
+              flex: 1,
+              minHeight: 56,
+              borderRadius: 8,
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 3,
+              backgroundColor: on ? theme.navActiveBg : 'transparent',
+              borderWidth: on ? 2 : 0,
+              borderColor: theme.border,
+            }}
+          >
+            {it.icon(c)}
+            <Text style={[{ fontFamily: fonts.px, fontSize: 11 }, { color: c }]}>{it.label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+};
 
 /** Recessed slot-style text input look (shared border/bg tokens). */
-export const inputSlotStyle: ViewStyle = {
-  backgroundColor: colors.slot,
-  borderWidth: 2,
-  borderColor: colors.border,
-  borderRadius: 8,
-  padding: 10,
-  marginBottom: 12,
+export const useInputSlotStyle = (): ViewStyle => {
+  const theme = useAppTheme();
+  return {
+    backgroundColor: theme.slot,
+    borderWidth: 2,
+    borderColor: theme.border,
+    borderRadius: 8,
+    padding: 10,
+    marginBottom: 12,
+  };
 };

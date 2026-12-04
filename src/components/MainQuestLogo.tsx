@@ -28,7 +28,7 @@ function PixelEmblem({ cellSize = 18 }: PixelEmblemProps) {
       if (Math.abs(col - half) > reach) continue;
       const lightEdge = row <= 1 && col <= half; // top-left facet highlight
       const darkEdge = row >= half + 2;
-      const color = lightEdge ? '#7FD4E8' : darkEdge ? theme.colors.diamondDeep : theme.colors.diamond;
+      const color = lightEdge ? theme.icons.gem[1] : darkEdge ? theme.diamondDeep : theme.diamond;
       cells.push({ key: `${row}-${col}`, color });
     }
   }
@@ -64,7 +64,7 @@ export function MainQuestLogo({ tagline = 'DEFEAT HOMEWORK · EARN PLAY' }: { ta
           fontSize: 28,
           fontWeight: '700',
           letterSpacing: 4,
-          color: theme.colors.textPrimary,
+          color: theme.textPrimary,
           marginTop: theme.spacing.lg,
         }}
       >

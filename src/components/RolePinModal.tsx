@@ -124,15 +124,15 @@ export function RolePinModal({
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
-      <View style={{ flex: 1, backgroundColor: theme.colors.overlayScrim, justifyContent: 'center', padding: theme.spacing.lg }}>
+      <View style={{ flex: 1, backgroundColor: theme.overlayScrim, justifyContent: 'center', padding: theme.spacing.lg }}>
         <View
           style={{
-            backgroundColor: theme.colors.cardSurface,
+            backgroundColor: theme.cardSurface,
             borderWidth: 2,
-            borderTopColor: theme.colors.cardHighlightBorder,
-            borderLeftColor: theme.colors.cardHighlightBorder,
-            borderBottomColor: theme.colors.cardShadowBorder,
-            borderRightColor: theme.colors.cardShadowBorder,
+            borderTopColor: theme.cardHighlightBorder,
+            borderLeftColor: theme.cardHighlightBorder,
+            borderBottomColor: theme.cardShadowBorder,
+            borderRightColor: theme.cardShadowBorder,
             padding: theme.spacing.lg,
           }}
         >
@@ -157,9 +157,9 @@ export function RolePinModal({
                       width: 18,
                       height: 18,
                       marginHorizontal: 6,
-                      backgroundColor: filled ? (showError ? theme.colors.redstone : theme.colors.gold) : 'transparent',
+                      backgroundColor: filled ? (showError ? theme.redstone : theme.gold) : 'transparent',
                       borderWidth: 2,
-                      borderColor: showError ? theme.colors.redstone : filled ? theme.colors.gold : theme.colors.outline,
+                      borderColor: showError ? theme.redstone : filled ? theme.gold : theme.outline,
                     }}
                   />
                 );
@@ -168,7 +168,7 @@ export function RolePinModal({
           </PixelSlot>
 
           {error ? (
-            <Text style={[hudLabelText, { color: theme.colors.redstone, textAlign: 'center', marginBottom: theme.spacing.sm }]}>
+            <Text style={[hudLabelText, { color: theme.redstone, textAlign: 'center', marginBottom: theme.spacing.sm }]}>
               {error}
             </Text>
           ) : null}
@@ -191,12 +191,12 @@ export function RolePinModal({
                         height: 56,
                         justifyContent: 'center',
                         alignItems: 'center',
-                        backgroundColor: isDigit ? theme.colors.slotSurface : theme.colors.cardSurface,
+                        backgroundColor: isDigit ? theme.slotSurface : theme.cardSurface,
                         borderWidth: 2,
-                        borderTopColor: theme.colors.slotHighlightBorder,
-                        borderLeftColor: theme.colors.slotHighlightBorder,
-                        borderBottomColor: theme.colors.slotShadowBorder,
-                        borderRightColor: theme.colors.slotShadowBorder,
+                        borderTopColor: theme.slotHighlightBorder,
+                        borderLeftColor: theme.slotHighlightBorder,
+                        borderBottomColor: theme.slotShadowBorder,
+                        borderRightColor: theme.slotShadowBorder,
                       }}
                     >
                       <Text
@@ -204,7 +204,7 @@ export function RolePinModal({
                           fontFamily: theme.typography.mono,
                           fontSize: 22,
                           fontWeight: '700',
-                          color: k.key === 'cancel' ? theme.colors.redstone : theme.colors.textPrimary,
+                          color: k.key === 'cancel' ? theme.redstone : theme.textPrimary,
                         }}
                       >
                         {k.label}

@@ -20,11 +20,11 @@ interface PixelNoticeModalProps {
 export function PixelNoticeModal({ visible, title, message, tone = 'info', onClose }: PixelNoticeModalProps) {
   const theme = useAppTheme();
   const { bodyText } = usePixelStyles();
-  const color = tone === 'success' ? theme.colors.emerald : tone === 'error' ? theme.colors.redstone : theme.colors.diamond;
+  const color = tone === 'success' ? theme.emerald : tone === 'error' ? theme.redstone : theme.diamond;
   const icon = tone === 'success' ? 'check' : tone === 'error' ? 'cross' : 'question_mark';
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: theme.colors.overlayScrim, justifyContent: 'center', padding: theme.spacing.lg }}>
+      <View style={{ flex: 1, backgroundColor: theme.overlayScrim, justifyContent: 'center', padding: theme.spacing.lg }}>
         <View style={{ width: '100%', maxWidth: 340, maxHeight: '90%', alignSelf: 'center' }}>
           <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}>
             <PixelCard icon={icon} title={title} style={{ marginBottom: 0 }}>

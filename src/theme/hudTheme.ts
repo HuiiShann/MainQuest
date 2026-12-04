@@ -1,80 +1,282 @@
 /**
- * Game HUD theme tokens — deep-blue sci-fi HUD design system.
- * All colors, fonts, sizes and spacing for the restyle live here; screens
- * and components import from this module (no hard-coded hex elsewhere).
+ * Game HUD theme tokens — two palettes (Deep Blue + Light Pink) sharing one
+ * token structure. All colors for the restyle live here; screens and
+ * components read them through ThemeContext (no hard-coded hex elsewhere).
+ * Deep Blue is the dark default; Light Pink is a light theme (dark text).
  */
 
-export const colors = {
+export type Tone = { fg: string; border: string; bg: string };
+export type IconPair = readonly [string, string]; // [main, highlight]
+
+/** Spec HUD tokens plus legacy AppTheme aliases so old components keep working. */
+export interface PaletteColors {
+  bgTop: string;
+  bgBottom: string;
+  panel: string;
+  panelInner: string;
+  bevel: string;
+  slot: string;
+  slotEdge: string;
+  border: string;
+  borderSoft: string;
+  barBorder: string;
+  barTrack: string;
+  text: string;
+  textHeading: string;
+  textMuted: string;
+  greeting: string;
+  primary: string;
+  primaryEdge: string;
+  primaryInk: string;
+  levelText: string;
+  barXp: string;
+  barQuests: string;
+  barTime: string;
+  barStreak: string;
+  success: string;
+  successEdge: string;
+  successInk: string;
+  gold: string;
+  goldText: string;
+  goldBg: string;
+  goldBorder: string;
+  goldEdge: string;
+  danger: string;
+  navBg: string;
+  navActiveBg: string;
+  navActiveFg: string;
+  secondaryBg: string;
+  secondaryEdge: string;
+  avatarBg: string;
+  avatarBorder: string;
+  math: Tone;
+  science: Tone;
+  english: Tone;
+  general: Tone;
+  icons: { gem: IconPair; hourglass: IconPair; flame: IconPair; coin: IconPair; book: IconPair; flask: IconPair; scroll: IconPair };
+
+  // ---- legacy AppTheme token names (map onto the HUD tokens above) ----
+  canvas: string;
+  cardSurface: string;
+  slotSurface: string;
+  cardHighlightBorder: string;
+  cardShadowBorder: string;
+  slotHighlightBorder: string;
+  slotShadowBorder: string;
+  outline: string;
+  textPrimary: string;
+  textSecondary: string;
+  onAccent: string;
+  emerald: string;
+  emeraldDeep: string;
+  goldDeep: string;
+  redstone: string;
+  redstoneDeep: string;
+  diamond: string;
+  diamondDeep: string;
+  enchanted: string;
+  enchantedDeep: string;
+  overlayScrim: string;
+}
+
+export type Palette = PaletteColors & {
+  name: 'blue' | 'pink';
+  label: string;
+  statusBar: 'light' | 'dark';
+};
+
+const blueSpec: Omit<PaletteColors, 'canvas' | 'cardSurface' | 'slotSurface' | 'cardHighlightBorder' | 'cardShadowBorder' | 'slotHighlightBorder' | 'slotShadowBorder' | 'outline' | 'textPrimary' | 'textSecondary' | 'onAccent' | 'emerald' | 'emeraldDeep' | 'goldDeep' | 'redstone' | 'redstoneDeep' | 'diamond' | 'diamondDeep' | 'enchanted' | 'enchantedDeep' | 'overlayScrim'> = {
   bgTop: '#0B1736',
   bgBottom: '#060C20',
   panel: '#0E1A38',
-  panelDeep: '#081028', // inner border line & nav bar
+  panelInner: '#081028',
+  bevel: 'rgba(130,180,255,0.10)',
   slot: '#091230',
-  slotDeep: '#050B1E',
+  slotEdge: '#1D3A75',
   border: '#2F57A3',
-  borderSoft: '#16295A', // dividers
+  borderSoft: '#16295A',
   barBorder: '#223F7C',
   barTrack: '#050B1E',
   text: '#E8EEFB',
   textHeading: '#CFE0FF',
   textMuted: '#9DB3DB',
-  white: '#FFFFFF',
-
-  cyan: '#38BDF8',
-  cyanLight: '#7DD3FC',
-  emerald: '#34D399',
-  emeraldDark: '#0B7A52',
-  emeraldInk: '#052313',
-  indigo: '#818CF8',
+  greeting: '#FFFFFF',
+  primary: '#38BDF8',
+  primaryEdge: '#0369A1',
+  primaryInk: '#04132B',
+  levelText: '#7DD3FC',
+  barXp: '#38BDF8',
+  barQuests: '#34D399',
+  barTime: '#818CF8',
+  barStreak: '#FBBF24',
+  success: '#34D399',
+  successEdge: '#0B7A52',
+  successInk: '#052313',
   gold: '#FBBF24',
   goldText: '#FCD34D',
+  goldBg: 'rgba(251,191,36,0.12)',
+  goldBorder: '#B8860B',
+  goldEdge: '#6B4E08',
   danger: '#F87171',
+  navBg: '#081028',
   navActiveBg: '#12296A',
+  navActiveFg: '#7DD3FC',
+  secondaryBg: '#0A1534',
+  secondaryEdge: '#050B1E',
   avatarBg: '#E9EDF5',
-
-  redstone: '#F87171',
-  redstoneDeep: '#7A2A1E',
-  diamond: '#38BDF8',
-  diamondDeep: '#0369A1',
-  enchanted: '#818CF8',
-  enchantedDeep: '#4C3F8F',
-  overlayScrim: 'rgba(4, 8, 22, 0.9)',
-  onAccent: '#04132B',
-
-  // subject tags: text / border / background
+  avatarBorder: '#38BDF8',
   math: { fg: '#7DD3FC', border: '#1E5B86', bg: 'rgba(56,189,248,0.10)' },
   science: { fg: '#6EE7B7', border: '#1B6B52', bg: 'rgba(16,185,129,0.10)' },
   english: { fg: '#C4B5FD', border: '#4C3F8F', bg: 'rgba(139,92,246,0.12)' },
   general: { fg: '#FCD34D', border: '#B8860B', bg: 'rgba(251,191,36,0.10)' },
-} as const;
+  icons: {
+    gem: ['#22D3EE', '#A5F3FC'],
+    hourglass: ['#818CF8', '#C7D2FE'],
+    flame: ['#FBBF24', '#FDE68A'],
+    coin: ['#F59E0B', '#FEF3C7'],
+    book: ['#38BDF8', '#E0F2FE'],
+    flask: ['#34D399', '#A7F3D0'],
+    scroll: ['#A78BFA', '#EDE9FE'],
+  },
+};
+
+const pinkSpec: Omit<PaletteColors, 'canvas' | 'cardSurface' | 'slotSurface' | 'cardHighlightBorder' | 'cardShadowBorder' | 'slotHighlightBorder' | 'slotShadowBorder' | 'outline' | 'textPrimary' | 'textSecondary' | 'onAccent' | 'emerald' | 'emeraldDeep' | 'goldDeep' | 'redstone' | 'redstoneDeep' | 'diamond' | 'diamondDeep' | 'enchanted' | 'enchantedDeep' | 'overlayScrim'> = {
+  bgTop: '#FFE6F2',
+  bgBottom: '#FFF8FC',
+  panel: '#FFFFFF',
+  panelInner: '#FFD3E8',
+  bevel: 'rgba(255,255,255,0.9)',
+  slot: '#FFE3F0',
+  slotEdge: '#F2A6CB',
+  border: '#E86AA6',
+  borderSoft: '#F6CFE2',
+  barBorder: '#E58AB7',
+  barTrack: '#FFE0EE',
+  text: '#4A1A3A',
+  textHeading: '#7A2459',
+  textMuted: '#8E5E7D',
+  greeting: '#4A1A3A',
+  primary: '#DB2777',
+  primaryEdge: '#9D174D',
+  primaryInk: '#FFFFFF',
+  levelText: '#BE185D',
+  barXp: '#EC4899',
+  barQuests: '#EC4899',
+  barTime: '#A78BFA',
+  barStreak: '#F59E0B',
+  success: '#34D399',
+  successEdge: '#1F9D70',
+  successInk: '#052313',
+  gold: '#F59E0B',
+  goldText: '#B45309',
+  goldBg: 'rgba(251,191,36,0.18)',
+  goldBorder: '#D99A06',
+  goldEdge: '#E0A82E',
+  danger: '#E11D48',
+  navBg: '#FFF0F7',
+  navActiveBg: '#FFD6EA',
+  navActiveFg: '#BE185D',
+  secondaryBg: '#FFF0F7',
+  secondaryEdge: '#F2A6CB',
+  avatarBg: '#F3EEF4',
+  avatarBorder: '#DB2777',
+  math: { fg: '#BE185D', border: '#F5A3C8', bg: 'rgba(236,72,153,0.10)' },
+  science: { fg: '#047857', border: '#86D8B8', bg: 'rgba(16,185,129,0.12)' },
+  english: { fg: '#6D28D9', border: '#C4B0F5', bg: 'rgba(139,92,246,0.10)' },
+  general: { fg: '#B45309', border: '#D99A06', bg: 'rgba(251,191,36,0.18)' },
+  icons: {
+    gem: ['#EC4899', '#FBCFE8'],
+    hourglass: ['#A78BFA', '#EDE9FE'],
+    flame: ['#F59E0B', '#FDE68A'],
+    coin: ['#F59E0B', '#FEF3C7'],
+    book: ['#F472B6', '#FCE7F3'],
+    flask: ['#10B981', '#A7F3D0'],
+    scroll: ['#8B5CF6', '#EDE9FE'],
+  },
+};
+
+/** Deep Blue — the dark reference look (default). */
+export const blue: Palette = {
+  ...blueSpec,
+  name: 'blue',
+  label: 'Deep Blue',
+  statusBar: 'light',
+  // legacy aliases
+  canvas: blueSpec.bgTop,
+  cardSurface: blueSpec.panel,
+  slotSurface: blueSpec.slot,
+  cardHighlightBorder: blueSpec.border,
+  cardShadowBorder: blueSpec.panelInner,
+  slotHighlightBorder: blueSpec.border,
+  slotShadowBorder: blueSpec.slotEdge,
+  outline: blueSpec.border,
+  textPrimary: blueSpec.text,
+  textSecondary: blueSpec.textHeading,
+  onAccent: blueSpec.primaryInk,
+  emerald: blueSpec.success,
+  emeraldDeep: blueSpec.successEdge,
+  goldDeep: blueSpec.goldText,
+  redstone: blueSpec.danger,
+  redstoneDeep: '#7A2A1E',
+  diamond: blueSpec.primary,
+  diamondDeep: blueSpec.primaryEdge,
+  enchanted: blueSpec.barTime,
+  enchantedDeep: '#4C3F8F',
+  overlayScrim: 'rgba(4, 8, 22, 0.9)',
+};
+
+/** Light Pink — light theme: light panels, dark text. */
+export const pink: Palette = {
+  ...pinkSpec,
+  name: 'pink',
+  label: 'Light Pink',
+  statusBar: 'dark',
+  // legacy aliases
+  canvas: pinkSpec.bgTop,
+  cardSurface: pinkSpec.panel,
+  slotSurface: pinkSpec.slot,
+  cardHighlightBorder: pinkSpec.border,
+  cardShadowBorder: pinkSpec.panelInner,
+  slotHighlightBorder: pinkSpec.border,
+  slotShadowBorder: pinkSpec.slotEdge,
+  outline: pinkSpec.border,
+  textPrimary: pinkSpec.text,
+  textSecondary: pinkSpec.textHeading,
+  onAccent: pinkSpec.primaryInk,
+  emerald: pinkSpec.success,
+  emeraldDeep: pinkSpec.successEdge,
+  goldDeep: pinkSpec.goldText,
+  redstone: pinkSpec.danger,
+  redstoneDeep: '#9F1239',
+  diamond: pinkSpec.primary,
+  diamondDeep: pinkSpec.primaryEdge,
+  enchanted: '#8B5CF6',
+  enchantedDeep: '#6D28D9',
+  overlayScrim: 'rgba(255, 248, 252, 0.95)',
+};
+
+export const themes = { blue, pink };
 
 export const fonts = {
-  // Chakra Petch: crisp game-tech face for HUD headings/numbers/labels —
-  // far more legible than a bitmap-style pixel font at small sizes.
-  px: 'ChakraPetch_500Medium',
-  pxBold: 'ChakraPetch_600SemiBold',
+  // Pixelify Sans: HUD face for headings, numbers, level text, chips,
+  // buttons and nav labels. Inter for everything a parent reads.
+  px: 'PixelifySans_600SemiBold',
+  pxBold: 'PixelifySans_700Bold',
   body: 'Inter_400Regular',
   bodyMedium: 'Inter_500Medium',
   bodySemi: 'Inter_600SemiBold',
 } as const;
 
-export const type = {
-  greeting: { fontFamily: fonts.pxBold, fontSize: 22, color: colors.white },
-  sectionTitle: {
-    fontFamily: fonts.pxBold,
-    fontSize: 14,
-    letterSpacing: 0.6,
-    textTransform: 'uppercase' as const,
-    color: colors.textHeading,
-  },
-  statNumber: { fontFamily: fonts.pxBold, fontSize: 22, lineHeight: 24, color: colors.text },
-  level: { fontFamily: fonts.pxBold, fontSize: 18, color: colors.cyanLight },
-  coins: { fontFamily: fonts.pxBold, fontSize: 13, color: colors.goldText },
-  muted: { fontFamily: fonts.body, fontSize: 12, color: colors.textMuted },
-  questTitle: { fontFamily: fonts.bodySemi, fontSize: 15, color: colors.text },
-  // Action buttons read as body text — Inter 600 for maximum legibility.
-  button: { fontFamily: 'Inter_600SemiBold', fontSize: 14 },
+export const makeType = (t: Palette) => ({
+  greeting: { fontFamily: fonts.pxBold, fontSize: 24, color: t.greeting },
+  sectionTitle: { fontFamily: fonts.px, fontSize: 15, letterSpacing: 0.6, textTransform: 'uppercase' as const, color: t.textHeading },
+  statNumber: { fontFamily: fonts.pxBold, fontSize: 24, lineHeight: 24, color: t.text },
+  level: { fontFamily: fonts.pxBold, fontSize: 20, color: t.levelText },
+  coins: { fontFamily: fonts.px, fontSize: 13, color: t.goldText },
+  muted: { fontFamily: fonts.body, fontSize: 12, color: t.textMuted },
+  questTitle: { fontFamily: fonts.bodySemi, fontSize: 15, color: t.text },
+  button: { fontFamily: fonts.px, fontSize: 14 },
   nav: { fontFamily: fonts.px, fontSize: 11 },
-} as const;
+});
 
 export const space = { screenX: 14, gap: 12, panelPad: 14 } as const;

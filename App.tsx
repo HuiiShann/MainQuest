@@ -8,10 +8,10 @@ import {
   Inter_600SemiBold,
 } from '@expo-google-fonts/inter';
 import {
-  ChakraPetch_400Regular,
-  ChakraPetch_500Medium,
-  ChakraPetch_600SemiBold,
-} from '@expo-google-fonts/chakra-petch';
+  PixelifySans_500Medium,
+  PixelifySans_600SemiBold,
+  PixelifySans_700Bold,
+} from '@expo-google-fonts/pixelify-sans';
 import { useFonts } from 'expo-font';
 import { Ionicons } from '@expo/vector-icons';
 import { RolePinModal } from './src/components/RolePinModal';
@@ -19,7 +19,6 @@ import { ChildQuickActions } from './src/components/ChildQuickActions';
 import { usePixelStyles, PixelButton } from './src/components/PixelCard';
 import { PixelIcon, PixelIconName } from './src/components/PixelIcon';
 import { HudNav, HudScreen } from './src/components/hud';
-import { colors } from './src/theme/hudTheme';
 import { DEFAULT_THEME_ID, THEMES, ThemeProvider, useAppTheme } from './src/theme/ThemeContext';
 import { UserRole } from './src/types/database';
 import {
@@ -110,9 +109,9 @@ async function saveThemeId(id: string): Promise<void> {
 export default function App() {
   const [themeId, setThemeId] = useState<string>(DEFAULT_THEME_ID);
   const [fontsLoaded] = useFonts({
-    ChakraPetch_400Regular,
-    ChakraPetch_500Medium,
-    ChakraPetch_600SemiBold,
+    PixelifySans_500Medium,
+    PixelifySans_600SemiBold,
+    PixelifySans_700Bold,
     Inter_400Regular,
     Inter_500Medium,
     Inter_600SemiBold,
@@ -314,9 +313,9 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
 
   if (!ready) {
     return (
-      <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.canvas, justifyContent: 'center', alignItems: 'center' }}>
-        <StatusBar style={theme.statusBarStyle} />
-        <Text style={[hudTitleText, { color: theme.colors.emerald }]}>LOADING MAINQUEST...</Text>
+      <SafeAreaView style={{ flex: 1, backgroundColor: theme.canvas, justifyContent: 'center', alignItems: 'center' }}>
+        <StatusBar style={theme.statusBar} />
+        <Text style={[hudTitleText, { color: theme.emerald }]}>LOADING MAINQUEST...</Text>
       </SafeAreaView>
     );
   }
@@ -350,15 +349,15 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
   }
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.bgTop }}>
-      <StatusBar style={theme.statusBarStyle} />
+    <SafeAreaView style={{ flex: 1, backgroundColor: theme.bgTop }}>
+      <StatusBar style={theme.statusBar} />
       <HudScreen>
       {/* Top HUD header — slim single-line bar */}
       <View
         style={{
-          backgroundColor: colors.panelDeep,
+          backgroundColor: theme.navBg,
           borderBottomWidth: 2,
-          borderBottomColor: colors.border,
+          borderBottomColor: theme.border,
           paddingHorizontal: theme.spacing.md,
           paddingTop: Platform.OS === 'android' ? theme.spacing.lg : theme.spacing.xs,
           paddingBottom: theme.spacing.xs,
@@ -376,7 +375,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
               icon="shield"
               label={role === 'child' ? 'PARENT' : 'CHILD'}
               onPress={toggleRole}
-              color={role === 'child' ? theme.colors.enchanted : theme.colors.emerald}
+              color={role === 'child' ? theme.enchanted : theme.emerald}
               style={{ marginBottom: 0 }}
             />
           </View>

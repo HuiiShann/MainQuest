@@ -142,9 +142,9 @@ export function PixelChest({ tier, status, size = 32 }: PixelChestProps) {
     <View style={{ alignItems: 'center' }}>
       <View
         style={{
-          backgroundColor: ready ? theme.colors.goldDeep : 'transparent',
+          backgroundColor: ready ? theme.goldDeep : 'transparent',
           borderWidth: ready ? 2 : 0,
-          borderColor: theme.colors.gold,
+          borderColor: theme.gold,
           paddingHorizontal: 2,
           paddingVertical: 1,
         }}
@@ -152,10 +152,10 @@ export function PixelChest({ tier, status, size = 32 }: PixelChestProps) {
         <PixelSprite rows={rows} palette={TIER_PALETTES[tier]} cellSize={cellSize} />
       </View>
       {claimed ? (
-        <Text style={[hudLabelText, { color: theme.colors.emerald, marginTop: 1 }]}>✓</Text>
+        <Text style={[hudLabelText, { color: theme.emerald, marginTop: 1 }]}>✓</Text>
       ) : null}
       {ready ? (
-        <Text style={[hudLabelText, { color: theme.colors.gold, marginTop: 1 }]}>CLAIM</Text>
+        <Text style={[hudLabelText, { color: theme.gold, marginTop: 1 }]}>CLAIM</Text>
       ) : null}
     </View>
   );

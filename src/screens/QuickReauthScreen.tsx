@@ -33,11 +33,11 @@ export function QuickReauthScreen({
   const theme = useAppTheme();
   const { hudLabelText, hudTitleText, hudValueText, captionText } = usePixelStyles();
   const isChild = role === 'child';
-  const accent = isChild ? theme.colors.emerald : theme.colors.enchanted;
+  const accent = isChild ? theme.emerald : theme.enchanted;
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.canvas }}>
-      <StatusBar style={theme.statusBarStyle} />
+    <SafeAreaView style={{ flex: 1, backgroundColor: theme.canvas }}>
+      <StatusBar style={theme.statusBar} />
       <ScrollView contentContainerStyle={{ padding: theme.spacing.md, flexGrow: 1, justifyContent: 'center' }}>
         <PixelCard
           icon={isChild ? 'pixel_monster' : 'shield'}
@@ -47,15 +47,15 @@ export function QuickReauthScreen({
         >
           <PixelSlot>
             <View style={{ alignItems: 'center', paddingVertical: theme.spacing.sm }}>
-              <Text style={[hudValueText, { color: theme.colors.gold, fontSize: 22 }]}>
+              <Text style={[hudValueText, { color: theme.gold, fontSize: 22 }]}>
                 Hi, {rememberedUser.name}
               </Text>
               {rememberedUser.email ? (
-                <Text style={[captionText, { color: theme.colors.textSecondary, marginTop: theme.spacing.xs }]}>
+                <Text style={[captionText, { color: theme.textSecondary, marginTop: theme.spacing.xs }]}>
                   {rememberedUser.email}
                 </Text>
               ) : null}
-              <Text style={[hudLabelText, { color: theme.colors.textMuted, marginTop: theme.spacing.xs }]}>
+              <Text style={[hudLabelText, { color: theme.textMuted, marginTop: theme.spacing.xs }]}>
                 {rememberedUser.provider === 'google' ? 'GOOGLE ACCOUNT REMEMBERED' : 'SAVED PROFILE'}
               </Text>
             </View>
@@ -75,14 +75,14 @@ export function QuickReauthScreen({
             icon="question_mark"
             label="NOT ME / CHANGE ACCOUNT"
             onPress={onSwitchAccount}
-            color={theme.colors.slotSurface}
-            textStyle={{ color: theme.colors.textPrimary }}
+            color={theme.slotSurface}
+            textStyle={{ color: theme.textPrimary }}
           />
           <PixelButton
             label="BACK"
             onPress={onBack}
-            color={theme.colors.cardSurface}
-            textStyle={{ color: theme.colors.textSecondary }}
+            color={theme.cardSurface}
+            textStyle={{ color: theme.textSecondary }}
             style={{ marginBottom: 0 }}
           />
         </PixelCard>

@@ -34,7 +34,7 @@ export function PixelConfirmModal({
   const { bodyText } = usePixelStyles();
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
-      <View style={{ flex: 1, backgroundColor: theme.colors.overlayScrim, justifyContent: 'center', padding: theme.spacing.lg }}>
+      <View style={{ flex: 1, backgroundColor: theme.overlayScrim, justifyContent: 'center', padding: theme.spacing.lg }}>
         <View style={{ width: '100%', maxWidth: 340, alignSelf: 'center' }}>
           {/* ScrollView keeps long messages from overflowing small screens. */}
           <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}>
@@ -43,14 +43,14 @@ export function PixelConfirmModal({
               <PixelButton
                 label={confirmLabel}
                 onPress={onConfirm}
-                color={destructive ? theme.colors.redstone : theme.colors.emerald}
+                color={destructive ? theme.redstone : theme.emerald}
                 style={{ marginTop: theme.spacing.md, marginBottom: 0 }}
               />
               <PixelButton
                 label={cancelLabel}
                 onPress={onCancel}
-                color={theme.colors.slotSurface}
-                textStyle={{ color: theme.colors.textPrimary }}
+                color={theme.slotSurface}
+                textStyle={{ color: theme.textPrimary }}
                 style={{ marginTop: theme.spacing.xs, marginBottom: 0 }}
               />
             </PixelCard>
