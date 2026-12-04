@@ -22,7 +22,13 @@ import { ExpertArticle, Quest, Redemption, RewardRule } from '../types/database'
 import { RESEARCH_DETAILS } from '../data/expertResearch';
 import { addRewardRule, loadAppData, syncFromSupabase } from '../services/storageService';
 import { AnalyticsSummary, fetchParentAnalytics } from '../services/analyticsService';
-import { getTodayGameLogs, getTodayGameMinutes } from '../native/androidMonitor';
+import {
+  getTodayGameLogs,
+  getTodayGameMinutes,
+  hasUsagePermission,
+  isNativeMonitorAvailable,
+  openUsageAccessSettings,
+} from '../native/androidMonitor';
 
 type AnalyticsRange = 7 | 30;
 export type ParentSection = 'dashboard' | 'summary' | 'reward' | 'guides' | 'settings';
@@ -48,6 +54,8 @@ export function ParentDashboardScreen({
   const [coins, setCoins] = useState(0);
   const [gameMinutes, setGameMinutes] = useState(0);
   const [gameLogs, setGameLogs] = useState<{ app_name: string; minutes_used: number }[]>([]);
+  /** Real builds only: Usage Access not yet granted -> show the setup banner. */
+  const [needsUsagePermission, setNeedsUsagePermission] = useState(false);
   const [ruleTitle, setRuleTitle] = useState('');
   const [ruleCost, setRuleCost] = useState('');
   const [ruleMins, setRuleMins] = useState('');
@@ -73,6 +81,9 @@ export function ParentDashboardScreen({
     setGameMinutes(await getTodayGameMinutes(dailyLimitMins));
     setGameLogs(await getTodayGameLogs(dailyLimitMins));
     setAnalytics(await fetchParentAnalytics(data.profile.id, 7));
+    // Real Android builds: flag missing Usage Access so the monitor card can
+    // prompt for it (mock platforms always report granted).
+    setNeedsUsagePermission(isNativeMonitorAvailable() && !(await hasUsagePermission()));
   }, [dailyLimitMins]);
 
   useEffect(() => {
@@ -254,6 +265,29 @@ export function ParentDashboardScreen({
               {gameMinutes} / {dailyLimitMins} min
             </Text>
           </PixelSlot>
+          {/* Real Android builds: Usage Access missing -> tracking is disabled.
+              One tap jumps to the system grant screen. Mocks never show this. */}
+          {needsUsagePermission ? (
+            <PixelSlot>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <PixelIcon name="shield" size={16} style={{ marginRight: theme.spacing.xs }} />
+                <Text style={[hudLabelText, { color: theme.colors.gold, flex: 1 }]}>
+                  USAGE ACCESS NEEDED
+                </Text>
+              </View>
+              <Text style={[captionText, { marginVertical: theme.spacing.xs }]}>
+                Real game-time tracking is off until MainQuest is granted Usage Access. Data shown below is a preview.
+              </Text>
+              <PixelButton
+                label="GRANT USAGE ACCESS"
+                onPress={() => {
+                  void openUsageAccessSettings();
+                }}
+                color={theme.colors.gold}
+                style={{ marginBottom: 0 }}
+              />
+            </PixelSlot>
+          ) : null}
           {gameLogs.length > 0 ? (
             <PixelSlot>
               <Text style={[hudLabelText, { marginBottom: theme.spacing.xs }]}>GAME APPS TODAY</Text>

@@ -41,7 +41,8 @@
         }
       ],
       "expo-asset",
-      "expo-font"
+      "expo-font",
+      "./plugins/withUsageStats"
     ],
     "extra": {
       "eas": {
