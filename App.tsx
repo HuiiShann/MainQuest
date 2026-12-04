@@ -54,6 +54,7 @@ type EntryStage = 'splash' | 'roleSelection' | 'quickConfirm' | 'signInForm' | '
 
 const SESSION_KEY = 'mainquest_session_v1';
 const DASHBOARD_BG = require('./assets/dashboardBackground.jpeg');
+const PARENT_BG = require('./assets/parentBackground.jpeg');
 
 interface StoredSession {
   role: UserRole;
@@ -392,10 +393,10 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
 
       {/* Screens */}
       <View style={{ flex: 1 }}>
-        {/* Translucent pixel-art village backdrop for Dashboard, Timer, Reward, Logs & Settings */}
-        {role === 'child' && childTab !== 'story' ? (
+        {/* Translucent pixel-art backdrop: village for Child tabs, island castle for Parent tabs */}
+        {(role === 'child' && childTab !== 'story') || role === 'parent' ? (
           <Image
-            source={DASHBOARD_BG}
+            source={role === 'parent' ? PARENT_BG : DASHBOARD_BG}
             resizeMode="cover"
             pointerEvents="none"
             style={{
@@ -406,7 +407,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
               bottom: 0,
               width: '100%',
               height: '100%',
-              opacity: 0.28,
+              opacity: role === 'parent' ? 0.3 : 0.34,
             }}
           />
         ) : null}

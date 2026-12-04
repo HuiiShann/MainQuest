@@ -7,6 +7,7 @@ import {
   HudNav,
   Panel,
   Slot,
+  withAlpha,
 } from './hud';
 import { PixelIcon, PixelIconName } from './PixelIcon';
 import { useAppTheme } from '../theme/ThemeContext';
@@ -106,7 +107,7 @@ export function PixelSlot({ children, style }: { children?: React.ReactNode; sty
     <View
       style={[
         {
-          backgroundColor: theme.slot,
+          backgroundColor: withAlpha(theme.slot, 0.68),
           borderWidth: 2,
           borderColor: theme.border,
           borderBottomWidth: 4,

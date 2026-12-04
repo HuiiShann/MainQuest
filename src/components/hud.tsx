@@ -5,6 +5,27 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { fonts, readableInk } from '../theme/hudTheme';
 import { useAppTheme } from '../theme/ThemeContext';
 
+/** Convert a #RGB/#RRGGBB hex token into an rgba() string with the given alpha. */
+export function withAlpha(color: string, alpha: number): string {
+  const c = color.trim();
+  if (c.startsWith('#')) {
+    const hex = c.slice(1);
+    if (hex.length === 3) {
+      const r = parseInt(hex[0] + hex[0], 16);
+      const g = parseInt(hex[1] + hex[1], 16);
+      const b = parseInt(hex[2] + hex[2], 16);
+      return `rgba(${r},${g},${b},${alpha})`;
+    }
+    if (hex.length === 6) {
+      const r = parseInt(hex.slice(0, 2), 16);
+      const g = parseInt(hex.slice(2, 4), 16);
+      const b = parseInt(hex.slice(4, 6), 16);
+      return `rgba(${r},${g},${b},${alpha})`;
+    }
+  }
+  return color;
+}
+
 /** Screen background: wrap every screen in this. */
 export const HudScreen = ({ children }: { children: React.ReactNode }) => {
   const theme = useAppTheme();
@@ -50,7 +71,7 @@ export const Panel = ({
             width={size.w}
             height={size.h}
           >
-            <Polygon points={notch(size.w, size.h, 7, 1)} fill={theme.panel} stroke={theme.border} strokeWidth={2} />
+            <Polygon points={notch(size.w, size.h, 7, 1)} fill={theme.panel} fillOpacity={0.74} stroke={theme.border} strokeWidth={2} />
             <Polygon points={notch(size.w, size.h, 6, 3.5)} fill="none" stroke={theme.panelInner} strokeWidth={2} />
             <Path d={`M10 5 H${size.w - 10}`} stroke={theme.bevel} strokeWidth={3} />
           </Svg>
@@ -79,7 +100,7 @@ export const Slot = ({
           width: size,
           height: size,
           borderRadius: 7,
-          backgroundColor: theme.slot,
+          backgroundColor: withAlpha(theme.slot, 0.72),
           borderWidth: 2,
           borderColor: theme.border,
           borderBottomWidth: 4,
