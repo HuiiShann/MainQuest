@@ -198,9 +198,35 @@ async function mirrorToSupabase(data: AppData): Promise<void> {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Change notifications — lets always-visible UI (the header resource bar)
+// update when any screen changes coins, minutes or streak.
+// ---------------------------------------------------------------------------
+
+const appDataListeners = new Set<() => void>();
+
+/** Run `listener` after every local data write or cloud sync. Returns an unsubscribe function. */
+export function subscribeAppData(listener: () => void): () => void {
+  appDataListeners.add(listener);
+  return () => {
+    appDataListeners.delete(listener);
+  };
+}
+
+function notifyAppDataChanged(): void {
+  for (const listener of appDataListeners) {
+    try {
+      listener();
+    } catch (err) {
+      console.warn('[storage] listener failed', err);
+    }
+  }
+}
+
 /** Write local storage only — no cloud mirror. */
 async function persistLocal(data: AppData): Promise<void> {
   await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  notifyAppDataChanged();
 }
 
 /** Write local storage and mirror the full state to Supabase (fire-and-forget). */
@@ -271,6 +297,7 @@ export async function syncFromSupabase(): Promise<AppData> {
         redemptions: data.redemptions ?? [],
       };
       await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(cache));
+      notifyAppDataChanged();
       // Push anything that only exists locally up to the cloud.
       void mirrorToSupabase(cache);
     }

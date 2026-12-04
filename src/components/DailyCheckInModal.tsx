@@ -4,6 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { PixelButton, PixelCard, PixelProgressBar, usePixelStyles } from './PixelCard';
 import { PixelChest, ChestTier } from './PixelChest';
 import { useAppTheme } from '../theme/ThemeContext';
+import { readableInk } from '../theme/hudTheme';
 import { awardCoinsAndMinutes, updateProfile } from '../services/storageService';
 
 const CHECKIN_KEY_PREFIX = 'mainquest_checkin_';
@@ -24,15 +25,15 @@ interface CheckInMonth {
 
 const EMPTY_MONTH: CheckInMonth = { days: [], claimed: [] };
 
-function monthKey(d: Date): string {
+export function monthKey(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
 
-function isoDay(d: Date): string {
+export function isoDay(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-async function loadMonth(key: string): Promise<CheckInMonth> {
+export async function loadMonth(key: string): Promise<CheckInMonth> {
   try {
     const raw = await AsyncStorage.getItem(CHECKIN_KEY_PREFIX + key);
     if (raw) {
@@ -240,19 +241,21 @@ export function DailyCheckInModal({ visible, onClose, onChanged }: DailyCheckInM
                           flex: 1,
                           alignItems: 'center',
                           paddingVertical: 4,
-                          backgroundColor: isChecked ? theme.goldDeep : theme.slotSurface,
+                          // Checked days: solid gold with contrast-picked ink
+                          // (goldDeep equals goldText, which hid the number).
+                          backgroundColor: isChecked ? theme.gold : theme.slotSurface,
+                          // Today gets a bright ring whether or not it's checked.
                           borderWidth: isToday ? 2 : 1,
-                          borderColor: isToday
-                            ? theme.gold
-                            : isChecked
-                              ? theme.gold
-                              : theme.outline,
+                          borderColor: isToday ? theme.textPrimary : isChecked ? theme.gold : theme.outline,
                         }}
+                        accessibilityLabel={`${day}${isToday ? ', today' : ''}${isChecked ? ', checked in' : ''}`}
                       >
                         <Text
                           style={[
                             hudLabelText,
-                            { color: isChecked ? theme.goldText : theme.textSecondary },
+                            {
+                              color: isChecked ? readableInk(theme.gold) : isToday ? theme.textPrimary : theme.textSecondary,
+                            },
                           ]}
                         >
                           {day}
