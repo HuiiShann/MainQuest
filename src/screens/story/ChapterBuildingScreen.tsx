@@ -51,6 +51,25 @@ function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
 }
 
+/**
+ * Only render blue counting-block squares when the sub-chapter is genuinely
+ * about small-number counting / basic arithmetic (hides generic `[1,2,3]` blocks
+ * on Science, Language, History, and other non-counting notes — including
+ * previously saved scrolls).
+ */
+function shouldShowCountingBlocks(sub: StorySubChapter): boolean {
+  const dots = sub.diagram.dots;
+  if (!dots || dots.length === 0) return false;
+  const hay = `${sub.title} ${sub.explanation}`.toLowerCase();
+  const isCountingTopic =
+    /\b(count|counting|addition|add\s+numbers|subtraction|subtract|number\s+bond|place\s+value|grouping|times\s+table)\b/.test(
+      hay,
+    );
+  if (!isCountingTopic) return false;
+  const eq = sub.diagram.equation ?? '';
+  return /^\s*\d{1,2}\s*[+\-×x÷]\s*\d{1,2}\s*=\s*\d{1,2}\s*$/.test(eq);
+}
+
 export function ChapterBuildingScreen({
   mapId,
   chapter,
@@ -621,24 +640,114 @@ export function ChapterBuildingScreen({
                   {readingSub.title}
                 </Text>
 
-                {/* kid explanation */}
-                <Text style={{ fontFamily: 'monospace', fontSize: 13, lineHeight: 20, color: C.signText, marginBottom: 14 }}>
+                {/* thorough concept explanation */}
+                <Text style={{ fontFamily: 'monospace', fontSize: 13, lineHeight: 21, color: C.signText, marginBottom: 14 }}>
                   {readingSub.explanation}
                 </Text>
 
-                {/* visual diagram blocks: equation + dot groups */}
+                {/* key formula / summary rule banner */}
                 {readingSub.diagram.equation ? (
-                  <View style={{ alignItems: 'center', marginBottom: 12 }}>
-                    <View style={{ backgroundColor: C.parchment, borderWidth: 3, borderColor: C.umberOutline, paddingHorizontal: 16, paddingVertical: 10 }}>
-                      <Text style={{ fontFamily: 'monospace', fontSize: 20, fontWeight: '700', color: C.signText, letterSpacing: 2, textAlign: 'center' }}>
+                  <View style={{ alignItems: 'center', marginBottom: 14 }}>
+                    <View style={{ backgroundColor: C.parchment, borderWidth: 3, borderColor: C.umberOutline, paddingHorizontal: 14, paddingVertical: 10, width: '100%' }}>
+                      <Text style={{ fontFamily: 'monospace', fontSize: 16, fontWeight: '700', color: C.signText, letterSpacing: 1, textAlign: 'center' }}>
                         {readingSub.diagram.equation}
                       </Text>
                     </View>
                   </View>
                 ) : null}
-                {readingSub.diagram.dots?.length ? (
+
+                {/* genuine useful key points */}
+                {readingSub.keyPoints?.length ? (
+                  <View
+                    style={{
+                      backgroundColor: '#FFF7E6',
+                      borderWidth: 3,
+                      borderColor: C.umberOutline,
+                      padding: 12,
+                      marginBottom: 14,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontFamily: 'monospace',
+                        fontSize: 12,
+                        fontWeight: '700',
+                        color: C.timberDeep,
+                        letterSpacing: 1,
+                        marginBottom: 8,
+                      }}
+                    >
+                      📌 KEY POINTS
+                    </Text>
+                    {readingSub.keyPoints.map((point, pi) => (
+                      <View
+                        key={pi}
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'flex-start',
+                          marginBottom: pi === readingSub.keyPoints!.length - 1 ? 0 : 7,
+                        }}
+                      >
+                        <View
+                          style={{
+                            width: 8,
+                            height: 8,
+                            backgroundColor: C.goldActive,
+                            borderWidth: 1.5,
+                            borderColor: C.umberOutline,
+                            marginTop: 5,
+                            marginRight: 8,
+                          }}
+                        />
+                        <Text
+                          style={{
+                            flex: 1,
+                            fontFamily: 'monospace',
+                            fontSize: 12.5,
+                            lineHeight: 19,
+                            color: C.signText,
+                          }}
+                        >
+                          {point}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
+
+                {/* concrete worked or real-life example */}
+                {readingSub.example ? (
+                  <View
+                    style={{
+                      backgroundColor: C.parchment,
+                      borderWidth: 3,
+                      borderColor: C.timberDeep,
+                      padding: 12,
+                      marginBottom: 14,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontFamily: 'monospace',
+                        fontSize: 11,
+                        fontWeight: '700',
+                        color: C.timberDeep,
+                        letterSpacing: 1,
+                        marginBottom: 5,
+                      }}
+                    >
+                      💡 EXAMPLE
+                    </Text>
+                    <Text style={{ fontFamily: 'monospace', fontSize: 12.5, lineHeight: 19, color: C.signText }}>
+                      {readingSub.example}
+                    </Text>
+                  </View>
+                ) : null}
+
+                {/* counting blocks — ONLY shown for actual early-math counting topics */}
+                {shouldShowCountingBlocks(readingSub) ? (
                   <View style={{ alignItems: 'center', marginBottom: 12 }}>
-                    {readingSub.diagram.dots.map((count, gi) => (
+                    {readingSub.diagram.dots!.map((count, gi) => (
                       <View key={gi} style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', marginBottom: 6 }}>
                         {Array.from({ length: Math.max(1, Math.min(12, count)) }, (_, di) => (
                           <View key={di} style={{ width: 14, height: 14, backgroundColor: C.water, borderWidth: 2, borderColor: C.umberOutline, marginRight: 5, marginBottom: 5 }} />
@@ -647,9 +756,10 @@ export function ChapterBuildingScreen({
                     ))}
                   </View>
                 ) : null}
+
                 {readingSub.diagram.caption ? (
-                  <Text style={{ fontFamily: 'monospace', fontSize: 12, color: C.timberDeep, textAlign: 'center', marginBottom: 8 }}>
-                    {readingSub.diagram.caption}
+                  <Text style={{ fontFamily: 'monospace', fontSize: 12, lineHeight: 18, color: C.timberDeep, textAlign: 'center', marginBottom: 8 }}>
+                    ✨ {readingSub.diagram.caption}
                   </Text>
                 ) : null}
 
