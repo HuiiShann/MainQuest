@@ -6,7 +6,7 @@ import {
   PixelCard,
   PixelIcon,
   PixelSlot,
-  subjectTone,
+  useSubjectTone,
   usePixelStyles,
 } from '../components/PixelCard';
 import { Chip, Panel, Slot, HudBar, HudButton } from '../components/hud';
@@ -17,7 +17,7 @@ import {
   AnimatedPixelHourglass,
 } from '../components/PixelStatIcons';
 import { IconBook, IconFlask, IconScroll } from '../components/pixelIcons';
-import { colors, type as typeStyles } from '../theme/hudTheme';
+import { makeType } from '../theme/hudTheme';
 import { StudentAvatar, AvatarVariant } from '../components/StudentAvatar';
 import { DailyCheckInModal } from '../components/DailyCheckInModal';
 import { useAppTheme } from '../theme/ThemeContext';
@@ -71,6 +71,8 @@ export const ChildQuestScreen = function ChildQuestScreen(
 ) {
   const theme = useAppTheme();
   const { hudLabelText, hudValueText, bodyText, captionText } = usePixelStyles();
+  const typeStyles = makeType(theme);
+  const subjectTone = useSubjectTone();
   const [coins, setCoins] = useState(0);
   const [unlockedSeconds, setUnlockedSeconds] = useState(0);
   const [streakDays, setStreakDays] = useState(0);
@@ -480,7 +482,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
       kind: 'quests',
       label: 'Quests Done',
       value: `${verifiedCount}/${quests.length}`,
-      barColor: colors.emerald,
+      barColor: theme.success,
       value_num: verifiedCount,
       max: Math.max(quests.length, 1),
       hudIcon: <AnimatedPixelGem size={26} />,
@@ -489,7 +491,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
       kind: 'timer',
       label: 'Game Time Left',
       value: `${Math.floor(unlockedSeconds / 60)}m`,
-      barColor: colors.indigo,
+      barColor: theme.barTime,
       value_num: Math.floor(unlockedSeconds / 60),
       max: dailyLimitMins,
       hudIcon: <AnimatedPixelHourglass size={26} />,
@@ -498,7 +500,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
       kind: 'streak',
       label: 'Day Streak',
       value: `${streakDays}`,
-      barColor: colors.gold,
+      barColor: theme.gold,
       value_num: streakDays,
       max: daysInMonth,
       hudIcon: <AnimatedPixelFire size={26} />,
@@ -508,17 +510,17 @@ export const ChildQuestScreen = function ChildQuestScreen(
   // ---- Render helpers shared by the dashboard and timer views ----
 
   const renderShieldCard = () => (
-    <PixelCard title="FOCUS & PLAYTIME SHIELD" badge="SHIELD v2" badgeColor={theme.colors.diamond}>
+    <PixelCard title="FOCUS & PLAYTIME SHIELD" badge="SHIELD v2" badgeColor={theme.diamond}>
       <PixelSlot>
         <Text style={hudLabelText}>FOCUS LOCK — DIAMOND MODE</Text>
         <Text style={[captionText, { marginBottom: theme.spacing.sm }]}>
           25-minute deep-focus session with Do-Not-Disturb enabled.
         </Text>
-        <PixelButton label={`⏳ FOCUS LOCK (25M)`} onPress={startFocusLock} color={theme.colors.diamond} disabled={focusVisible} />
+        <PixelButton label={`⏳ FOCUS LOCK (25M)`} onPress={startFocusLock} color={theme.diamond} disabled={focusVisible} />
       </PixelSlot>
       <PixelSlot>
         <Text style={hudLabelText}>GAME TIME BANK</Text>
-        <Text style={[hudValueText, { color: theme.colors.diamond }]}>
+        <Text style={[hudValueText, { color: theme.diamond }]}>
           {formatClock(unlockedSeconds)} UNLOCKED
         </Text>
         <Text style={[captionText, { marginBottom: theme.spacing.sm }]}>
@@ -527,7 +529,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
         <PixelButton
           label={gameTimerVisible ? `⏸ STOP (${formatClock(unlockedSeconds)})` : `🎮 USE GAME TIME (${formatClock(unlockedSeconds)})`}
           onPress={gameTimerVisible ? stopGameTime : startGameTime}
-          color={theme.colors.gold}
+          color={theme.gold}
         />
       </PixelSlot>
     </PixelCard>
@@ -535,18 +537,18 @@ export const ChildQuestScreen = function ChildQuestScreen(
 
   const renderFocusOverlay = () => (
     <Modal visible={focusVisible} transparent animationType="fade">
-      <View style={{ flex: 1, backgroundColor: theme.colors.overlayScrim, justifyContent: 'center', alignItems: 'center' }}>
-        <Text style={[hudLabelText, { color: theme.colors.diamond, marginBottom: theme.spacing.md }]}>
+      <View style={{ flex: 1, backgroundColor: theme.overlayScrim, justifyContent: 'center', alignItems: 'center' }}>
+        <Text style={[hudLabelText, { color: theme.diamond, marginBottom: theme.spacing.md }]}>
           💎 FOCUS LOCK ACTIVE — DND ON
         </Text>
-        <Text style={{ fontFamily: theme.typography.mono, fontSize: 56, fontWeight: '700', color: theme.colors.textPrimary }}>
+        <Text style={{ fontFamily: theme.typography.mono, fontSize: 56, fontWeight: '700', color: theme.textPrimary }}>
           {formatClock(focusSeconds)}
         </Text>
         <Text style={[captionText, { marginTop: theme.spacing.md, marginBottom: theme.spacing.lg }]}>
           Stay on task, hero. The shield protects your focus.
         </Text>
         <View style={{ width: 200 }}>
-          <PixelButton label="ABANDON FOCUS" onPress={endFocusEarly} color={theme.colors.redstone} />
+          <PixelButton label="ABANDON FOCUS" onPress={endFocusEarly} color={theme.redstone} />
         </View>
       </View>
     </Modal>
@@ -554,18 +556,18 @@ export const ChildQuestScreen = function ChildQuestScreen(
 
   const renderGameTimeOverlay = () => (
     <Modal visible={gameTimerVisible} transparent animationType="fade">
-      <View style={{ flex: 1, backgroundColor: theme.colors.overlayScrim, justifyContent: 'center', alignItems: 'center' }}>
-        <Text style={[hudLabelText, { color: theme.colors.gold, marginBottom: theme.spacing.md }]}>
+      <View style={{ flex: 1, backgroundColor: theme.overlayScrim, justifyContent: 'center', alignItems: 'center' }}>
+        <Text style={[hudLabelText, { color: theme.gold, marginBottom: theme.spacing.md }]}>
           🎮 GAME TIME SPENDING
         </Text>
-        <Text style={{ fontFamily: theme.typography.mono, fontSize: 56, fontWeight: '700', color: theme.colors.gold }}>
+        <Text style={{ fontFamily: theme.typography.mono, fontSize: 56, fontWeight: '700', color: theme.gold }}>
           {formatClock(unlockedSeconds)}
         </Text>
         <Text style={[captionText, { marginTop: theme.spacing.md, marginBottom: theme.spacing.lg }]}>
           Earned minutes drain in real time. Lock hits at 00:00.
         </Text>
         <View style={{ width: 200 }}>
-          <PixelButton label="STOP PLAYING" onPress={stopGameTime} color={theme.colors.emerald} />
+          <PixelButton label="STOP PLAYING" onPress={stopGameTime} color={theme.emerald} />
         </View>
       </View>
     </Modal>
@@ -605,7 +607,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
               <Text style={typeStyles.level}>Lv 1 · Sprout</Text>
               <Text style={typeStyles.muted}>Rank B</Text>
             </View>
-            <HudBar value={Math.min(verifiedCount / Math.max(quests.length, 1), 1)} color={colors.cyan} />
+            <HudBar value={Math.min(verifiedCount / Math.max(quests.length, 1), 1)} color={theme.primary} />
             <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
               <Text style={typeStyles.muted}>
                 XP {verifiedCount * 120} / {Math.max(quests.length, 1) * 120}
@@ -708,15 +710,15 @@ export const ChildQuestScreen = function ChildQuestScreen(
           onChangeText={setHomeworkInput}
           multiline
           placeholder="Paste homework here, e.g. 'Math worksheet pg 12, English essay draft, science vocab 20 words'"
-          placeholderTextColor={theme.colors.textMuted}
+          placeholderTextColor={theme.textMuted}
           style={[
             bodyText,
             {
-              backgroundColor: colors.slot,
+              backgroundColor: theme.slot,
               borderWidth: 2,
-              borderColor: colors.border,
+              borderColor: theme.border,
               borderRadius: 8,
-              color: theme.colors.textPrimary,
+              color: theme.textPrimary,
               padding: 10,
               minHeight: 70,
               textAlignVertical: 'top',
@@ -730,9 +732,9 @@ export const ChildQuestScreen = function ChildQuestScreen(
               flexDirection: 'row',
               justifyContent: 'space-between',
               alignItems: 'center',
-              backgroundColor: colors.slot,
+              backgroundColor: theme.slot,
               borderWidth: 2,
-              borderColor: colors.border,
+              borderColor: theme.border,
               borderRadius: 8,
               padding: theme.spacing.sm,
               marginBottom: 12,
@@ -746,7 +748,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
             </View>
             <Text
               onPress={() => setHomeworkPhotoBase64(null)}
-              style={[hudLabelText, { color: colors.danger, marginLeft: theme.spacing.sm }]}
+              style={[hudLabelText, { color: theme.danger, marginLeft: theme.spacing.sm }]}
             >
               REMOVE
             </Text>
@@ -778,9 +780,9 @@ export const ChildQuestScreen = function ChildQuestScreen(
           <Text style={typeStyles.sectionTitle}>{"Today's Quest Log"}</Text>
           <Text style={typeStyles.muted}>{activeQuests.length} open</Text>
         </View>
-        <HudBar value={verifiedCount} max={Math.max(quests.length, 1)} color={colors.emerald} />
+        <HudBar value={verifiedCount} max={Math.max(quests.length, 1)} color={theme.success} />
         {verifiedCount > 0 ? (
-          <Text style={[captionText, { color: theme.colors.textMuted, marginTop: theme.spacing.xs }]}>
+          <Text style={[captionText, { color: theme.textMuted, marginTop: theme.spacing.xs }]}>
             {verifiedCount} verified quest{verifiedCount === 1 ? '' : 's'} moved to the LOGS tab.
           </Text>
         ) : null}
@@ -851,21 +853,21 @@ export const ChildQuestScreen = function ChildQuestScreen(
                         if (isEditing) {
                           return (
                             <PixelSlot key={quest.id}>
-                              <Text style={[hudLabelText, { color: theme.colors.enchanted }]}>EDIT QUEST</Text>
+                              <Text style={[hudLabelText, { color: theme.enchanted }]}>EDIT QUEST</Text>
                               <TextInput
                                 value={editTitle}
                                 onChangeText={setEditTitle}
                                 multiline
                                 placeholder="Quest title"
-                                placeholderTextColor={theme.colors.textMuted}
+                                placeholderTextColor={theme.textMuted}
                                 style={[
                                   bodyText,
                                   {
-                                    backgroundColor: colors.slot,
+                                    backgroundColor: theme.slot,
                                     borderWidth: 2,
-                                    borderColor: colors.border,
+                                    borderColor: theme.border,
                                     borderRadius: 8,
-                                    color: theme.colors.textPrimary,
+                                    color: theme.textPrimary,
                                     padding: 10,
                                     marginTop: 8,
                                   },
@@ -875,15 +877,15 @@ export const ChildQuestScreen = function ChildQuestScreen(
                                 value={editSubject}
                                 onChangeText={setEditSubject}
                                 placeholder="Subject (Math, English, Science, General)"
-                                placeholderTextColor={theme.colors.textMuted}
+                                placeholderTextColor={theme.textMuted}
                                 style={[
                                   bodyText,
                                   {
-                                    backgroundColor: colors.slot,
+                                    backgroundColor: theme.slot,
                                     borderWidth: 2,
-                                    borderColor: colors.border,
+                                    borderColor: theme.border,
                                     borderRadius: 8,
-                                    color: theme.colors.textPrimary,
+                                    color: theme.textPrimary,
                                     padding: 10,
                                     marginTop: 8,
                                   },
@@ -896,15 +898,15 @@ export const ChildQuestScreen = function ChildQuestScreen(
                                     onChangeText={setEditCoins}
                                     keyboardType="number-pad"
                                     placeholder="Coins"
-                                    placeholderTextColor={theme.colors.textMuted}
+                                    placeholderTextColor={theme.textMuted}
                                     style={[
                                       bodyText,
                                       {
-                                        backgroundColor: colors.slot,
+                                        backgroundColor: theme.slot,
                                         borderWidth: 2,
-                                        borderColor: colors.border,
+                                        borderColor: theme.border,
                                         borderRadius: 8,
-                                        color: theme.colors.textPrimary,
+                                        color: theme.textPrimary,
                                         padding: 10,
                                       },
                                     ]}
@@ -916,15 +918,15 @@ export const ChildQuestScreen = function ChildQuestScreen(
                                     onChangeText={setEditMins}
                                     keyboardType="number-pad"
                                     placeholder="Game mins"
-                                    placeholderTextColor={theme.colors.textMuted}
+                                    placeholderTextColor={theme.textMuted}
                                     style={[
                                       bodyText,
                                       {
-                                        backgroundColor: colors.slot,
+                                        backgroundColor: theme.slot,
                                         borderWidth: 2,
-                                        borderColor: colors.border,
+                                        borderColor: theme.border,
                                         borderRadius: 8,
-                                        color: theme.colors.textPrimary,
+                                        color: theme.textPrimary,
                                         padding: 10,
                                       },
                                     ]}
@@ -936,8 +938,8 @@ export const ChildQuestScreen = function ChildQuestScreen(
                                   <PixelButton
                                     label="CANCEL"
                                     onPress={() => setEditingQuestId(null)}
-                                    color={theme.colors.slotSurface}
-                                    textStyle={{ color: theme.colors.textPrimary }}
+                                    color={theme.slotSurface}
+                                    textStyle={{ color: theme.textPrimary }}
                                     style={{ marginBottom: 0 }}
                                   />
                                 </View>
@@ -945,7 +947,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
                                   <PixelButton
                                     label="SAVE QUEST"
                                     onPress={saveEditedQuest}
-                                    color={theme.colors.emerald}
+                                    color={theme.emerald}
                                     style={{ marginBottom: 0 }}
                                   />
                                 </View>
@@ -976,9 +978,9 @@ export const ChildQuestScreen = function ChildQuestScreen(
                               </View>
                               <PixelIcon name={quest.status === 'rejected' ? 'cross' : 'check'} size={14} />
                             </View>
-                            {quest.ai_feedback ? <Text style={[captionText, { color: theme.colors.textSecondary, marginTop: 8 }]}>{quest.ai_feedback}</Text> : null}
+                            {quest.ai_feedback ? <Text style={[captionText, { color: theme.textSecondary, marginTop: 8 }]}>{quest.ai_feedback}</Text> : null}
                             {quest.status === 'rejected' ? (
-                              <Text style={[captionText, { color: colors.danger, marginTop: 4 }]}>
+                              <Text style={[captionText, { color: theme.danger, marginTop: 4 }]}>
                                 Add or retake photos, then submit proof again.
                               </Text>
                             ) : null}
@@ -986,14 +988,14 @@ export const ChildQuestScreen = function ChildQuestScreen(
                             {/* Pixelated verification progress — shown only while checking */}
                             {isVerifying ? (
                               <View style={{ marginTop: 8 }}>
-                                <HudBar value={verifyProgress} max={100} color={colors.cyan} />
+                                <HudBar value={verifyProgress} max={100} color={theme.primary} />
                               </View>
                             ) : null}
 
                             {/* Staged proof photos — removable before submission */}
                             {staged.length > 0 ? (
                               <View style={{ marginTop: 8 }}>
-                                <Text style={[hudLabelText, { color: colors.emerald }]}>
+                                <Text style={[hudLabelText, { color: theme.success }]}>
                                   {staged.length} photo{staged.length === 1 ? '' : 's'} staged
                                 </Text>
                                 {staged.map((photo, i) => (
@@ -1003,9 +1005,9 @@ export const ChildQuestScreen = function ChildQuestScreen(
                                       flexDirection: 'row',
                                       justifyContent: 'space-between',
                                       alignItems: 'center',
-                                      backgroundColor: colors.slot,
+                                      backgroundColor: theme.slot,
                                       borderWidth: 2,
-                                      borderColor: colors.border,
+                                      borderColor: theme.border,
                                       borderRadius: 8,
                                       padding: theme.spacing.xs,
                                       marginTop: theme.spacing.xs,
@@ -1016,7 +1018,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
                                     </Text>
                                     <Text
                                       onPress={() => removeStagedProof(quest.id, i)}
-                                      style={[hudLabelText, { color: colors.danger, marginLeft: theme.spacing.sm }]}
+                                      style={[hudLabelText, { color: theme.danger, marginLeft: theme.spacing.sm }]}
                                     >
                                       REMOVE
                                     </Text>

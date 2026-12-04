@@ -19,27 +19,27 @@ export function RoleSelectionScreen({ onSelectRole }: RoleSelectionScreenProps) 
   const theme = useAppTheme();
   const { hudLabelText } = usePixelStyles();
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.canvas }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: theme.canvas }}>
       <StatusBar style="light" />
       <ScrollView contentContainerStyle={{ padding: theme.spacing.md, flexGrow: 1, justifyContent: 'center' }}>
         <View style={{ alignItems: 'center', marginBottom: theme.spacing.xl }}>
           <MainQuestLogo tagline="WHO'S PLAYING TODAY?" />
         </View>
 
-        <PixelCard title="CHOOSE YOUR ROLE" badge="START" badgeColor={theme.colors.gold}>
+        <PixelCard title="CHOOSE YOUR ROLE" badge="START" badgeColor={theme.gold}>
           <PixelSlot>
             <Text style={hudLabelText}>👾 Turn homework into RPG quests, earn game minutes.</Text>
           </PixelSlot>
           <PixelButton
             label="👾 CHILD"
             onPress={() => onSelectRole('child')}
-            color={theme.colors.emerald}
+            color={theme.emerald}
             textStyle={{ fontSize: 16 }}
           />
           <PixelButton
             label="🛡️ PARENT"
             onPress={() => onSelectRole('parent')}
-            color={theme.colors.enchanted}
+            color={theme.enchanted}
             textStyle={{ fontSize: 16 }}
           />
           <Text style={[hudLabelText, { textAlign: 'center' }]}>

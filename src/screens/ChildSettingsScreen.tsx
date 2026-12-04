@@ -32,11 +32,11 @@ export function ChildSettingsScreen({ childName, onLogOut, activeThemeId, onThem
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: 'transparent' }} contentContainerStyle={{ padding: theme.spacing.md }}>
-      <PixelCard icon="pixel_monster" title="HERO PROFILE" badge="PLAYER" badgeColor={theme.colors.diamond}>
+      <PixelCard icon="pixel_monster" title="HERO PROFILE" badge="PLAYER" badgeColor={theme.diamond}>
         <PixelSlot>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
             <Text style={hudLabelText}>HERO NAME</Text>
-            <Text style={[hudValueText, { color: theme.colors.diamond, fontSize: theme.typography.body }]}>
+            <Text style={[hudValueText, { color: theme.diamond, fontSize: theme.typography.body }]}>
               {childName}
             </Text>
           </View>
@@ -56,20 +56,20 @@ export function ChildSettingsScreen({ childName, onLogOut, activeThemeId, onThem
                     padding: theme.spacing.xs,
                     marginRight: option.variant === 'female' ? theme.spacing.sm : 0,
                     backgroundColor: active
-                      ? theme.colors.enchantedDeep
+                      ? theme.enchantedDeep
                       : pressed
-                        ? theme.colors.slotSurface
+                        ? theme.slotSurface
                         : 'transparent',
                     borderWidth: 2,
-                    borderColor: active ? theme.colors.enchanted : theme.colors.outline,
+                    borderColor: active ? theme.enchanted : theme.outline,
                   })}
                 >
                   <StudentAvatar variant={option.variant} size={84} showBadge={false} />
                   <View
                     style={{
-                      backgroundColor: active ? theme.colors.enchanted : theme.colors.slotSurface,
+                      backgroundColor: active ? theme.enchanted : theme.slotSurface,
                       borderWidth: 1,
-                      borderColor: active ? theme.colors.enchanted : theme.colors.outline,
+                      borderColor: active ? theme.enchanted : theme.outline,
                       paddingHorizontal: theme.spacing.sm,
                       marginTop: theme.spacing.xs,
                     }}
@@ -77,7 +77,7 @@ export function ChildSettingsScreen({ childName, onLogOut, activeThemeId, onThem
                     <Text
                       style={[
                         hudLabelText,
-                        { color: active ? theme.colors.onAccent : theme.colors.textSecondary },
+                        { color: active ? theme.onAccent : theme.textSecondary },
                       ]}
                     >
                       {active ? `${option.label} ON` : option.label}
@@ -87,7 +87,7 @@ export function ChildSettingsScreen({ childName, onLogOut, activeThemeId, onThem
               );
             })}
           </View>
-          <Text style={[captionText, { marginTop: theme.spacing.xs, color: theme.colors.textMuted }]}>
+          <Text style={[captionText, { marginTop: theme.spacing.xs, color: theme.textMuted }]}>
             Pick your hero — the dashboard avatar updates instantly and is saved for next launch.
           </Text>
         </PixelSlot>
@@ -99,8 +99,8 @@ export function ChildSettingsScreen({ childName, onLogOut, activeThemeId, onThem
                 icon="sword"
                 label={isDark ? 'DEEP BLUE ON' : 'DEEP BLUE'}
                 onPress={() => onThemeChange('pixel_dark')}
-                color={isDark ? theme.colors.diamond : theme.colors.slotSurface}
-                textStyle={{ color: isDark ? theme.colors.slotSurface : theme.colors.textSecondary }}
+                color={isDark ? theme.diamond : theme.slotSurface}
+                textStyle={{ color: isDark ? theme.slotSurface : theme.textSecondary }}
                 style={{ marginBottom: 0 }}
               />
             </View>
@@ -109,28 +109,28 @@ export function ChildSettingsScreen({ childName, onLogOut, activeThemeId, onThem
                 icon="present"
                 label={!isDark ? 'PINK ON' : 'PINK'}
                 onPress={() => onThemeChange('pixel_pink')}
-                color={!isDark ? theme.colors.enchanted : theme.colors.slotSurface}
-                textStyle={{ color: !isDark ? theme.colors.slotSurface : theme.colors.textSecondary }}
+                color={!isDark ? theme.enchanted : theme.slotSurface}
+                textStyle={{ color: !isDark ? theme.slotSurface : theme.textSecondary }}
                 style={{ marginBottom: 0 }}
               />
             </View>
           </View>
-          <Text style={[captionText, { marginTop: theme.spacing.xs, color: theme.colors.textMuted }]}>
+          <Text style={[captionText, { marginTop: theme.spacing.xs, color: theme.textMuted }]}>
             Switch instantly — your choice is saved for next launch.
           </Text>
         </PixelSlot>
       </PixelCard>
 
-      <PixelCard icon="gear" title="SETTINGS" badge="APP" badgeColor={theme.colors.enchanted}>
+      <PixelCard icon="gear" title="SETTINGS" badge="APP" badgeColor={theme.enchanted}>
         <PixelSlot>
-          <Text style={[bodyText, { color: theme.colors.textSecondary }]}>
+          <Text style={[bodyText, { color: theme.textSecondary }]}>
             MainQuest v1.0 · Built for the ILMU AI Hackathon
           </Text>
-          <Text style={[captionText, { color: theme.colors.textMuted, marginTop: theme.spacing.xs }]}>
+          <Text style={[captionText, { color: theme.textMuted, marginTop: theme.spacing.xs }]}>
             Anti-gaming-addiction companion: turn homework into quests, earn game minutes, level up.
           </Text>
         </PixelSlot>
-        <PixelButton label="LOG OUT" onPress={onLogOut} color={theme.colors.redstone} />
+        <PixelButton label="LOG OUT" onPress={onLogOut} color={theme.redstone} />
       </PixelCard>
     </ScrollView>
   );

@@ -11,7 +11,6 @@ import {
 import { PixelIcon, PixelIconName } from './PixelIcon';
 import { useAppTheme } from '../theme/ThemeContext';
 import { AppTheme } from '../theme/pixelDarkTheme';
-import { colors } from '../theme/hudTheme';
 
 // Re-exported so screens can import every pixel primitive from one module.
 export { PixelIcon, PixelIconName };
@@ -46,7 +45,7 @@ interface PixelCardProps {
 export function PixelCard({ title, badge, badgeColor, icon, children, style }: PixelCardProps) {
   const theme = useAppTheme();
   const badgeStyle: ViewStyle = {
-    backgroundColor: badgeColor ?? colors.emerald,
+    backgroundColor: badgeColor ?? theme.success,
     borderRadius: 5,
     paddingHorizontal: 7,
     paddingVertical: 1,
@@ -72,7 +71,7 @@ export function PixelCard({ title, badge, badgeColor, icon, children, style }: P
           )}
           {badge ? (
             <View style={badgeStyle}>
-              <Text style={[hudLabelStyle(theme), { color: theme.colors.textPrimary }]}>{badge}</Text>
+              <Text style={[hudLabelStyle(theme), { color: theme.textPrimary }]}>{badge}</Text>
             </View>
           ) : null}
         </View>
@@ -84,15 +83,16 @@ export function PixelCard({ title, badge, badgeColor, icon, children, style }: P
 
 /** Thin wrapper: old PixelSlot → HUD recessed Slot (auto-size, full width). */
 export function PixelSlot({ children, style }: { children?: React.ReactNode; style?: ViewStyle }) {
+  const theme = useAppTheme();
   return (
     <View
       style={[
         {
-          backgroundColor: colors.slot,
+          backgroundColor: theme.slot,
           borderWidth: 2,
-          borderColor: colors.border,
+          borderColor: theme.border,
           borderBottomWidth: 4,
-          borderBottomColor: '#1D3A75',
+          borderBottomColor: theme.slotEdge,
           borderRadius: 7,
           padding: 12,
           marginBottom: 12,
@@ -114,7 +114,8 @@ interface PixelProgressBarProps {
 
 /** Thin wrapper: old PixelProgressBar → HUD segmented HudBar. */
 export function PixelProgressBar({ value, max, color }: PixelProgressBarProps) {
-  return <HudBar value={value} max={max} color={color ?? colors.cyan} />;
+  const theme = useAppTheme();
+  return <HudBar value={value} max={max} color={color ?? theme.barXp} />;
 }
 
 interface PixelButtonProps {
@@ -133,10 +134,10 @@ export function PixelButton({ label, onPress, color, disabled, style, textStyle,
   const theme = useAppTheme();
   const variant = accentToVariant(
     color,
-    theme.colors.emerald,
-    theme.colors.gold,
-    theme.colors.goldDeep,
-    theme.colors.diamond,
+    theme.success,
+    theme.gold,
+    theme.goldText,
+    theme.primary,
   );
   return (
     <HudButton
@@ -179,7 +180,7 @@ export function hudTitleStyle(theme: AppTheme): TextStyle {
     fontFamily: theme.typography.monoBold,
     fontSize: theme.typography.hudTitle,
     fontWeight: '600',
-    color: theme.colors.textSecondary,
+    color: theme.textHeading,
     letterSpacing: 0.6,
     textTransform: 'uppercase',
   };
@@ -190,7 +191,7 @@ export function hudLabelStyle(theme: AppTheme): TextStyle {
     fontFamily: theme.typography.mono,
     fontSize: theme.typography.hudLabel,
     fontWeight: '600',
-    color: theme.colors.textSecondary,
+    color: theme.textHeading,
     letterSpacing: 0.4,
   };
 }
@@ -201,7 +202,7 @@ export function hudValueStyle(theme: AppTheme): TextStyle {
     fontSize: theme.typography.hudValue,
     lineHeight: theme.typography.hudValue,
     fontWeight: '600',
-    color: theme.colors.textPrimary,
+    color: theme.text,
   };
 }
 
@@ -209,7 +210,7 @@ export function bodyStyle(theme: AppTheme): TextStyle {
   return {
     fontFamily: 'Inter_400Regular',
     fontSize: theme.typography.body,
-    color: theme.colors.textPrimary,
+    color: theme.text,
   };
 }
 
@@ -217,20 +218,23 @@ export function captionStyle(theme: AppTheme): TextStyle {
   return {
     fontFamily: 'Inter_400Regular',
     fontSize: theme.typography.caption,
-    color: theme.colors.textMuted,
+    color: theme.textMuted,
   };
 }
 
-/** Subject chip tone lookup for quest tags. */
-export function subjectTone(subject: string): { fg: string; border: string; bg: string } {
-  switch (subject.toLowerCase()) {
-    case 'math':
-      return colors.math;
-    case 'science':
-      return colors.science;
-    case 'english':
-      return colors.english;
-    default:
-      return colors.general;
-  }
+/** Subject chip tone lookup for quest tags (from the active theme). */
+export function useSubjectTone() {
+  const theme = useAppTheme();
+  return (subject: string): { fg: string; border: string; bg: string } => {
+    switch (subject.toLowerCase()) {
+      case 'math':
+        return theme.math;
+      case 'science':
+        return theme.science;
+      case 'english':
+        return theme.english;
+      default:
+        return theme.general;
+    }
+  };
 }

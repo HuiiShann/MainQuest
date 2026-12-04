@@ -41,18 +41,18 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: () => void }) 
     verified.reduce((sum, q) => sum + q.xp_coins, 0) + cleared.reduce((sum, c) => sum + c.reward_coins, 0);
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: theme.colors.canvas }} contentContainerStyle={{ padding: theme.spacing.md }}>
-      <PixelCard icon="old_script" title="ADVENTURE LOG" badge={`${verified.length} QUESTS DONE`} badgeColor={theme.colors.emerald}>
+    <ScrollView style={{ flex: 1, backgroundColor: theme.canvas }} contentContainerStyle={{ padding: theme.spacing.md }}>
+      <PixelCard icon="old_script" title="ADVENTURE LOG" badge={`${verified.length} QUESTS DONE`} badgeColor={theme.emerald}>
         <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', marginBottom: theme.spacing.sm }}>
           <PixelCoin size={13} style={{ marginRight: 4 }} />
-          <Text style={[captionText, { color: theme.colors.textSecondary }]}>
+          <Text style={[captionText, { color: theme.textSecondary }]}>
             Total earned all-time: {totalCoinsEarned} coins · {cleared.length} NPC stages cleared
           </Text>
         </View>
         {verified.length === 0 ? (
           <PixelSlot>
             <Text style={captionText}>No completed quests yet — your legend starts on the Dashboard!</Text>
-            <PixelButton icon="check" label="GO TO QUESTS" onPress={onGoToQuests} color={theme.colors.enchanted} style={{ marginTop: theme.spacing.xs, marginBottom: 0 }} />
+            <PixelButton icon="check" label="GO TO QUESTS" onPress={onGoToQuests} color={theme.enchanted} style={{ marginTop: theme.spacing.xs, marginBottom: 0 }} />
           </PixelSlot>
         ) : (
           verified.map((q) => (
@@ -64,13 +64,13 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: () => void }) 
                     {q.title}
                   </Text>
                 </View>
-                <Text style={[hudLabelText, { color: theme.colors.textMuted, marginLeft: theme.spacing.sm }]}>
+                <Text style={[hudLabelText, { color: theme.textMuted, marginLeft: theme.spacing.sm }]}>
                   {formatDate(q.created_at)}
                 </Text>
               </View>
-              <Text style={[captionText, { color: theme.colors.gold }]}>+{q.xp_coins} coins · +{q.reward_mins} mins</Text>
+              <Text style={[captionText, { color: theme.gold }]}>+{q.xp_coins} coins · +{q.reward_mins} mins</Text>
               {q.ai_feedback ? (
-                <Text style={[captionText, { color: theme.colors.textSecondary }]} numberOfLines={2}>
+                <Text style={[captionText, { color: theme.textSecondary }]} numberOfLines={2}>
                   {q.ai_feedback}
                 </Text>
               ) : null}
@@ -80,14 +80,14 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: () => void }) 
       </PixelCard>
 
       {rejected.length > 0 ? (
-        <PixelCard icon="cross" title="FAILED QUESTS" badge={`${rejected.length}`} badgeColor={theme.colors.redstone}>
+        <PixelCard icon="cross" title="FAILED QUESTS" badge={`${rejected.length}`} badgeColor={theme.redstone}>
           {rejected.map((q) => (
             <PixelSlot key={q.id}>
               <Text style={[{ fontSize: theme.typography.body }]} numberOfLines={1}>
                 {q.title}
               </Text>
               {q.ai_feedback ? (
-                <Text style={[captionText, { color: theme.colors.textSecondary }]} numberOfLines={2}>
+                <Text style={[captionText, { color: theme.textSecondary }]} numberOfLines={2}>
                   {q.ai_feedback}
                 </Text>
               ) : null}
@@ -97,7 +97,7 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: () => void }) 
       ) : null}
 
       {cleared.length > 0 ? (
-        <PixelCard icon="pixel_monster" title="CLEARED NPC STAGES" badge={`${cleared.length} CLEARED`} badgeColor={theme.colors.gold}>
+        <PixelCard icon="pixel_monster" title="CLEARED NPC STAGES" badge={`${cleared.length} CLEARED`} badgeColor={theme.gold}>
           {cleared.map((c) => (
             <PixelSlot key={c.id}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -107,11 +107,11 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: () => void }) 
                     {c.chapter_title}
                   </Text>
                 </View>
-                <Text style={[hudLabelText, { color: theme.colors.textMuted, marginLeft: theme.spacing.sm }]}>
+                <Text style={[hudLabelText, { color: theme.textMuted, marginLeft: theme.spacing.sm }]}>
                   {formatDate(c.created_at)}
                 </Text>
               </View>
-              <Text style={[captionText, { color: theme.colors.gold }]}>
+              <Text style={[captionText, { color: theme.gold }]}>
                 Boss {c.npc_name} defeated · +{c.reward_coins} coins
               </Text>
             </PixelSlot>

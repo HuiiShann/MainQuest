@@ -51,18 +51,18 @@ export function ChildRewardStoreScreen() {
   };
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: theme.colors.canvas }} contentContainerStyle={{ padding: theme.spacing.md }}>
-      <PixelCard title="COIN PURSE" badge={`${coins} COINS`} badgeColor={theme.colors.gold}>
+    <ScrollView style={{ flex: 1, backgroundColor: theme.canvas }} contentContainerStyle={{ padding: theme.spacing.md }}>
+      <PixelCard title="COIN PURSE" badge={`${coins} COINS`} badgeColor={theme.gold}>
         <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: theme.spacing.xs }}>
           <PixelCoin size={24} style={{ marginRight: theme.spacing.sm }} />
-          <Text style={[hudValueText, { color: theme.colors.gold }]}>{coins} COINS</Text>
+          <Text style={[hudValueText, { color: theme.gold }]}>{coins} COINS</Text>
         </View>
-        <Text style={[captionText, { color: theme.colors.textSecondary }]}>
+        <Text style={[captionText, { color: theme.textSecondary }]}>
           Earn coins by completing homework quests and clearing NPC stages, then trade them for rewards here.
         </Text>
       </PixelCard>
 
-      <PixelCard icon="present" title="REWARD STORE" badge={`${rewards.length} ITEMS`} badgeColor={theme.colors.emerald}>
+      <PixelCard icon="present" title="REWARD STORE" badge={`${rewards.length} ITEMS`} badgeColor={theme.emerald}>
         {rewards.length === 0 ? (
           <Text style={captionText}>No rewards stocked yet — ask your parents to add some!</Text>
         ) : (
@@ -76,13 +76,13 @@ export function ChildRewardStoreScreen() {
                     {rule.title}
                   </Text>
                   <View style={{ flexDirection: 'row', alignItems: 'center', marginLeft: theme.spacing.sm }}>
-                    <Text style={[hudValueText, { color: theme.colors.gold, marginRight: 5 }]}>
+                    <Text style={[hudValueText, { color: theme.gold, marginRight: 5 }]}>
                       {rule.cost_coins}
                     </Text>
                     <PixelCoin size={16} />
                   </View>
                 </View>
-                <Text style={[captionText, { marginTop: 2, color: theme.colors.textSecondary }]}>
+                <Text style={[captionText, { marginTop: 2, color: theme.textSecondary }]}>
                   {rule.reward_type === 'playtime' && rule.playtime_mins
                     ? `Unlocks +${rule.playtime_mins} game minutes`
                     : 'Real-world reward from parents'}
@@ -90,8 +90,8 @@ export function ChildRewardStoreScreen() {
                 <PixelButton
                   label={affordable ? 'REDEEM' : `NEED ${rule.cost_coins - coins} MORE`}
                   onPress={() => redeem(rule)}
-                  color={affordable ? theme.colors.gold : theme.colors.slotSurface}
-                  textStyle={{ color: affordable ? theme.colors.onAccent : theme.colors.textMuted }}
+                  color={affordable ? theme.gold : theme.slotSurface}
+                  textStyle={{ color: affordable ? theme.onAccent : theme.textMuted }}
                   disabled={!affordable}
                   style={{ marginTop: theme.spacing.xs, marginBottom: 0 }}
                 />

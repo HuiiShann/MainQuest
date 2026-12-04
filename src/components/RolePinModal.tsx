@@ -35,15 +35,15 @@ export function RolePinModal({ visible, expectedPin, onCancel, onSuccess }: Role
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
-      <View style={{ flex: 1, backgroundColor: theme.colors.overlayScrim, justifyContent: 'center', padding: theme.spacing.lg }}>
+      <View style={{ flex: 1, backgroundColor: theme.overlayScrim, justifyContent: 'center', padding: theme.spacing.lg }}>
         <View
           style={{
-            backgroundColor: theme.colors.cardSurface,
+            backgroundColor: theme.cardSurface,
             borderWidth: 2,
-            borderTopColor: theme.colors.cardHighlightBorder,
-            borderLeftColor: theme.colors.cardHighlightBorder,
-            borderBottomColor: theme.colors.cardShadowBorder,
-            borderRightColor: theme.colors.cardShadowBorder,
+            borderTopColor: theme.cardHighlightBorder,
+            borderLeftColor: theme.cardHighlightBorder,
+            borderBottomColor: theme.cardShadowBorder,
+            borderRightColor: theme.cardShadowBorder,
             padding: theme.spacing.lg,
           }}
         >
@@ -53,13 +53,13 @@ export function RolePinModal({ visible, expectedPin, onCancel, onSuccess }: Role
           </Text>
 
           <PixelSlot style={{ alignItems: 'center', marginBottom: theme.spacing.md }}>
-            <Text style={{ fontFamily: theme.typography.mono, fontSize: 24, letterSpacing: 8, color: theme.colors.gold }}>
+            <Text style={{ fontFamily: theme.typography.mono, fontSize: 24, letterSpacing: 8, color: theme.gold }}>
               {pin.padEnd(4, '·')}
             </Text>
           </PixelSlot>
 
           {error ? (
-            <Text style={[hudLabelText, { color: theme.colors.redstone, textAlign: 'center', marginBottom: theme.spacing.sm }]}>
+            <Text style={[hudLabelText, { color: theme.redstone, textAlign: 'center', marginBottom: theme.spacing.sm }]}>
               {error}
             </Text>
           ) : null}
@@ -67,12 +67,12 @@ export function RolePinModal({ visible, expectedPin, onCancel, onSuccess }: Role
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' }}>
             {['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'].map((digit, i) => (
               <View key={digit} style={{ width: '23%', marginBottom: theme.spacing.sm, marginRight: i % 4 === 3 ? 0 : '2.6%' }}>
-                <PixelButton label={digit} onPress={() => appendDigit(digit)} color={theme.colors.slotSurface} textStyle={{ color: theme.colors.textPrimary }} />
+                <PixelButton label={digit} onPress={() => appendDigit(digit)} color={theme.slotSurface} textStyle={{ color: theme.textPrimary }} />
               </View>
             ))}
           </View>
 
-          <PixelButton label="CANCEL" onPress={onCancel} color={theme.colors.redstone} />
+          <PixelButton label="CANCEL" onPress={onCancel} color={theme.redstone} />
         </View>
       </View>
     </Modal>

@@ -34,10 +34,10 @@ export function ChapterRoadmap({ chapters, onEnterStage }: ChapterRoadmapProps) 
   }
 
   const laneColor: Record<string, string> = {
-    Math: theme.colors.diamond,
-    English: theme.colors.enchanted,
+    Math: theme.diamond,
+    English: theme.enchanted,
   };
-  const accent = (subject: string) => laneColor[subject] ?? theme.colors.emerald;
+  const accent = (subject: string) => laneColor[subject] ?? theme.emerald;
 
   const realmLabel = (subject: string) =>
     subject === 'Math'
@@ -49,7 +49,7 @@ export function ChapterRoadmap({ chapters, onEnterStage }: ChapterRoadmapProps) 
   return (
     <ScrollView
       horizontal={false}
-      style={{ flex: 1, backgroundColor: theme.colors.canvas }}
+      style={{ flex: 1, backgroundColor: theme.canvas }}
       contentContainerStyle={{ padding: theme.spacing.md }}
     >
       {bySubject.length === 0 ? (
@@ -64,9 +64,9 @@ export function ChapterRoadmap({ chapters, onEnterStage }: ChapterRoadmapProps) 
             </Text>
             <View
               style={{
-                backgroundColor: theme.colors.cardSurface,
+                backgroundColor: theme.cardSurface,
                 borderWidth: theme.borders.outline,
-                borderColor: theme.colors.outline,
+                borderColor: theme.outline,
                 padding: theme.spacing.md,
               }}
             >
@@ -89,7 +89,7 @@ export function ChapterRoadmap({ chapters, onEnterStage }: ChapterRoadmapProps) 
                                 style={{
                                   width: 6,
                                   height: 6,
-                                  backgroundColor: items[index - 1].cleared ? accent(subject) : theme.colors.slotShadowBorder,
+                                  backgroundColor: items[index - 1].cleared ? accent(subject) : theme.slotShadowBorder,
                                   marginHorizontal: 2,
                                 }}
                               />
@@ -100,9 +100,9 @@ export function ChapterRoadmap({ chapters, onEnterStage }: ChapterRoadmapProps) 
                           style={{
                             width: NODE_SIZE,
                             alignItems: 'center',
-                            backgroundColor: isCleared ? theme.colors.emeraldDeep : theme.colors.slotSurface,
+                            backgroundColor: isCleared ? theme.emeraldDeep : theme.slotSurface,
                             borderWidth: theme.borders.outline,
-                            borderColor: isCleared ? theme.colors.emerald : locked ? theme.colors.slotShadowBorder : accent(subject),
+                            borderColor: isCleared ? theme.emerald : locked ? theme.slotShadowBorder : accent(subject),
                             padding: theme.spacing.xs,
                           }}
                         >
@@ -112,7 +112,7 @@ export function ChapterRoadmap({ chapters, onEnterStage }: ChapterRoadmapProps) 
                               fontFamily: theme.typography.mono,
                               fontSize: 8,
                               fontWeight: '700',
-                              color: isCleared ? theme.colors.emerald : theme.colors.textPrimary,
+                              color: isCleared ? theme.emerald : theme.textPrimary,
                               textAlign: 'center',
                               marginTop: 2,
                               height: 30,
@@ -127,8 +127,8 @@ export function ChapterRoadmap({ chapters, onEnterStage }: ChapterRoadmapProps) 
                               fontFamily: theme.typography.mono,
                               fontSize: 8,
                               fontWeight: '700',
-                              color: locked ? theme.colors.textMuted : theme.colors.onAccent,
-                              backgroundColor: locked ? theme.colors.slotSurface : isCleared ? theme.colors.emerald : theme.colors.gold,
+                              color: locked ? theme.textMuted : theme.onAccent,
+                              backgroundColor: locked ? theme.slotSurface : isCleared ? theme.emerald : theme.gold,
                               paddingHorizontal: 5,
                               paddingVertical: 3,
                               marginTop: 2,

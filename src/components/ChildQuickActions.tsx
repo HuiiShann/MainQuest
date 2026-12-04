@@ -26,13 +26,13 @@ function MentorAvatarIcon() {
   return (
     <View style={{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }}>
       {/* Hat tip */}
-      <View style={{ width: 5, height: 3, backgroundColor: '#C4A7FF' }} />
+      <View style={{ width: 5, height: 3, backgroundColor: theme.english.fg }} />
       {/* Hat cone */}
-      <View style={{ width: 12, height: 4, backgroundColor: theme.colors.enchanted }} />
+      <View style={{ width: 12, height: 4, backgroundColor: theme.enchanted }} />
       {/* Gold hat band */}
-      <View style={{ width: 15, height: 3, backgroundColor: theme.colors.gold }} />
+      <View style={{ width: 15, height: 3, backgroundColor: theme.gold }} />
       {/* Hat brim */}
-      <View style={{ width: 22, height: 3, backgroundColor: theme.colors.enchantedDeep }} />
+      <View style={{ width: 22, height: 3, backgroundColor: theme.enchantedDeep }} />
       {/* Face with glowing eyes */}
       <View
         style={{
@@ -45,8 +45,8 @@ function MentorAvatarIcon() {
           paddingHorizontal: 3,
         }}
       >
-        <View style={{ width: 3, height: 3, backgroundColor: theme.colors.diamond }} />
-        <View style={{ width: 3, height: 3, backgroundColor: theme.colors.diamond }} />
+        <View style={{ width: 3, height: 3, backgroundColor: theme.diamond }} />
+        <View style={{ width: 3, height: 3, backgroundColor: theme.diamond }} />
       </View>
       {/* White mentor beard */}
       <View style={{ width: 14, height: 4, backgroundColor: '#EAF0FA' }} />
@@ -110,7 +110,7 @@ function MentorFloatingButton({ onPress }: { onPress: () => void }) {
           width: BUTTON_SIZE,
           height: BUTTON_SIZE,
           borderRadius: BUTTON_SIZE / 2,
-          backgroundColor: theme.colors.slotShadowBorder,
+          backgroundColor: theme.slotShadowBorder,
         }}
       />
       <Pressable
@@ -125,12 +125,12 @@ function MentorFloatingButton({ onPress }: { onPress: () => void }) {
           width: BUTTON_SIZE,
           height: BUTTON_SIZE,
           borderRadius: BUTTON_SIZE / 2,
-          backgroundColor: hovered ? '#4C368A' : theme.colors.enchantedDeep,
+          backgroundColor: hovered ? theme.english.fg : theme.enchantedDeep,
           borderWidth: 3,
-          borderColor: hovered ? theme.colors.gold : theme.colors.enchanted,
+          borderColor: hovered ? theme.gold : theme.enchanted,
           alignItems: 'center',
           justifyContent: 'center',
-          shadowColor: hovered ? theme.colors.gold : theme.colors.enchanted,
+          shadowColor: hovered ? theme.gold : theme.enchanted,
           shadowOffset: { width: 0, height: 0 },
           shadowOpacity: hovered ? 0.65 : 0.3,
           shadowRadius: hovered ? 10 : 4,
@@ -188,33 +188,33 @@ export function ChildQuickActions() {
       <MentorFloatingButton onPress={() => setChatVisible(true)} />
 
       <Modal visible={chatVisible} transparent animationType="slide">
-        <View style={{ flex: 1, backgroundColor: theme.colors.overlayScrim, paddingTop: 60, paddingBottom: 20, paddingHorizontal: theme.spacing.md }}>
+        <View style={{ flex: 1, backgroundColor: theme.overlayScrim, paddingTop: 60, paddingBottom: 20, paddingHorizontal: theme.spacing.md }}>
           <View style={{ flex: 1 }}>
-            <PixelCard icon="wizard" title="HOMEWORK MENTOR" badge="AI TUTOR" badgeColor={theme.colors.enchanted} style={{ flex: 1, marginBottom: 0 }}>
+            <PixelCard icon="wizard" title="HOMEWORK MENTOR" badge="AI TUTOR" badgeColor={theme.enchanted} style={{ flex: 1, marginBottom: 0 }}>
               <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: theme.spacing.sm }}>
                 {messages.map((msg, i) => (
                   <View
                     key={i}
                     style={{
-                      backgroundColor: msg.role === 'kid' ? theme.colors.slotSurface : theme.colors.enchantedDeep,
+                      backgroundColor: msg.role === 'kid' ? theme.slotSurface : theme.enchantedDeep,
                       borderWidth: 2,
-                      borderColor: theme.colors.outline,
+                      borderColor: theme.outline,
                       padding: theme.spacing.sm,
                       marginBottom: theme.spacing.sm,
                       alignSelf: msg.role === 'kid' ? 'flex-end' : 'flex-start',
                       maxWidth: '85%',
                     }}
                   >
-                    <Text style={[hudLabelText, { color: msg.role === 'kid' ? theme.colors.gold : theme.colors.enchanted, marginBottom: 2 }]}>
+                    <Text style={[hudLabelText, { color: msg.role === 'kid' ? theme.gold : theme.enchanted, marginBottom: 2 }]}>
                       {msg.role === 'kid' ? 'YOU' : 'MENTOR'}
                     </Text>
-                    <Text style={[bodyText, { color: theme.colors.textPrimary }]}>{msg.text}</Text>
+                    <Text style={[bodyText, { color: theme.textPrimary }]}>{msg.text}</Text>
                   </View>
                 ))}
                 {thinking ? (
                   <View style={{ alignSelf: 'flex-start', padding: theme.spacing.sm }}>
-                    <ActivityIndicator color={theme.colors.enchanted} />
-                    <Text style={[captionText, { color: theme.colors.textMuted, marginTop: 4 }]}>MENTOR IS THINKING...</Text>
+                    <ActivityIndicator color={theme.enchanted} />
+                    <Text style={[captionText, { color: theme.textMuted, marginTop: 4 }]}>MENTOR IS THINKING...</Text>
                   </View>
                 ) : null}
               </ScrollView>
@@ -222,14 +222,14 @@ export function ChildQuickActions() {
                 value={question}
                 onChangeText={setQuestion}
                 placeholder="Type your homework question..."
-                placeholderTextColor={theme.colors.textMuted}
+                placeholderTextColor={theme.textMuted}
                 style={[
                   bodyText,
                   {
-                    backgroundColor: theme.colors.slotSurface,
+                    backgroundColor: theme.slotSurface,
                     borderWidth: 2,
-                    borderColor: theme.colors.outline,
-                    color: theme.colors.textPrimary,
+                    borderColor: theme.outline,
+                    color: theme.textPrimary,
                     padding: theme.spacing.sm,
                     marginBottom: theme.spacing.sm,
                   },
@@ -237,10 +237,10 @@ export function ChildQuickActions() {
               />
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                 <View style={{ flex: 1, marginRight: theme.spacing.sm }}>
-                  <PixelButton label="✕ CLOSE" onPress={() => setChatVisible(false)} color={theme.colors.redstone} style={{ marginBottom: 0 }} />
+                  <PixelButton label="✕ CLOSE" onPress={() => setChatVisible(false)} color={theme.redstone} style={{ marginBottom: 0 }} />
                 </View>
                 <View style={{ flex: 2 }}>
-                  <PixelButton label="SEND" onPress={sendQuestion} color={theme.colors.enchanted} disabled={thinking} style={{ marginBottom: 0 }} />
+                  <PixelButton label="SEND" onPress={sendQuestion} color={theme.enchanted} disabled={thinking} style={{ marginBottom: 0 }} />
                 </View>
               </View>
             </PixelCard>

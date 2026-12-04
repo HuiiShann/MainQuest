@@ -39,7 +39,7 @@ export function LogoSplashScreen({ onFinished }: LogoSplashScreenProps) {
     <Animated.View
       style={{
         flex: 1,
-        backgroundColor: theme.colors.canvas,
+        backgroundColor: theme.canvas,
         justifyContent: 'center',
         alignItems: 'center',
         opacity,
@@ -47,7 +47,7 @@ export function LogoSplashScreen({ onFinished }: LogoSplashScreenProps) {
     >
       <ExpoStatusBar style="light" />
       <MainQuestLogo />
-      <Text style={[hudLabelText, { marginTop: theme.spacing.xl, letterSpacing: 2, color: theme.colors.textMuted }]}>
+      <Text style={[hudLabelText, { marginTop: theme.spacing.xl, letterSpacing: 2, color: theme.textMuted }]}>
         LOADING QUEST...
       </Text>
     </Animated.View>

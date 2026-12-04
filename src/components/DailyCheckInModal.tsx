@@ -168,16 +168,16 @@ export function DailyCheckInModal({ visible, onClose, onChanged }: DailyCheckInM
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: theme.colors.overlayScrim, justifyContent: 'center', padding: theme.spacing.md }}>
+      <View style={{ flex: 1, backgroundColor: theme.overlayScrim, justifyContent: 'center', padding: theme.spacing.md }}>
         <PixelCard
           title="DAILY CHECK-IN"
           badge={`${checkedCount}/${daysInMonth}`}
-          badgeColor={theme.colors.gold}
+          badgeColor={theme.gold}
           style={{ marginBottom: 0, maxHeight: '90%' }}
         >
           <ScrollView nestedScrollEnabled>
             {/* Month header */}
-            <Text style={[hudTitleText, { color: theme.colors.gold, textAlign: 'center', marginBottom: theme.spacing.xs }]}>
+            <Text style={[hudTitleText, { color: theme.gold, textAlign: 'center', marginBottom: theme.spacing.xs }]}>
               {MONTH_NAMES[now.getMonth()].toUpperCase()} {now.getFullYear()}
             </Text>
             <Text style={[captionText, { textAlign: 'center', marginBottom: theme.spacing.sm }]}>
@@ -185,7 +185,7 @@ export function DailyCheckInModal({ visible, onClose, onChanged }: DailyCheckInM
             </Text>
 
             {/* Milestone progress + chests */}
-            <PixelProgressBar value={checkedCount} max={daysInMonth} color={theme.colors.gold} />
+            <PixelProgressBar value={checkedCount} max={daysInMonth} color={theme.gold} />
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: theme.spacing.xs }}>
               {milestones.map((m) => {
                 const id = m.day === daysInMonth ? 'full' : `d${m.day}`;
@@ -202,8 +202,8 @@ export function DailyCheckInModal({ visible, onClose, onChanged }: DailyCheckInM
                       style={{ alignItems: 'center', opacity: status === 'locked' ? 0.75 : 1 }}
                     >
                       <PixelChest tier={m.tier} status={status} size={m.tier === 'grand' ? 34 : 22 + milestones.indexOf(m) * 4} />
-                      <Text style={[hudLabelText, { color: theme.colors.gold, marginTop: 2 }]}>+{m.coins}</Text>
-                      <Text style={[hudLabelText, { color: theme.colors.textMuted }]}>{m.day}d</Text>
+                      <Text style={[hudLabelText, { color: theme.gold, marginTop: 2 }]}>+{m.coins}</Text>
+                      <Text style={[hudLabelText, { color: theme.textMuted }]}>{m.day}d</Text>
                     </Pressable>
                   </View>
                 );
@@ -215,7 +215,7 @@ export function DailyCheckInModal({ visible, onClose, onChanged }: DailyCheckInM
             <View style={{ flexDirection: 'row', marginTop: theme.spacing.md }}>
               {WEEKDAY_LABELS.map((label, i) => (
                 <View key={i} style={{ flex: 1, alignItems: 'center' }}>
-                  <Text style={[hudLabelText, { color: theme.colors.textSecondary }]}>{label}</Text>
+                  <Text style={[hudLabelText, { color: theme.textSecondary }]}>{label}</Text>
                 </View>
               ))}
             </View>
@@ -232,19 +232,19 @@ export function DailyCheckInModal({ visible, onClose, onChanged }: DailyCheckInM
                         style={{
                           alignItems: 'center',
                           paddingVertical: 4,
-                          backgroundColor: isChecked ? theme.colors.goldDeep : theme.colors.slotSurface,
+                          backgroundColor: isChecked ? theme.goldDeep : theme.slotSurface,
                           borderWidth: isToday ? 2 : 1,
                           borderColor: isToday
-                            ? theme.colors.gold
+                            ? theme.gold
                             : isChecked
-                              ? theme.colors.gold
-                              : theme.colors.outline,
+                              ? theme.gold
+                              : theme.outline,
                         }}
                       >
                         <Text
                           style={[
                             hudLabelText,
-                            { color: isChecked ? theme.colors.gold : theme.colors.textSecondary },
+                            { color: isChecked ? theme.gold : theme.textSecondary },
                           ]}
                         >
                           {day}
@@ -261,8 +261,8 @@ export function DailyCheckInModal({ visible, onClose, onChanged }: DailyCheckInM
               <PixelButton
                 label={checkedToday ? '✓ CHECKED IN TODAY' : '✓ CHECK IN TODAY'}
                 onPress={() => void checkInToday()}
-                color={checkedToday ? theme.colors.slotSurface : theme.colors.gold}
-                textStyle={{ color: checkedToday ? theme.colors.textMuted : theme.colors.onAccent }}
+                color={checkedToday ? theme.slotSurface : theme.gold}
+                textStyle={{ color: checkedToday ? theme.textMuted : theme.onAccent }}
                 disabled={checkedToday || busy}
               />
             </View>
@@ -271,8 +271,8 @@ export function DailyCheckInModal({ visible, onClose, onChanged }: DailyCheckInM
           <PixelButton
             label="✕ CLOSE"
             onPress={onClose}
-            color={theme.colors.slotSurface}
-            textStyle={{ color: theme.colors.textPrimary }}
+            color={theme.slotSurface}
+            textStyle={{ color: theme.textPrimary }}
             style={{ marginTop: theme.spacing.sm, marginBottom: 0 }}
           />
         </PixelCard>
