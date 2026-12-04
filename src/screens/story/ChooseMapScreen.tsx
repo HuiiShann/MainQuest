@@ -82,7 +82,14 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
   const [subjectName, setSubjectName] = useState('');
   const [typedNotes, setTypedNotes] = useState('');
   const [photoBase64, setPhotoBase64] = useState<string | null>(null);
-  const [pdfInfo, setPdfInfo] = useState<{ name: string; description: string } | null>(null);
+  const [pdfInfo, setPdfInfo] = useState<{
+    name: string;
+    description: string;
+    uri?: string;
+    sizeBytes?: number;
+    base64?: string;
+    chapterHints: string[];
+  } | null>(null);
   const [notes, setNotes] = useState('');
 
   const refresh = useCallback(async () => {
@@ -98,26 +105,36 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
     void Promise.resolve().then(refresh);
   }, [refresh]);
 
-  // Live job list for the downloading-app tiles.
-  useEffect(() => subscribeGenerationJobs(setJobs), []);
+  // Live job list for the downloading-app tiles; auto-refresh maps when a job finishes.
+  useEffect(() => {
+    return subscribeGenerationJobs((nextJobs) => {
+      setJobs(nextJobs);
+      if (nextJobs.some((j) => j.status === 'done')) {
+        void refresh();
+      }
+    });
+  }, [refresh]);
 
   const pickPdf = async () => {
     try {
       const res = await DocumentPicker.getDocumentAsync({ type: 'application/pdf', copyToCacheDirectory: true });
       if (res.canceled || !res.assets?.[0]) return;
       const asset = res.assets[0];
-      // Safe extraction — never throws; description doubles as status text.
+      // Safe extraction — captures PDF base64 for Gemini + local text fallback.
       const extracted = await extractPdf({ uri: asset.uri, name: asset.name, size: asset.size });
       const hints = detectChapterHints(extracted.text);
-      setPdfInfo({ name: asset.name ?? 'textbook.pdf', description: extracted.description });
-      setPhotoBase64(null);
-      // Carry recovered text into the notes field (merged at submit).
-      setNotes((prev) => {
-        const recovered = hints.length
-          ? `Detected chapters:\n${hints.join('\n')}\n\n${extracted.text.slice(0, 3000)}`
-          : extracted.text.slice(0, 3000);
-        return [prev, recovered].filter(Boolean).join('\n\n').slice(0, 6000);
+      setPdfInfo({
+        name: extracted.fileName ?? asset.name ?? 'textbook.pdf',
+        description: extracted.description,
+        uri: extracted.pdfUri ?? asset.uri,
+        sizeBytes: extracted.sizeBytes ?? asset.size,
+        base64: extracted.pdfBase64,
+        chapterHints: hints,
       });
+      setPhotoBase64(null);
+      if (extracted.text) {
+        setNotes(extracted.text.slice(0, 120_000));
+      }
     } catch {
       Alert.alert('PICK FAILED', 'Could not read that PDF. Try another file or snap a photo instead.');
     }
@@ -165,7 +182,12 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
       targetMapId: sheet.mapId,
       typedNotes: allNotes,
       photoBase64: photoBase64 ?? undefined,
+      pdfUri: usedPdf?.uri,
+      pdfFileName: usedPdf?.name,
+      pdfSizeBytes: usedPdf?.sizeBytes,
+      pdfBase64: usedPdf?.base64,
       pdfDescription: usedPdf?.description,
+      chapterHints: usedPdf?.chapterHints,
     });
     void refresh(); // pick up the created map row once the job lands it
   };

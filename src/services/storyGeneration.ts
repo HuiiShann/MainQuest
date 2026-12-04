@@ -7,7 +7,7 @@
  */
 
 import { GenerationJob } from '../types/story';
-import { prepareTextbookChapters } from './storyAi';
+import { isGeminiConfigured, PdfUploadSource, prepareTextbookChapters } from './storyAi';
 import { appendChapters, createSubjectMap } from './storyService';
 
 type Listener = (jobs: GenerationJob[]) => void;
@@ -21,6 +21,10 @@ interface JobInputs {
   targetMapId: string | null;
   typedNotes: string;
   photoBase64?: string;
+  pdfUri?: string;
+  pdfFileName?: string;
+  pdfSizeBytes?: number;
+  pdfBase64?: string;
   pdfDescription?: string;
   chapterHints?: string[];
 }
@@ -56,20 +60,23 @@ function updateJob(id: string, patch: Partial<GenerationJob>): void {
 export function startGenerationJob(input: JobInputs): string {
   const id = `job-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   jobInputs.set(id, input);
+  const hasPdfForGemini = Boolean((input.pdfUri || input.pdfBase64) && isGeminiConfigured());
   jobs.set(id, {
     id,
     subject: input.subject,
     targetMapId: input.targetMapId,
     status: 'processing',
     progress: 4,
-    statusText: input.pdfDescription ? `Reading ${input.pdfDescription}` : 'Reading textbook…',
+    statusText: hasPdfForGemini
+      ? 'Preparing textbook for Gemini AI…'
+      : input.pdfDescription
+        ? `Reading ${input.pdfDescription}`
+        : 'Reading textbook…',
   });
   emit();
 
-  // Smooth progress toward 90% while generation runs. Chapter-by-chapter
-  // parsing of large PDFs is intentionally slow (accuracy over speed), so the
-  // ticker advances slowly and NEVER times out the job — only real success
-  // or failure ends it.
+  // Track whether real progress callbacks (upload %, batch chapters) have taken over.
+  let hasLiveProgress = false;
   const hintCount = Math.max(1, input.chapterHints?.length ?? 0);
   const ticker = setInterval(() => {
     const job = jobs.get(id);
@@ -77,13 +84,19 @@ export function startGenerationJob(input: JobInputs): string {
       clearInterval(ticker);
       return;
     }
+    // Don't overwrite real upload/chapter progress with fake ticks.
+    if (hasLiveProgress) return;
     if (job.progress < 90) {
       updateJob(id, {
         progress: Math.min(90, job.progress + Math.max(0.5, Math.round(((90 - job.progress) / (hintCount * 4)) * 10) / 10)),
         statusText: job.progress < 20
-          ? 'Scanning full document…'
+          ? hasPdfForGemini
+            ? 'Scanning PDF pages with Gemini…'
+            : 'Scanning full document…'
           : job.progress < 45
-            ? `Extracting chapters (0/${hintCount} detected)…`
+            ? hasPdfForGemini
+              ? 'Creating NotebookLM-style chapter notes…'
+              : `Extracting chapters (0/${hintCount} detected)…`
             : job.progress < 70
               ? 'Writing kid explanations & visuals…'
               : 'Building boss quizzes…',
@@ -94,12 +107,29 @@ export function startGenerationJob(input: JobInputs): string {
   // Run the actual generation asynchronously — errors are contained.
   void (async () => {
     try {
+      const pdfSource: PdfUploadSource | undefined =
+        input.pdfUri || input.pdfBase64
+          ? {
+              uri: input.pdfUri,
+              fileName: input.pdfFileName,
+              sizeBytes: input.pdfSizeBytes,
+              base64: input.pdfBase64,
+            }
+          : undefined;
       const parsed = await prepareTextbookChapters(
         input.subject,
         input.typedNotes,
         input.photoBase64,
         input.pdfDescription,
         input.chapterHints ?? [],
+        pdfSource,
+        (pct, text) => {
+          hasLiveProgress = true;
+          updateJob(id, {
+            progress: Math.max(4, Math.min(98, pct)),
+            statusText: text,
+          });
+        },
       );
       // Zero chapters = nothing usable was extracted (e.g. scanned PDF with
       // no text layer). Surface the honest reason instead of a fake success.

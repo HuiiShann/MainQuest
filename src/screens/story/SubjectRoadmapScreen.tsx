@@ -1,55 +1,74 @@
 /**
- * SubjectRoadmapScreen — Sketch 2: full-screen fantasy map for one subject.
- * Autumn forest border, meadow ground, dirt trail connecting chapter
- * checkpoints (Chap 1..N) with topic plaques and a pond. The player avatar is
- * moved with the bottom-right joystick; standing on a chapter checkpoint for
- * 2 seconds enters its Chapter Building. `+` appends chapters from a new
- * textbook upload. Bottom navigation is hidden by the parent while here.
+ * SubjectRoadmapScreen — Sketch 2: full-screen scrollable fantasy world map for
+ * one subject using the tall vertical pixel-art autumn map image.
+ *
+ * - Full device width (`useWindowDimensions`) with dynamic tall vertical world
+ *   height (~2480px+ growing automatically as chapter count scales).
+ * - Analog joystick and Back / Title / + HUD controls stay fixed on screen
+ *   while the avatar walks freely in world `(x, y)` coordinates.
+ * - Camera smoothly auto-follows the avatar up and down the ScrollView.
+ * - Chapter checkpoints are placed dynamically along the winding dirt trail
+ *   from top to bottom with guaranteed non-overlapping vertical spacing.
+ * - Standing inside a checkpoint's forgiving zone for 2 seconds smoothly
+ *   darkens its signboard and enters the Sub-Chapter Roadmap.
+ * - `+` supports Gemini native PDF scanning (digital + scanned PDFs), photos,
+ *   and pasted chapter notes without producing empty or duplicate chapters.
  */
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Alert,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StatusBar,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { PixelButton } from '../../components/PixelCard';
 import { FantasyMapColors as C } from '../../theme/storyMapTheme';
-import {
-  AutumnTree,
-  Checkpoint,
-  MossBush,
-  Pond,
-  PlayerAvatar,
-  WoodenSign,
-} from '../../components/story/FantasyMapSprites';
-import { PixelJoystick } from '../../components/story/PixelJoystick';
+import { Checkpoint, PlayerAvatar, WoodenSign } from '../../components/story/FantasyMapSprites';
+import { PixelJoystick, JoystickVector } from '../../components/story/PixelJoystick';
 import { DwellProgress } from '../../components/story/DwellProgress';
+import {
+  computeWorldMetrics,
+  ScrollableWorldMapBackground,
+  WorldPoint,
+} from '../../components/story/ScrollableWorldMap';
 import { StoryChapter, SubjectMap } from '../../types/story';
 import { appendChapters, loadStoryData } from '../../services/storyService';
 import { parseTextbookContent } from '../../services/storyAi';
-
-/** Layout positions of chapter checkpoints on the map (percent coords). */
-function chapterLayout(count: number): { x: number; y: number }[] {
-  const spots: { x: number; y: number }[] = [
-    { x: 30, y: 16 },
-    { x: 72, y: 34 },
-    { x: 38, y: 52 },
-    { x: 68, y: 68 },
-    { x: 34, y: 84 },
-  ];
-  const out: { x: number; y: number }[] = [];
-  for (let i = 0; i < count; i++) {
-    const base = spots[i % spots.length];
-    const lane = Math.floor(i / spots.length);
-    out.push({ x: Math.min(85, base.x + lane * 6), y: base.y });
-  }
-  return out;
-}
+import { detectChapterHints, extractPdf } from '../../services/fileExtract';
 
 const DWELL_MS = 2000;
+/** Walking speed in world pixels per second at full joystick deflection. */
+const AVATAR_SPEED_PX = 225;
+/** Generous forgiving checkpoint trigger radius in world pixels. */
+const CHECKPOINT_RADIUS_PX = 54;
 
 interface UploadState {
   visible: boolean;
   parsing: boolean;
+  statusText?: string;
+}
+
+interface PickedPdfInfo {
+  name: string;
+  description: string;
+  uri?: string;
+  sizeBytes?: number;
+  base64?: string;
+  extractedText: string;
+  chapterHints: string[];
+}
+
+function clamp(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
 }
 
 export function SubjectRoadmapScreen({
@@ -61,37 +80,102 @@ export function SubjectRoadmapScreen({
   onBack: () => void;
   onEnterChapter: (chapter: StoryChapter) => void;
 }) {
-  const [avatar, setAvatar] = useState({ x: 50, y: 92 }); // percent of map area
-  const [chapters, setChapters] = useState<StoryChapter[]>(map.chapters);
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const [chapters, setChapters] = useState<StoryChapter[]>(() =>
+    map.chapters.filter((c) => c.subChapters.length > 0 || (c.quiz?.length ?? 0) > 0),
+  );
+  const [viewportHeight, setViewportHeight] = useState(Math.max(400, windowHeight - 100));
   const [upload, setUpload] = useState<UploadState>({ visible: false, parsing: false });
   const [typedNotes, setTypedNotes] = useState('');
   const [photoBase64, setPhotoBase64] = useState<string | null>(null);
-  const [pdfName, setPdfName] = useState<string | null>(null);
+  const [pdfInfo, setPdfInfo] = useState<PickedPdfInfo | null>(null);
 
+  // Sync latest saved progress (studied scrolls / boss defeated) on mount.
+  useEffect(() => {
+    let active = true;
+    void loadStoryData().then((d) => {
+      if (!active) return;
+      const fresh = d.maps.find((m) => m.id === map.id);
+      if (fresh) {
+        setChapters(
+          fresh.chapters.filter((c) => c.subChapters.length > 0 || (c.quiz?.length ?? 0) > 0),
+        );
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [map.id]);
+
+  // Compute tall world geometry + evenly spaced winding-trail chapter checkpoints.
+  const metrics = useMemo(
+    () => computeWorldMetrics(windowWidth, chapters.length),
+    [windowWidth, chapters.length],
+  );
+  const metricsRef = useRef(metrics);
+  useEffect(() => {
+    metricsRef.current = metrics;
+  }, [metrics]);
+
+  const viewportHeightRef = useRef(viewportHeight);
+  useEffect(() => {
+    viewportHeightRef.current = viewportHeight;
+  }, [viewportHeight]);
+
+  // Avatar position in world pixel coordinates.
+  const [avatar, setAvatar] = useState<WorldPoint>(() => metrics.avatarSpawn);
+  const avatarPosRef = useRef<WorldPoint>(metrics.avatarSpawn);
+
+  // Clamp avatar inside world bounds if screen width/world height changes.
+  useEffect(() => {
+    const clamped: WorldPoint = {
+      x: clamp(avatarPosRef.current.x, 26, metrics.worldWidth - 26),
+      y: clamp(avatarPosRef.current.y, 88, metrics.worldHeight - 40),
+    };
+    avatarPosRef.current = clamped;
+    setAvatar(clamped);
+  }, [metrics.worldWidth, metrics.worldHeight]);
+
+  // ScrollView + auto-following camera refs.
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
+  const cameraYRef = useRef(0);
+
+  // Dwell state for the 2-second signboard darkening trigger.
   const dwellRef = useRef<{ chapterId: string; start: number } | null>(null);
   const [dwell, setDwell] = useState<{ chapterId: string; progress: number } | null>(null);
   const dwellTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [nearChapterId, setNearChapterId] = useState<string | null>(null);
 
-  // ---- Analog movement: joystick reports a vector; a requestAnimationFrame
-  // loop integrates it so avatar speed scales smoothly with deflection. ----
-  const vectorRef = useRef({ dx: 0, dy: 0, magnitude: 0 });
+  // ---- Continuous analog joystick movement + smooth auto-following camera ----
+  const vectorRef = useRef<JoystickVector>({ dx: 0, dy: 0, magnitude: 0 });
   const frameRef = useRef<number | null>(null);
   const lastFrameRef = useRef<number>(0);
-  const [nearChapterId, setNearChapterId] = useState<string | null>(null);
 
   useEffect(() => {
     const tick = (t: number) => {
       const dt = lastFrameRef.current ? Math.min(64, t - lastFrameRef.current) : 16;
       lastFrameRef.current = t;
       const v = vectorRef.current;
+
       if (v.magnitude > 0) {
-        // Speed scales with how far the thumb is pushed (max ~22%/s of map).
-        const speed = 22 * v.magnitude * (dt / 1000);
-        setAvatar((prev) => ({
-          x: Math.max(6, Math.min(92, prev.x + v.dx * speed)),
-          y: Math.max(10, Math.min(95, prev.y + v.dy * speed)),
-        }));
+        const m = metricsRef.current;
+        const step = AVATAR_SPEED_PX * v.magnitude * (dt / 1000);
+        const cur = avatarPosRef.current;
+        const nx = clamp(cur.x + v.dx * step, 26, m.worldWidth - 26);
+        const ny = clamp(cur.y + v.dy * step, 88, m.worldHeight - 40);
+        const nextPos = { x: nx, y: ny };
+        avatarPosRef.current = nextPos;
+        setAvatar(nextPos);
+
+        // Smoothly pan ScrollView so avatar stays centered vertically while walking.
+        const vh = viewportHeightRef.current;
+        const maxScroll = Math.max(0, m.worldHeight - vh);
+        const targetY = clamp(ny - vh * 0.45, 0, maxScroll);
+        const ease = Math.min(1, dt * 0.015);
+        cameraYRef.current = cameraYRef.current + (targetY - cameraYRef.current) * ease;
+        scrollRef.current?.scrollTo({ y: cameraYRef.current, animated: false });
       }
+
       frameRef.current = requestAnimationFrame(tick);
     };
     frameRef.current = requestAnimationFrame(tick);
@@ -101,18 +185,16 @@ export function SubjectRoadmapScreen({
     };
   }, []);
 
-  const moveJoystick = useCallback((v: { dx: number; dy: number; magnitude: number }) => {
-    // Velocity lives here; the rAF loop integrates it every frame — including
-    // while the finger is held perfectly still (no new move events).
+  const moveJoystick = useCallback((v: JoystickVector) => {
     vectorRef.current = v;
   }, []);
 
-  /** Zero the velocity only (joystick released). Never touches dwell state. */
+  /** Zero velocity on joystick release without cancelling an active dwell. */
   const haltVelocity = useCallback(() => {
     vectorRef.current = { dx: 0, dy: 0, magnitude: 0 };
   }, []);
 
-  /** Cancel an in-progress checkpoint dwell (leaves velocity untouched). */
+  /** Cancel an in-progress checkpoint dwell without touching held velocity. */
   const cancelDwell = useCallback(() => {
     dwellRef.current = null;
     setDwell(null);
@@ -122,30 +204,29 @@ export function SubjectRoadmapScreen({
     }
   }, []);
 
-  // ---- Forgiving checkpoint regions: a circular zone (radius ~9% of map)
-  // around each checkpoint triggers the dwell; a zone outline highlights
-  // while the avatar stands inside it. ----
-  const CHECKPOINT_RADIUS = 9;
-  const layout = chapterLayout(chapters.length);
-
+  // Forgiving checkpoint trigger zone & 2-second signboard darkening detector.
   useEffect(() => {
     let nearId: string | null = null;
-    layout.forEach((spot, i) => {
+    let bestDist = Infinity;
+    metrics.points.forEach((spot, i) => {
       const ch = chapters[i];
       if (!ch) return;
       const dist = Math.hypot(avatar.x - spot.x, avatar.y - spot.y);
-      if (dist <= CHECKPOINT_RADIUS) nearId = ch.id;
+      if (dist <= CHECKPOINT_RADIUS_PX && dist < bestDist) {
+        bestDist = dist;
+        nearId = ch.id;
+      }
     });
-    // Deferred so the effect body isn't a synchronous setState (react-hooks).
+
     setTimeout(() => setNearChapterId(nearId), 0);
+
     if (!nearId) {
-      // Stepped out of the zone — cancel the dwell but KEEP the held joystick
-      // velocity so the avatar keeps walking in the held direction.
+      // Walked out early — reset darkening/dwell while keeping held joystick motion.
       setTimeout(cancelDwell, 0);
       return;
     }
+
     if (dwellRef.current?.chapterId !== nearId) {
-      // newly arrived — start dwell window
       dwellRef.current = { chapterId: nearId, start: Date.now() };
       if (dwellTimer.current) clearInterval(dwellTimer.current);
       dwellTimer.current = setInterval(() => {
@@ -154,215 +235,415 @@ export function SubjectRoadmapScreen({
         const progress = Math.min(1, (Date.now() - dwellState.start) / DWELL_MS);
         setDwell({ chapterId: dwellState.chapterId, progress });
         if (progress >= 1) {
-          // Entering the chapter: cancel dwell UI and zero velocity (the
-          // screen is being replaced anyway).
           cancelDwell();
           haltVelocity();
           const ch = chapters.find((c) => c.id === dwellState.chapterId);
           if (ch) onEnterChapter(ch);
         }
-      }, 100);
+      }, 50);
     }
-  }, [avatar, chapters, onEnterChapter, cancelDwell, haltVelocity]);
+  }, [avatar, chapters, metrics.points, onEnterChapter, cancelDwell, haltVelocity]);
 
-  // Joystick released → zero velocity (dwell state is handled by the effect).
-  useEffect(() => haltVelocity, [haltVelocity]);
+  // Cleanup timers/velocity on unmount.
+  useEffect(() => {
+    return () => {
+      haltVelocity();
+      cancelDwell();
+    };
+  }, [haltVelocity, cancelDwell]);
 
-  // ---- Upload append flow ----
+  // ---- Upload append flow (Gemini native PDF + local fallback + photo) ----
   const pickPdf = async () => {
-    const res = await DocumentPicker.getDocumentAsync({ type: 'application/pdf', copyToCacheDirectory: true });
-    if (res.canceled || !res.assets?.[0]) return;
-    setPdfName(res.assets[0].name);
-    setPhotoBase64(null);
-  };
-  const snapPhoto = async () => {
-    const permission = await ImagePicker.requestCameraPermissionsAsync();
-    let res = await ImagePicker.launchCameraAsync({ quality: 0.5, base64: true, exif: false });
-    if (res.canceled && !permission.granted) {
-      res = await ImagePicker.launchImageLibraryAsync({ quality: 0.5, base64: true });
+    try {
+      const res = await DocumentPicker.getDocumentAsync({
+        type: 'application/pdf',
+        copyToCacheDirectory: true,
+      });
+      if (res.canceled || !res.assets?.[0]) return;
+      const asset = res.assets[0];
+      const extracted = await extractPdf({ uri: asset.uri, name: asset.name, size: asset.size });
+      const hints = detectChapterHints(extracted.text);
+      setPdfInfo({
+        name: extracted.fileName ?? asset.name ?? 'textbook.pdf',
+        description: extracted.description,
+        uri: extracted.pdfUri ?? asset.uri,
+        sizeBytes: extracted.sizeBytes ?? asset.size,
+        base64: extracted.pdfBase64,
+        extractedText: extracted.text,
+        chapterHints: hints,
+      });
+      setPhotoBase64(null);
+    } catch {
+      Alert.alert('PICK FAILED', 'Could not read that PDF. Try another file or snap a photo instead.');
     }
-    if (res.canceled || !res.assets?.[0]?.base64) return;
-    setPhotoBase64(res.assets[0].base64);
-    setPdfName(null);
   };
+
+  const snapPhoto = async () => {
+    try {
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      let res = await ImagePicker.launchCameraAsync({ quality: 0.5, base64: true, exif: false });
+      if (res.canceled && !permission.granted) {
+        res = await ImagePicker.launchImageLibraryAsync({ quality: 0.5, base64: true });
+      }
+      if (res.canceled || !res.assets?.[0]?.base64) return;
+      setPhotoBase64(res.assets[0].base64);
+      setPdfInfo(null);
+    } catch {
+      Alert.alert('SNAP FAILED', 'Could not capture photo. Try again.');
+    }
+  };
+
   const confirmUpload = async () => {
-    if (!typedNotes.trim() && !photoBase64 && !pdfName) {
+    if (!typedNotes.trim() && !photoBase64 && !pdfInfo) {
       Alert.alert('CONTENT NEEDED', 'Type notes, snap a page, or pick a PDF first.');
       return;
     }
-    setUpload({ visible: true, parsing: true });
+    setUpload({ visible: true, parsing: true, statusText: 'Preparing textbook…' });
     try {
-      const { chapters: parsed } = await parseTextbookContent(map.subject, typedNotes.trim(), photoBase64 ?? undefined, pdfName ?? undefined);
+      const combinedNotes = [typedNotes.trim(), pdfInfo?.extractedText?.trim() ?? '']
+        .filter(Boolean)
+        .join('\n\n');
+      const outcome = await parseTextbookContent(
+        map.subject,
+        combinedNotes,
+        photoBase64 ?? undefined,
+        pdfInfo?.description,
+        pdfInfo?.chapterHints ?? [],
+        pdfInfo
+          ? {
+              uri: pdfInfo.uri,
+              fileName: pdfInfo.name,
+              sizeBytes: pdfInfo.sizeBytes,
+              base64: pdfInfo.base64,
+            }
+          : undefined,
+        (_pct, text) => setUpload({ visible: true, parsing: true, statusText: text }),
+      );
+      if (outcome.chapters.length === 0) {
+        setUpload({ visible: true, parsing: false });
+        Alert.alert(
+          'NO READABLE CONTENT',
+          outcome.failureReason ?? 'Could not extract chapters from this upload.',
+        );
+        return;
+      }
       await appendChapters(
         map.id,
-        parsed.map((c) => ({ ...c, id: undefined as never })),
+        outcome.chapters.map((c) => ({ ...c, id: undefined as never })),
       );
       const d = await loadStoryData();
       const fresh = d.maps.find((m) => m.id === map.id);
-      if (fresh) setChapters(fresh.chapters);
+      if (fresh) {
+        setChapters(
+          fresh.chapters.filter((c) => c.subChapters.length > 0 || (c.quiz?.length ?? 0) > 0),
+        );
+      }
       setUpload({ visible: false, parsing: false });
       setTypedNotes('');
       setPhotoBase64(null);
-      setPdfName(null);
-      Alert.alert('CHAPTERS ADDED!', `${parsed.length} new chapter(s) appended to the ${map.subject} map.`);
+      setPdfInfo(null);
+      Alert.alert(
+        'CHAPTERS ADDED!',
+        `${outcome.chapters.length} chapter(s) added to the ${map.subject} roadmap.`,
+      );
     } catch {
       setUpload({ visible: false, parsing: false });
       Alert.alert('FORGE FAILED', 'Could not parse the textbook content. Try again.');
     }
   };
 
+  const topHeaderInset =
+    Platform.OS === 'android' ? Math.max(8, Math.round((StatusBar.currentHeight ?? 0) * 0.25)) : 10;
 
   return (
-    <View style={{ flex: 1, backgroundColor: C.mossDeep }}>
-      {/* Forest canopy border (top) */}
-      <View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 46, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-around', overflow: 'hidden', zIndex: 5 }}>
-        {Array.from({ length: 8 }, (_, i) => (
-          <AutumnTree key={i} scale={0.8} />
-        ))}
-      </View>
-
-      {/* Top bar: back / title / plus */}
-      <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 44, paddingHorizontal: 12, zIndex: 10 }}>
-        <Pressable
-          onPress={onBack}
-          style={{ width: 46, height: 40, backgroundColor: C.parchment, borderWidth: 3, borderColor: C.umberOutline, alignItems: 'center', justifyContent: 'center' }}
+    <View
+      style={{ flex: 1, backgroundColor: C.mossDeep }}
+      onLayout={(e) => {
+        const h = e.nativeEvent.layout.height;
+        if (h > 0) setViewportHeight(h);
+      }}
+    >
+      {/* Scrollable tall pixel-art world */}
+      <ScrollView
+        ref={scrollRef}
+        style={{ flex: 1 }}
+        contentContainerStyle={{
+          width: metrics.worldWidth,
+          height: metrics.worldHeight,
+        }}
+        showsVerticalScrollIndicator={false}
+        scrollEventThrottle={16}
+        onScroll={(e) => {
+          // Keep camera ref in sync when the player manually swipes to look ahead.
+          if (vectorRef.current.magnitude === 0) {
+            cameraYRef.current = e.nativeEvent.contentOffset.y;
+          }
+        }}
+      >
+        <View
+          style={{
+            width: metrics.worldWidth,
+            height: metrics.worldHeight,
+            overflow: 'hidden',
+          }}
         >
-          <Text style={{ fontFamily: 'monospace', fontSize: 18, fontWeight: '700', color: C.signText }}>←</Text>
-        </Pressable>
-        <View style={{ flex: 1, marginHorizontal: 10, backgroundColor: C.parchment, borderWidth: 3, borderColor: C.umberOutline, paddingVertical: 7, alignItems: 'center' }}>
-          <Text style={{ fontFamily: 'monospace', fontSize: 16, fontWeight: '700', color: C.signText }} numberOfLines={1}>
-            {map.subject} Roadmap
-          </Text>
-        </View>
-        <Pressable
-          onPress={() => setUpload({ visible: true, parsing: false })}
-          style={{ width: 46, height: 40, backgroundColor: C.goldActive, borderWidth: 3, borderColor: C.umberOutline, alignItems: 'center', justifyContent: 'center' }}
-        >
-          <Text style={{ fontFamily: 'monospace', fontSize: 20, fontWeight: '700', color: C.signText }}>+</Text>
-        </Pressable>
-      </View>
+          {/* Tall vertical pixel-art map image background */}
+          <ScrollableWorldMapBackground metrics={metrics} />
 
-      {/* The map itself */}
-      <View style={{ flex: 1, margin: 12, marginBottom: 0, backgroundColor: C.moss, borderWidth: 4, borderColor: C.umberOutline, overflow: 'hidden' }}>
-        {/* meadow decorations */}
-        <View style={{ position: 'absolute', left: '12%', top: '38%' }}>
-          <MossBush scale={1.4} />
-        </View>
-        <View style={{ position: 'absolute', right: '8%', bottom: '18%' }}>
-          <Pond width={110} />
-        </View>
-        <View style={{ position: 'absolute', left: '55%', top: '24%' }}>
-          <AutumnTree scale={0.7} />
-        </View>
-        <View style={{ position: 'absolute', left: '70%', top: '50%' }}>
-          <AutumnTree scale={0.6} />
-        </View>
-
-        {/* dirt trail connecting checkpoints in sequence */}
-        {layout.slice(0, -1).map((spot, i) => {
-          const next = layout[i + 1];
-          const dx = next.x - spot.x;
-          const dy = next.y - spot.y;
-          const len = Math.hypot(dx, dy);
-          const midX = (spot.x + next.x) / 2;
-          const midY = (spot.y + next.y) / 2;
-          return (
+          {/* Empty state notice if all chapters were empty/removed */}
+          {chapters.length === 0 ? (
             <View
-              key={`trail-${i}`}
               style={{
                 position: 'absolute',
-                left: `${midX}%`,
-                top: `${midY}%`,
-                width: len * 3.4,
-                height: 10,
-                backgroundColor: C.path,
-                borderWidth: 2,
-                borderColor: C.pathDeep,
-                transform: [{ rotate: `${Math.atan2(dy, dx)}rad` }],
-                marginLeft: -len * 1.7,
-                marginTop: -5,
+                top: 250,
+                left: 24,
+                right: 24,
+                backgroundColor: 'rgba(230,194,138,0.95)',
+                borderWidth: 3,
+                borderColor: C.umberOutline,
+                padding: 14,
+                alignItems: 'center',
+                zIndex: 12,
               }}
-            />
-          );
-        })}
+            >
+              <Text
+                style={{
+                  fontFamily: 'monospace',
+                  fontSize: 13,
+                  fontWeight: '700',
+                  color: C.signText,
+                  textAlign: 'center',
+                }}
+              >
+                No chapters yet! Tap + at the top-right to scan a PDF, photo, or notes.
+              </Text>
+            </View>
+          ) : null}
 
-        {/* chapter checkpoints + signposts with forgiving trigger zones */}
-        {layout.map((spot, i) => {
-          const ch = chapters[i];
-          if (!ch) return null;
-          const state = ch.bossDefeated ? 'done' : allStudied(ch) ? 'active' : 'unlocked';
-          const inZone = nearChapterId === ch.id;
-          const dwellProgress = dwell?.chapterId === ch.id ? dwell.progress : 0;
-          // Smoothly darken the signboard 0 → 82% over the 2-second dwell.
-          const darken = inZone ? Math.min(0.82, dwellProgress * 0.82) : 0;
-          return (
-            <View key={ch.id} style={{ position: 'absolute', left: `${spot.x}%`, top: `${spot.y}%`, alignItems: 'center' }}>
-              {/* forgiving trigger zone ring — visible when avatar is inside */}
-              {inZone ? (
-                <View
-                  pointerEvents="none"
-                  style={{
-                    position: 'absolute',
-                    top: -14,
-                    width: 110,
-                    height: 110,
-                    borderRadius: 55,
-                    borderWidth: 3,
-                    borderColor: C.goldActive,
-                    backgroundColor: 'rgba(240,180,60,0.14)',
-                    zIndex: 5,
-                  }}
-                />
-              ) : null}
-              {dwell?.chapterId === ch.id ? <DwellProgress progress={dwellProgress} /> : null}
-              {/* signboard with animated darkening overlay */}
-              <View>
-                <WoodenSign label={ch.label} color={state === 'active' ? C.goldActive : state === 'done' ? C.mossLight : C.parchment} width={78} />
-                {darken > 0 ? (
+          {/* Dynamic chapter checkpoints spaced along the vertical trail */}
+          {metrics.points.map((spot, i) => {
+            const ch = chapters[i];
+            if (!ch) return null;
+            const state = ch.bossDefeated ? 'done' : allStudied(ch) ? 'active' : 'unlocked';
+            const inZone = nearChapterId === ch.id;
+            const dwellProgress = dwell?.chapterId === ch.id ? dwell.progress : 0;
+            // Smoothly darken the wooden signboard 0 -> 82% over 2000ms.
+            const darken = inZone ? Math.min(0.82, dwellProgress * 0.82) : 0;
+            const plaqueText = ch.topics[0] || ch.title;
+
+            return (
+              <View
+                key={ch.id}
+                style={{
+                  position: 'absolute',
+                  left: spot.x - 68,
+                  top: spot.y - 46,
+                  width: 136,
+                  alignItems: 'center',
+                  zIndex: inZone ? 16 : 10,
+                }}
+              >
+                {/* Forgiving trigger zone ring — highlights when avatar stands inside */}
+                {inZone ? (
                   <View
                     pointerEvents="none"
                     style={{
                       position: 'absolute',
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      height: 34,
-                      backgroundColor: C.umberOutline,
-                      opacity: darken,
+                      top: -12,
+                      width: CHECKPOINT_RADIUS_PX * 2,
+                      height: CHECKPOINT_RADIUS_PX * 2,
+                      borderRadius: CHECKPOINT_RADIUS_PX,
+                      borderWidth: 3,
+                      borderColor: C.goldActive,
+                      backgroundColor: 'rgba(240,180,60,0.18)',
+                      zIndex: 5,
                     }}
                   />
                 ) : null}
-              </View>
-              <View style={{ marginTop: 6 }}>
-                <Checkpoint state={state} />
-              </View>
-              {ch.topics[0] ? (
-                <View style={{ marginTop: 6, backgroundColor: C.parchment, borderWidth: 3, borderColor: C.umberOutline, paddingHorizontal: 8, paddingVertical: 3 }}>
-                  <Text style={{ fontFamily: 'monospace', fontSize: 10, fontWeight: '700', color: C.signText }} numberOfLines={1}>
-                    {ch.topics[0]}
-                  </Text>
+
+                {dwell?.chapterId === ch.id ? <DwellProgress progress={dwellProgress} /> : null}
+
+                {/* Signboard with smooth 2000ms darkening overlay */}
+                <View>
+                  <WoodenSign
+                    label={ch.bossDefeated ? `${ch.label} 👑` : ch.label}
+                    color={
+                      state === 'active'
+                        ? C.goldActive
+                        : state === 'done'
+                          ? C.mossLight
+                          : C.parchment
+                    }
+                    width={92}
+                  />
+                  {darken > 0 ? (
+                    <View
+                      pointerEvents="none"
+                      style={{
+                        position: 'absolute',
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        height: 34,
+                        backgroundColor: C.umberOutline,
+                        opacity: darken,
+                      }}
+                    />
+                  ) : null}
                 </View>
-              ) : null}
-            </View>
-          );
-        })}
 
-        {/* player avatar */}
-        <View style={{ position: 'absolute', left: `${avatar.x}%`, top: `${avatar.y}%`, marginLeft: -22, marginTop: -22, zIndex: 20 }}>
-          <PlayerAvatar size={44} />
+                <View style={{ marginTop: 4 }}>
+                  <Checkpoint state={state} />
+                </View>
+
+                {plaqueText ? (
+                  <View
+                    style={{
+                      marginTop: 5,
+                      maxWidth: 132,
+                      backgroundColor: 'rgba(230,194,138,0.95)',
+                      borderWidth: 2,
+                      borderColor: C.umberOutline,
+                      paddingHorizontal: 7,
+                      paddingVertical: 2,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontFamily: 'monospace',
+                        fontSize: 10,
+                        fontWeight: '700',
+                        color: C.signText,
+                        textAlign: 'center',
+                      }}
+                      numberOfLines={1}
+                    >
+                      {plaqueText}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+            );
+          })}
+
+          {/* Player avatar in world pixel coordinates */}
+          <View
+            pointerEvents="none"
+            style={{
+              position: 'absolute',
+              left: avatar.x - 24,
+              top: avatar.y - 24,
+              zIndex: 20,
+            }}
+          >
+            <PlayerAvatar size={48} />
+          </View>
+        </View>
+      </ScrollView>
+
+      {/* Fixed Top HUD bar: aligned Back (top-left), Roadmap banner, + (top-right) */}
+      <View
+        pointerEvents="box-none"
+        style={{
+          position: 'absolute',
+          top: topHeaderInset,
+          left: 12,
+          right: 12,
+          flexDirection: 'row',
+          alignItems: 'center',
+          zIndex: 30,
+        }}
+      >
+        <Pressable
+          onPress={onBack}
+          hitSlop={10}
+          accessibilityLabel="Back to Choose Map"
+          style={{
+            width: 48,
+            height: 44,
+            backgroundColor: C.parchment,
+            borderWidth: 3,
+            borderColor: C.umberOutline,
+            alignItems: 'center',
+            justifyContent: 'center',
+            elevation: 4,
+          }}
+        >
+          <Text style={{ fontFamily: 'monospace', fontSize: 20, fontWeight: '700', color: C.signText }}>
+            ←
+          </Text>
+        </Pressable>
+
+        <View
+          pointerEvents="none"
+          style={{
+            flex: 1,
+            marginHorizontal: 10,
+            backgroundColor: 'rgba(230,194,138,0.95)',
+            borderWidth: 3,
+            borderColor: C.umberOutline,
+            paddingVertical: 6,
+            paddingHorizontal: 8,
+            alignItems: 'center',
+            elevation: 3,
+          }}
+        >
+          <Text
+            style={{ fontFamily: 'monospace', fontSize: 15, fontWeight: '700', color: C.signText }}
+            numberOfLines={1}
+          >
+            {map.subject} Roadmap
+          </Text>
+          <Text style={{ fontFamily: 'monospace', fontSize: 10, color: C.timberDeep }}>
+            {chapters.length} {chapters.length === 1 ? 'chapter' : 'chapters'} · walk down the trail
+          </Text>
         </View>
 
-        {/* virtual joystick */}
-        <View style={{ position: 'absolute', right: 14, bottom: 14, zIndex: 25 }}>
-          <PixelJoystick onMove={moveJoystick} onStop={haltVelocity} />
-        </View>
+        <Pressable
+          onPress={() => setUpload({ visible: true, parsing: false })}
+          hitSlop={10}
+          accessibilityLabel="Add Chapter PDF or Photo"
+          style={{
+            width: 48,
+            height: 44,
+            backgroundColor: C.goldActive,
+            borderWidth: 3,
+            borderColor: C.umberOutline,
+            alignItems: 'center',
+            justifyContent: 'center',
+            elevation: 4,
+          }}
+        >
+          <Text style={{ fontFamily: 'monospace', fontSize: 22, fontWeight: '700', color: C.signText }}>
+            +
+          </Text>
+        </Pressable>
       </View>
 
-      {/* hint footer */}
-      <View style={{ padding: 10, alignItems: 'center' }}>
-        <Text style={{ fontFamily: 'monospace', fontSize: 11, color: C.pathCream }}>
-          🕹 Stand on a Chap sign for 2 seconds to enter · 👑 = boss beaten
+      {/* Fixed Bottom-Left Hint Pill */}
+      <View
+        pointerEvents="none"
+        style={{
+          position: 'absolute',
+          left: 12,
+          right: 138,
+          bottom: 16,
+          backgroundColor: 'rgba(59,34,22,0.86)',
+          borderWidth: 2,
+          borderColor: C.parchment,
+          paddingVertical: 6,
+          paddingHorizontal: 10,
+          zIndex: 28,
+        }}
+      >
+        <Text style={{ fontFamily: 'monospace', fontSize: 10, color: C.pathCream }} numberOfLines={2}>
+          🕹 Hold joystick to walk · Stand 2s on a Chap sign to enter · 👑 boss beaten
         </Text>
+      </View>
+
+      {/* Fixed On-Screen Analog Joystick (sibling outside ScrollView so holds never break) */}
+      <View style={{ position: 'absolute', right: 16, bottom: 16, zIndex: 35 }}>
+        <PixelJoystick onMove={moveJoystick} onStop={haltVelocity} size={112} />
       </View>
 
       {/* Upload-append modal */}
@@ -376,7 +657,7 @@ export function SubjectRoadmapScreen({
               value={typedNotes}
               onChangeText={setTypedNotes}
               multiline
-              placeholder="Paste textbook chapter content here..."
+              placeholder="Paste textbook chapter content here (or attach PDF/photo below)..."
               placeholderTextColor={C.timberDeep}
               style={{
                 fontFamily: 'monospace',
@@ -393,14 +674,39 @@ export function SubjectRoadmapScreen({
             />
             <View style={{ flexDirection: 'row', marginBottom: 10 }}>
               <View style={{ flex: 1, marginRight: 6 }}>
-                <PixelButton label="📄 PICK PDF" onPress={pickPdf} color={C.timber} textStyle={{ color: C.signText }} style={{ marginBottom: 0 }} />
+                <PixelButton
+                  label="📄 PICK PDF"
+                  onPress={pickPdf}
+                  color={C.timber}
+                  textStyle={{ color: C.signText }}
+                  style={{ marginBottom: 0 }}
+                />
               </View>
               <View style={{ flex: 1 }}>
-                <PixelButton label="📷 SNAP PAGE" onPress={snapPhoto} color={C.timber} textStyle={{ color: C.signText }} style={{ marginBottom: 0 }} />
+                <PixelButton
+                  label="📷 SNAP PAGE"
+                  onPress={snapPhoto}
+                  color={C.timber}
+                  textStyle={{ color: C.signText }}
+                  style={{ marginBottom: 0 }}
+                />
               </View>
             </View>
-            {pdfName ? <Text style={{ fontFamily: 'monospace', fontSize: 12, color: C.signText, marginBottom: 6 }}>📄 {pdfName}</Text> : null}
-            {photoBase64 ? <Text style={{ fontFamily: 'monospace', fontSize: 12, color: C.signText, marginBottom: 6 }}>📷 Textbook photo attached</Text> : null}
+            {pdfInfo ? (
+              <Text style={{ fontFamily: 'monospace', fontSize: 11, color: C.signText, marginBottom: 6 }}>
+                📄 {pdfInfo.description}
+              </Text>
+            ) : null}
+            {photoBase64 ? (
+              <Text style={{ fontFamily: 'monospace', fontSize: 11, color: C.signText, marginBottom: 6 }}>
+                📷 Textbook photo attached
+              </Text>
+            ) : null}
+            {upload.parsing && upload.statusText ? (
+              <Text style={{ fontFamily: 'monospace', fontSize: 11, fontWeight: '700', color: C.timberDeep, marginBottom: 8 }}>
+                ⏳ {upload.statusText}
+              </Text>
+            ) : null}
             <View style={{ flexDirection: 'row' }}>
               <View style={{ flex: 1, marginRight: 6 }}>
                 <PixelButton
@@ -413,7 +719,7 @@ export function SubjectRoadmapScreen({
               </View>
               <View style={{ flex: 2 }}>
                 <PixelButton
-                  label={upload.parsing ? '⚙️ PARSING...' : '⚒️ APPEND'}
+                  label={upload.parsing ? '⚙️ SCANNING...' : '⚒️ APPEND'}
                   onPress={confirmUpload}
                   color={C.goldActive}
                   disabled={upload.parsing}

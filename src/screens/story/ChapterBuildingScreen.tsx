@@ -1,44 +1,55 @@
 /**
- * ChapterBuildingScreen — Sketch 3 & 4: interior sub-chapter roadmap for one
- * chapter. Sub-chapter checkpoints (2.1, 2.2, ...) with topic plaques along a
- * dirt trail, bookshelf & candle props, joystick avatar, and a Boss (Quiz)
- * monster gate at the path's end. Standing on a sub-chapter for 2 seconds
- * opens the pop-up Scroll Reader (Sketch 4); viewing it marks the sub-chapter
- * studied. All sub-chapters studied unlocks the boss.
+ * ChapterBuildingScreen — Sketch 3 & 4: scrollable vertical sub-chapter roadmap
+ * for one chapter using the same tall pixel-art autumn map world.
+ *
+ * - Sub-chapter checkpoints (1.1, 1.2, ...) are spaced cleanly down the winding
+ *   trail with zero overlap even for chapters with 6+ sub-chapters.
+ * - The Boss (Quiz) monster gate sits cleanly at the final trail checkpoint.
+ * - Analog joystick + Back / Title / Scroll Progress HUD stay fixed on screen
+ *   while the camera smoothly follows the player avatar up and down the map.
+ * - Standing on a sub-chapter for 2 seconds smoothly darkens its signboard and
+ *   opens the Scroll Reader; studying all scrolls unlocks the Boss Battle.
  */
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StatusBar,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { FantasyMapColors as C } from '../../theme/storyMapTheme';
 import {
-  Bookshelf,
-  Candles,
   Checkpoint,
   MonsterAvatar,
-  MossBush,
   PlayerAvatar,
   WoodenSign,
 } from '../../components/story/FantasyMapSprites';
-import { PixelJoystick } from '../../components/story/PixelJoystick';
+import { JoystickVector, PixelJoystick } from '../../components/story/PixelJoystick';
 import { DwellProgress } from '../../components/story/DwellProgress';
+import {
+  computeWorldMetrics,
+  ScrollableWorldMapBackground,
+  WorldPoint,
+} from '../../components/story/ScrollableWorldMap';
 import { StoryChapter, StorySubChapter } from '../../types/story';
-import { allSubChaptersStudied, loadStoryData, markSubChapterStudied } from '../../services/storyService';
+import {
+  allSubChaptersStudied,
+  loadStoryData,
+  markSubChapterStudied,
+} from '../../services/storyService';
 
-function subLayout(count: number): { x: number; y: number }[] {
-  const spots = [
-    { x: 32, y: 18 },
-    { x: 70, y: 38 },
-    { x: 36, y: 58 },
-    { x: 66, y: 74 },
-    { x: 30, y: 88 },
-  ];
-  const out: { x: number; y: number }[] = [];
-  for (let i = 0; i < count; i++) out.push(spots[i % spots.length]);
-  return out;
-}
-
-const BOSS_SPOT = { x: 22, y: 94 };
 const DWELL_MS = 2000;
+const AVATAR_SPEED_PX = 225;
+const CHECKPOINT_RADIUS_PX = 54;
+
+function clamp(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
+}
 
 export function ChapterBuildingScreen({
   mapId,
@@ -51,36 +62,103 @@ export function ChapterBuildingScreen({
   onBack: () => void;
   onOpenBoss: () => void;
 }) {
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const [subs, setSubs] = useState<StorySubChapter[]>(chapter.subChapters);
-  const [bossDefeated, setBossDefeated] = useState(false);
-  const [avatar, setAvatar] = useState({ x: 55, y: 8 });
+  const [bossDefeated, setBossDefeated] = useState(Boolean(chapter.bossDefeated));
+  const [viewportHeight, setViewportHeight] = useState(Math.max(400, windowHeight - 100));
   const [readingSub, setReadingSub] = useState<StorySubChapter | null>(null);
   const [bossHint, setBossHint] = useState<string | null>(null);
   const [dwell, setDwell] = useState<{ subId: string; progress: number } | null>(null);
+  const [nearSubId, setNearSubId] = useState<string | null>(null);
 
+  // Sync latest saved studied/boss state on mount.
+  useEffect(() => {
+    let active = true;
+    void loadStoryData().then((d) => {
+      if (!active) return;
+      const fresh = d.maps
+        .find((m) => m.id === mapId)
+        ?.chapters.find((c) => c.id === chapter.id);
+      if (fresh) {
+        setSubs(fresh.subChapters);
+        setBossDefeated(Boolean(fresh.bossDefeated));
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [mapId, chapter.id]);
+
+  // All sub-chapter nodes + 1 final Boss Gate node along the tall winding trail.
+  const metrics = useMemo(
+    () => computeWorldMetrics(windowWidth, subs.length + 1),
+    [windowWidth, subs.length],
+  );
+  const subPoints = useMemo(() => metrics.points.slice(0, subs.length), [metrics.points, subs.length]);
+  const bossSpot: WorldPoint = useMemo(
+    () => metrics.points[subs.length] ?? { x: Math.round(metrics.worldWidth * 0.5), y: 520 },
+    [metrics.points, metrics.worldWidth, subs.length],
+  );
+
+  const metricsRef = useRef(metrics);
+  useEffect(() => {
+    metricsRef.current = metrics;
+  }, [metrics]);
+
+  const viewportHeightRef = useRef(viewportHeight);
+  useEffect(() => {
+    viewportHeightRef.current = viewportHeight;
+  }, [viewportHeight]);
+
+  // Avatar position in world pixel coordinates.
+  const [avatar, setAvatar] = useState<WorldPoint>(() => metrics.avatarSpawn);
+  const avatarPosRef = useRef<WorldPoint>(metrics.avatarSpawn);
+
+  useEffect(() => {
+    const clamped: WorldPoint = {
+      x: clamp(avatarPosRef.current.x, 26, metrics.worldWidth - 26),
+      y: clamp(avatarPosRef.current.y, 88, metrics.worldHeight - 40),
+    };
+    avatarPosRef.current = clamped;
+    setAvatar(clamped);
+  }, [metrics.worldWidth, metrics.worldHeight]);
+
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
+  const cameraYRef = useRef(0);
 
   const dwellRef = useRef<{ subId: string; start: number } | null>(null);
   const dwellTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const firedRef = useRef<Set<string>>(new Set());
 
-  // ---- Analog movement: joystick vector integrated over time. ----
-  const vectorRef = useRef({ dx: 0, dy: 0, magnitude: 0 });
+  // ---- Continuous analog joystick movement + smooth auto-following camera ----
+  const vectorRef = useRef<JoystickVector>({ dx: 0, dy: 0, magnitude: 0 });
   const frameRef = useRef<number | null>(null);
   const lastFrameRef = useRef<number>(0);
-  const [nearSubId, setNearSubId] = useState<string | null>(null);
 
   useEffect(() => {
     const tick = (t: number) => {
       const dt = lastFrameRef.current ? Math.min(64, t - lastFrameRef.current) : 16;
       lastFrameRef.current = t;
       const v = vectorRef.current;
+
       if (v.magnitude > 0) {
-        const speed = 22 * v.magnitude * (dt / 1000);
-        setAvatar((prev) => ({
-          x: Math.max(8, Math.min(90, prev.x + v.dx * speed)),
-          y: Math.max(6, Math.min(92, prev.y + v.dy * speed)),
-        }));
+        const m = metricsRef.current;
+        const step = AVATAR_SPEED_PX * v.magnitude * (dt / 1000);
+        const cur = avatarPosRef.current;
+        const nx = clamp(cur.x + v.dx * step, 26, m.worldWidth - 26);
+        const ny = clamp(cur.y + v.dy * step, 88, m.worldHeight - 40);
+        const nextPos = { x: nx, y: ny };
+        avatarPosRef.current = nextPos;
+        setAvatar(nextPos);
+
+        const vh = viewportHeightRef.current;
+        const maxScroll = Math.max(0, m.worldHeight - vh);
+        const targetY = clamp(ny - vh * 0.45, 0, maxScroll);
+        const ease = Math.min(1, dt * 0.015);
+        cameraYRef.current = cameraYRef.current + (targetY - cameraYRef.current) * ease;
+        scrollRef.current?.scrollTo({ y: cameraYRef.current, animated: false });
       }
+
       frameRef.current = requestAnimationFrame(tick);
     };
     frameRef.current = requestAnimationFrame(tick);
@@ -90,18 +168,14 @@ export function ChapterBuildingScreen({
     };
   }, []);
 
-  const moveJoystick = useCallback((v: { dx: number; dy: number; magnitude: number }) => {
-    // Velocity lives here; the rAF loop integrates it every frame — including
-    // while the finger is held perfectly still (no new move events).
+  const moveJoystick = useCallback((v: JoystickVector) => {
     vectorRef.current = v;
   }, []);
 
-  /** Zero the velocity only (joystick released). Never touches dwell state. */
   const haltVelocity = useCallback(() => {
     vectorRef.current = { dx: 0, dy: 0, magnitude: 0 };
   }, []);
 
-  /** Cancel an in-progress dwell (leaves velocity untouched). */
   const cancelDwell = useCallback(() => {
     dwellRef.current = null;
     setDwell(null);
@@ -111,33 +185,37 @@ export function ChapterBuildingScreen({
     }
   }, []);
 
-  // ---- Forgiving checkpoint regions (radius ~9.5%) over sub-chapters and
-  // the boss gate; zone highlight while the avatar stands inside. ----
-  const CHECKPOINT_RADIUS = 9.5;
-
   // Dwell detection over sub-chapter checkpoints and the boss gate.
   useEffect(() => {
-    const layout = subLayout(subs.length);
+    if (readingSub !== null) return;
+
     let nearId: string | null = null;
-    layout.forEach((spot, i) => {
+    let bestDist = Infinity;
+    subPoints.forEach((spot, i) => {
       const s = subs[i];
       if (!s) return;
-      if (Math.hypot(avatar.x - spot.x, avatar.y - spot.y) <= CHECKPOINT_RADIUS) nearId = s.id;
+      const dist = Math.hypot(avatar.x - spot.x, avatar.y - spot.y);
+      if (dist <= CHECKPOINT_RADIUS_PX && dist < bestDist) {
+        bestDist = dist;
+        nearId = s.id;
+      }
     });
-    const nearBoss = Math.hypot(avatar.x - BOSS_SPOT.x, avatar.y - BOSS_SPOT.y) <= CHECKPOINT_RADIUS + 0.5;
-    // Deferred so the effect body isn't a synchronous setState (react-hooks).
-    setTimeout(() => setNearSubId(nearId ?? (nearBoss ? 'boss' : null)), 0);
-    if (!nearId && !nearBoss) {
-      // Out of any zone — cancel the dwell but KEEP held velocity so the
-      // avatar continues walking in the held direction. The fired-set is
-      // cleared so walking back onto a checkpoint re-opens its scroll.
+    const bossDist = Math.hypot(avatar.x - bossSpot.x, avatar.y - bossSpot.y);
+    const nearBoss = bossDist <= CHECKPOINT_RADIUS_PX + 6 && bossDist < bestDist;
+    const targetKey = nearBoss ? 'boss' : nearId;
+
+    setTimeout(() => setNearSubId(targetKey), 0);
+
+    if (!targetKey) {
       firedRef.current.clear();
       setTimeout(cancelDwell, 0);
       return;
     }
-    const key = nearId ?? 'boss';
-    if (dwellRef.current?.subId !== key) {
-      dwellRef.current = { subId: key, start: Date.now() };
+
+    if (firedRef.current.has(targetKey)) return;
+
+    if (dwellRef.current?.subId !== targetKey) {
+      dwellRef.current = { subId: targetKey, start: Date.now() };
       if (dwellTimer.current) clearInterval(dwellTimer.current);
       dwellTimer.current = setInterval(() => {
         const st = dwellRef.current;
@@ -145,23 +223,21 @@ export function ChapterBuildingScreen({
         const progress = Math.min(1, (Date.now() - st.start) / DWELL_MS);
         setDwell({ subId: st.subId, progress });
         if (progress >= 1) {
-          // Dwell complete — open the scroll EVERY visit (studied state is
-          // display/progress only; it never blocks re-reading).
           firedRef.current.add(st.subId);
-          // Action fired: cancel the dwell UI and zero velocity.
           cancelDwell();
           haltVelocity();
           if (st.subId === 'boss') {
-            // boss gate
             void loadStoryData().then((d) => {
-              const fresh = d.maps.find((m) => m.id === mapId)?.chapters.find((c) => c.id === chapter.id);
+              const fresh = d.maps
+                .find((m) => m.id === mapId)
+                ?.chapters.find((c) => c.id === chapter.id);
               if (fresh?.bossDefeated || allSubChaptersStudied(fresh ?? chapter)) {
                 setBossDefeated(Boolean(fresh?.bossDefeated));
                 onOpenBoss();
               } else {
                 const done = (fresh ?? chapter).subChapters.filter((s) => s.studied).length;
                 setBossHint(
-                  `🔒 Boss locked! Study all ${(fresh ?? chapter).subChapters.length} scrolls first (${done} done). Walk onto each sub-chapter sign and wait 2 seconds.`,
+                  `🔒 Boss locked! Study all ${(fresh ?? chapter).subChapters.length} scrolls first (${done} done).`,
                 );
                 setTimeout(() => setBossHint(null), 4200);
               }
@@ -171,208 +247,339 @@ export function ChapterBuildingScreen({
             if (s) setReadingSub(s);
           }
         }
-      }, 100);
+      }, 50);
     }
-  }, [avatar, subs, chapter, mapId, onOpenBoss, cancelDwell, haltVelocity]);
+  }, [
+    avatar,
+    subs,
+    subPoints,
+    bossSpot,
+    chapter,
+    mapId,
+    readingSub,
+    onOpenBoss,
+    cancelDwell,
+    haltVelocity,
+  ]);
 
-  // Joystick released → zero velocity (dwell handled by the effect above).
-  useEffect(() => haltVelocity, [haltVelocity]);
-
+  useEffect(() => {
+    return () => {
+      haltVelocity();
+      cancelDwell();
+    };
+  }, [haltVelocity, cancelDwell]);
 
   const closeScroll = () => {
     if (readingSub) {
       void markSubChapterStudied(mapId, chapter.id, readingSub.id).then(() => {
-        setSubs((prev) => prev.map((s) => (s.id === readingSub.id ? { ...s, studied: true } : s)));
+        setSubs((prev) =>
+          prev.map((s) => (s.id === readingSub.id ? { ...s, studied: true } : s)),
+        );
       });
     }
     setReadingSub(null);
   };
 
-  const layout = subLayout(subs.length);
   const studiedCount = subs.filter((s) => s.studied).length;
   const bossUnlocked = allSubChaptersStudied({ ...chapter, subChapters: subs });
+  const topHeaderInset =
+    Platform.OS === 'android' ? Math.max(8, Math.round((StatusBar.currentHeight ?? 0) * 0.25)) : 10;
 
   return (
-    <View style={{ flex: 1, backgroundColor: C.timberDeep }}>
-      {/* Top bar: back + chapter title plaque */}
-      <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 44, paddingHorizontal: 12, zIndex: 10 }}>
-        <Pressable
-          onPress={onBack}
-          style={{ width: 46, height: 40, backgroundColor: C.parchment, borderWidth: 3, borderColor: C.umberOutline, alignItems: 'center', justifyContent: 'center' }}
+    <View
+      style={{ flex: 1, backgroundColor: C.timberDeep }}
+      onLayout={(e) => {
+        const h = e.nativeEvent.layout.height;
+        if (h > 0) setViewportHeight(h);
+      }}
+    >
+      {/* Scrollable tall vertical world */}
+      <ScrollView
+        ref={scrollRef}
+        style={{ flex: 1 }}
+        contentContainerStyle={{
+          width: metrics.worldWidth,
+          height: metrics.worldHeight,
+        }}
+        showsVerticalScrollIndicator={false}
+        scrollEventThrottle={16}
+        onScroll={(e) => {
+          if (vectorRef.current.magnitude === 0) {
+            cameraYRef.current = e.nativeEvent.contentOffset.y;
+          }
+        }}
+      >
+        <View
+          style={{
+            width: metrics.worldWidth,
+            height: metrics.worldHeight,
+            overflow: 'hidden',
+          }}
         >
-          <Text style={{ fontFamily: 'monospace', fontSize: 18, fontWeight: '700', color: C.signText }}>←</Text>
-        </Pressable>
-        <View style={{ flex: 1, marginHorizontal: 10, backgroundColor: C.parchment, borderWidth: 3, borderColor: C.umberOutline, paddingVertical: 7, alignItems: 'center' }}>
-          <Text style={{ fontFamily: 'monospace', fontSize: 15, fontWeight: '700', color: C.signText }} numberOfLines={1}>
-            {chapter.label} · {chapter.title}
-          </Text>
-        </View>
-        <View style={{ width: 46 }} />
-      </View>
+          {/* Tall pixel-art map background */}
+          <ScrollableWorldMapBackground metrics={metrics} />
 
-      {/* Interior map */}
-      <View style={{ flex: 1, margin: 12, marginBottom: 0, backgroundColor: C.moss, borderWidth: 4, borderColor: C.umberOutline, overflow: 'hidden' }}>
-        {/* wooden floor feel at the edges */}
-        <View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 14, backgroundColor: C.timber }} />
-        <View style={{ position: 'absolute', left: '58%', top: '52%' }}>
-          <Bookshelf scale={1.3} />
-        </View>
-        <View style={{ position: 'absolute', right: '6%', top: '6%' }}>
-          <Candles scale={1.2} />
-        </View>
-        <View style={{ position: 'absolute', left: '6%', top: '42%' }}>
-          <MossBush scale={1.1} />
-        </View>
-
-        {/* trail between sub-chapters */}
-        {layout.slice(0, -1).map((spot, i) => {
-          const next = layout[i + 1];
-          const dx = next.x - spot.x;
-          const dy = next.y - spot.y;
-          const len = Math.hypot(dx, dy);
-          return (
-            <View
-              key={`t-${i}`}
-              style={{
-                position: 'absolute',
-                left: `${(spot.x + next.x) / 2}%`,
-                top: `${(spot.y + next.y) / 2}%`,
-                width: len * 3.4,
-                height: 10,
-                backgroundColor: C.path,
-                borderWidth: 2,
-                borderColor: C.pathDeep,
-                transform: [{ rotate: `${Math.atan2(dy, dx)}rad` }],
-                marginLeft: -len * 1.7,
-                marginTop: -5,
-              }}
-            />
-          );
-        })}
-
-        {/* sub-chapter checkpoints with forgiving zones + dwell darkening */}
-        {layout.map((spot, i) => {
-          const s = subs[i];
-          if (!s) return null;
-          const state = s.studied ? 'done' : 'unlocked';
-          const inZone = nearSubId === s.id;
-          const dwellProgress = dwell?.subId === s.id ? dwell.progress : 0;
-          const darken = inZone ? Math.min(0.82, dwellProgress * 0.82) : 0;
-          return (
-            <View key={s.id} style={{ position: 'absolute', left: `${spot.x}%`, top: `${spot.y}%`, alignItems: 'center' }}>
-              {inZone ? (
-                <View
-                  pointerEvents="none"
-                  style={{
-                    position: 'absolute',
-                    top: -14,
-                    width: 100,
-                    height: 100,
-                    borderRadius: 50,
-                    borderWidth: 3,
-                    borderColor: C.goldActive,
-                    backgroundColor: 'rgba(240,180,60,0.14)',
-                    zIndex: 5,
-                  }}
-                />
-              ) : null}
-              {dwell?.subId === s.id ? <DwellProgress progress={dwellProgress} /> : null}
-              <View>
-                <WoodenSign label={s.label} color={s.studied ? C.mossLight : C.parchment} width={64} />
-                {darken > 0 ? (
+          {/* Sub-chapter checkpoints spaced along the vertical trail */}
+          {subPoints.map((spot, i) => {
+            const s = subs[i];
+            if (!s) return null;
+            const state = s.studied ? 'done' : 'unlocked';
+            const inZone = nearSubId === s.id;
+            const dwellProgress = dwell?.subId === s.id ? dwell.progress : 0;
+            const darken = inZone ? Math.min(0.82, dwellProgress * 0.82) : 0;
+            return (
+              <View
+                key={s.id}
+                style={{
+                  position: 'absolute',
+                  left: spot.x - 68,
+                  top: spot.y - 46,
+                  width: 136,
+                  alignItems: 'center',
+                  zIndex: inZone ? 16 : 10,
+                }}
+              >
+                {inZone ? (
                   <View
                     pointerEvents="none"
                     style={{
                       position: 'absolute',
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      height: 32,
-                      backgroundColor: C.umberOutline,
-                      opacity: darken,
+                      top: -12,
+                      width: CHECKPOINT_RADIUS_PX * 2,
+                      height: CHECKPOINT_RADIUS_PX * 2,
+                      borderRadius: CHECKPOINT_RADIUS_PX,
+                      borderWidth: 3,
+                      borderColor: C.goldActive,
+                      backgroundColor: 'rgba(240,180,60,0.18)',
+                      zIndex: 5,
                     }}
                   />
                 ) : null}
-              </View>
-              <View style={{ marginTop: 6 }}>
-                <Checkpoint state={state} />
-              </View>
-              {/* topic plaque below first two subs */}
-              {chapter.topics[i] ? (
-                <View style={{ marginTop: 6, backgroundColor: C.parchment, borderWidth: 3, borderColor: C.umberOutline, paddingHorizontal: 8, paddingVertical: 3 }}>
-                  <Text style={{ fontFamily: 'monospace', fontSize: 10, fontWeight: '700', color: C.signText }} numberOfLines={1}>
-                    {chapter.topics[i]}
+                {dwell?.subId === s.id ? <DwellProgress progress={dwellProgress} /> : null}
+                <View>
+                  <WoodenSign
+                    label={s.studied ? `${s.label} ✓` : s.label}
+                    color={s.studied ? C.mossLight : C.parchment}
+                    width={78}
+                  />
+                  {darken > 0 ? (
+                    <View
+                      pointerEvents="none"
+                      style={{
+                        position: 'absolute',
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        height: 34,
+                        backgroundColor: C.umberOutline,
+                        opacity: darken,
+                      }}
+                    />
+                  ) : null}
+                </View>
+                <View style={{ marginTop: 4 }}>
+                  <Checkpoint state={state} />
+                </View>
+                <View
+                  style={{
+                    marginTop: 5,
+                    maxWidth: 132,
+                    backgroundColor: 'rgba(230,194,138,0.95)',
+                    borderWidth: 2,
+                    borderColor: C.umberOutline,
+                    paddingHorizontal: 7,
+                    paddingVertical: 2,
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontFamily: 'monospace',
+                      fontSize: 10,
+                      fontWeight: '700',
+                      color: C.signText,
+                      textAlign: 'center',
+                    }}
+                    numberOfLines={1}
+                  >
+                    {s.title}
                   </Text>
                 </View>
-              ) : null}
-            </View>
-          );
-        })}
+              </View>
+            );
+          })}
 
-        {/* boss gate with zone + dwell darkening on its plaque */}
-        <View style={{ position: 'absolute', left: `${BOSS_SPOT.x}%`, top: `${BOSS_SPOT.y}%`, alignItems: 'center', zIndex: 15 }}>
-          {nearSubId === 'boss' ? (
-            <View
-              pointerEvents="none"
-              style={{
-                position: 'absolute',
-                top: -18,
-                width: 110,
-                height: 110,
-                borderRadius: 55,
-                borderWidth: 3,
-                borderColor: C.goldActive,
-                backgroundColor: 'rgba(240,180,60,0.14)',
-                zIndex: 5,
-              }}
-            />
-          ) : null}
-          {dwell?.subId === 'boss' ? <DwellProgress progress={dwell.progress} /> : null}
-          <MonsterAvatar size={48} />
-          <View style={{ marginTop: 4 }}>
-            <View style={{ backgroundColor: bossDefeated ? C.mossLight : C.bossRed, borderWidth: 3, borderColor: C.umberOutline, paddingHorizontal: 8, paddingVertical: 3 }}>
-              <Text style={{ fontFamily: 'monospace', fontSize: 11, fontWeight: '700', color: bossDefeated ? C.signText : C.pathCream }}>
-                {bossDefeated ? 'BOSS ✓' : 'BOSS (Quiz)'}
-              </Text>
-            </View>
-            {dwell?.subId === 'boss' ? (
+          {/* Boss gate at the end of the vertical trail */}
+          <View
+            style={{
+              position: 'absolute',
+              left: bossSpot.x - 68,
+              top: bossSpot.y - 48,
+              width: 136,
+              alignItems: 'center',
+              zIndex: nearSubId === 'boss' ? 18 : 15,
+            }}
+          >
+            {nearSubId === 'boss' ? (
               <View
                 pointerEvents="none"
                 style={{
                   position: 'absolute',
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  backgroundColor: C.umberOutline,
-                  opacity: Math.min(0.82, dwell.progress * 0.82),
+                  top: -14,
+                  width: (CHECKPOINT_RADIUS_PX + 4) * 2,
+                  height: (CHECKPOINT_RADIUS_PX + 4) * 2,
+                  borderRadius: CHECKPOINT_RADIUS_PX + 4,
+                  borderWidth: 3,
+                  borderColor: C.goldActive,
+                  backgroundColor: 'rgba(240,180,60,0.18)',
+                  zIndex: 5,
                 }}
               />
             ) : null}
+            {dwell?.subId === 'boss' ? <DwellProgress progress={dwell.progress} /> : null}
+            <MonsterAvatar size={50} />
+            <View style={{ marginTop: 4 }}>
+              <View
+                style={{
+                  backgroundColor: bossDefeated
+                    ? C.mossLight
+                    : bossUnlocked
+                      ? C.bossRed
+                      : C.timberDeep,
+                  borderWidth: 3,
+                  borderColor: C.umberOutline,
+                  paddingHorizontal: 9,
+                  paddingVertical: 4,
+                }}
+              >
+                <Text
+                  style={{
+                    fontFamily: 'monospace',
+                    fontSize: 11,
+                    fontWeight: '700',
+                    color: bossDefeated ? C.signText : C.pathCream,
+                  }}
+                >
+                  {bossDefeated ? 'BOSS ✓' : bossUnlocked ? '⚔️ BOSS (Quiz)' : '🔒 BOSS (Quiz)'}
+                </Text>
+              </View>
+              {dwell?.subId === 'boss' ? (
+                <View
+                  pointerEvents="none"
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    backgroundColor: C.umberOutline,
+                    opacity: Math.min(0.82, dwell.progress * 0.82),
+                  }}
+                />
+              ) : null}
+            </View>
+          </View>
+
+          {/* Player avatar */}
+          <View
+            pointerEvents="none"
+            style={{
+              position: 'absolute',
+              left: avatar.x - 24,
+              top: avatar.y - 24,
+              zIndex: 20,
+            }}
+          >
+            <PlayerAvatar size={48} />
           </View>
         </View>
+      </ScrollView>
 
-        {/* progress ribbon */}
-        <View style={{ position: 'absolute', left: 10, top: 10, backgroundColor: 'rgba(59,34,22,0.75)', paddingVertical: 3, paddingHorizontal: 8, zIndex: 12 }}>
-          <Text style={{ fontFamily: 'monospace', fontSize: 11, fontWeight: '700', color: C.pathCream }}>
-            📖 {studiedCount}/{subs.length} scrolls studied
+      {/* Fixed Top Bar: Back + Chapter Title + Progress Ribbon */}
+      <View
+        pointerEvents="box-none"
+        style={{
+          position: 'absolute',
+          top: topHeaderInset,
+          left: 12,
+          right: 12,
+          flexDirection: 'row',
+          alignItems: 'center',
+          zIndex: 30,
+        }}
+      >
+        <Pressable
+          onPress={onBack}
+          hitSlop={10}
+          accessibilityLabel="Back to Subject Roadmap"
+          style={{
+            width: 48,
+            height: 44,
+            backgroundColor: C.parchment,
+            borderWidth: 3,
+            borderColor: C.umberOutline,
+            alignItems: 'center',
+            justifyContent: 'center',
+            elevation: 4,
+          }}
+        >
+          <Text style={{ fontFamily: 'monospace', fontSize: 20, fontWeight: '700', color: C.signText }}>
+            ←
           </Text>
-        </View>
+        </Pressable>
 
-        {/* avatar + joystick */}
-        <View style={{ position: 'absolute', left: `${avatar.x}%`, top: `${avatar.y}%`, marginLeft: -22, marginTop: -22, zIndex: 20 }}>
-          <PlayerAvatar size={44} />
-        </View>
-        <View style={{ position: 'absolute', right: 14, bottom: 14, zIndex: 25 }}>
-          <PixelJoystick onMove={moveJoystick} onStop={haltVelocity} />
+        <View
+          pointerEvents="none"
+          style={{
+            flex: 1,
+            marginLeft: 10,
+            backgroundColor: 'rgba(230,194,138,0.95)',
+            borderWidth: 3,
+            borderColor: C.umberOutline,
+            paddingVertical: 5,
+            paddingHorizontal: 10,
+            alignItems: 'center',
+            elevation: 3,
+          }}
+        >
+          <Text
+            style={{ fontFamily: 'monospace', fontSize: 14, fontWeight: '700', color: C.signText }}
+            numberOfLines={1}
+          >
+            {chapter.label} · {chapter.title}
+          </Text>
+          <Text style={{ fontFamily: 'monospace', fontSize: 10, color: C.timberDeep }}>
+            📖 {studiedCount}/{subs.length} scrolls studied {bossUnlocked ? '· ⚔️ Boss ready!' : ''}
+          </Text>
         </View>
       </View>
 
-      {/* footer hint */}
-      <View style={{ padding: 10, alignItems: 'center', minHeight: 44, justifyContent: 'center' }}>
-        <Text style={{ fontFamily: 'monospace', fontSize: 11, color: C.pathCream, textAlign: 'center' }}>
-          {bossHint ?? (bossUnlocked ? '⚔️ Boss unlocked — stand on the monster to fight!' : '🕹 Stand on a scroll sign for 2 seconds to read it')}
+      {/* Fixed Bottom-Left Hint Pill */}
+      <View
+        pointerEvents="none"
+        style={{
+          position: 'absolute',
+          left: 12,
+          right: 138,
+          bottom: 16,
+          backgroundColor: 'rgba(59,34,22,0.88)',
+          borderWidth: 2,
+          borderColor: bossHint ? C.goldActive : C.parchment,
+          paddingVertical: 6,
+          paddingHorizontal: 10,
+          zIndex: 28,
+        }}
+      >
+        <Text style={{ fontFamily: 'monospace', fontSize: 10, color: C.pathCream }} numberOfLines={3}>
+          {bossHint ??
+            (bossUnlocked
+              ? '⚔️ Boss unlocked — walk to the bottom monster and stand 2s to fight!'
+              : '🕹 Stand on a scroll sign for 2s to study · Beat the boss at the end')}
         </Text>
+      </View>
+
+      {/* Fixed On-Screen Analog Joystick */}
+      <View style={{ position: 'absolute', right: 16, bottom: 16, zIndex: 35 }}>
+        <PixelJoystick onMove={moveJoystick} onStop={haltVelocity} size={112} />
       </View>
 
       {/* Scroll Reader modal (Sketch 4) */}
@@ -423,7 +630,7 @@ export function ChapterBuildingScreen({
                 {readingSub.diagram.equation ? (
                   <View style={{ alignItems: 'center', marginBottom: 12 }}>
                     <View style={{ backgroundColor: C.parchment, borderWidth: 3, borderColor: C.umberOutline, paddingHorizontal: 16, paddingVertical: 10 }}>
-                      <Text style={{ fontFamily: 'monospace', fontSize: 22, fontWeight: '700', color: C.signText, letterSpacing: 3 }}>
+                      <Text style={{ fontFamily: 'monospace', fontSize: 20, fontWeight: '700', color: C.signText, letterSpacing: 2, textAlign: 'center' }}>
                         {readingSub.diagram.equation}
                       </Text>
                     </View>

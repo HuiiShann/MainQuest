@@ -11,14 +11,39 @@
  * extracted from its text so a roadmap checkpoint is never empty.
  */
 
+import { Platform } from 'react-native';
+import { File, UploadType } from 'expo-file-system';
 import { StoryChapter, StoryDiagramSpec, StoryQuizQuestion, StorySubChapter } from '../types/story';
 
-const BASE_URL = process.env.EXPO_PUBLIC_ILMU_API_BASE_URL || 'https://api.ytlaimu.tech/v1'.replace('ytlaimu', 'ytlailabs');
+const ILMU_ORIGIN = process.env.EXPO_PUBLIC_ILMU_API_BASE_URL || 'https://api.ytlaimu.tech/v1'.replace('ytlaimu', 'ytlailabs');
+const BASE_URL = Platform.OS === 'web' ? '/v1' : ILMU_ORIGIN;
 const API_KEY = process.env.EXPO_PUBLIC_ILMU_API_KEY || '';
 const MODEL = process.env.EXPO_PUBLIC_ILMU_MODEL || 'ilmu-text';
 
-/** Per-request AI timeout — generous so long chapters complete (accuracy > speed). */
-const AI_TIMEOUT_MS = 120_000;
+const GEMINI_API_KEY = (process.env.EXPO_PUBLIC_GEMINI_API_KEY || '').trim();
+const GEMINI_MODEL = (process.env.EXPO_PUBLIC_GEMINI_MODEL || 'gemini-3.5-flash-lite').trim();
+const GEMINI_FALLBACK_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash'];
+const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
+const GEMINI_UPLOAD_BASE = 'https://generativelanguage.googleapis.com/upload/v1beta/files';
+
+/** Optional PDF descriptor for small inline or large Files-API streaming uploads. */
+export interface PdfUploadSource {
+  uri?: string;
+  fileName?: string;
+  sizeBytes?: number;
+  base64?: string;
+}
+
+/** Optional live progress callback for long textbook uploads & chapter batches. */
+export type GenerationProgressCallback = (progress: number, statusText: string) => void;
+
+/** True when a Google Gemini API key is configured for native PDF/multimodal scanning. */
+export function isGeminiConfigured(): boolean {
+  return GEMINI_API_KEY.length > 0;
+}
+
+/** Per-request AI timeout — generous so large 300-page textbooks complete reliably. */
+const AI_TIMEOUT_MS = 180_000;
 /** AI validation attempts per chunk before repairing/salvaging locally. */
 const AI_ATTEMPTS = 3;
 
@@ -70,26 +95,44 @@ const GATE_COMMON_WORDS = new Set(
     .split(' ')),
 );
 
+const CJK_RE = /[\u4e00-\u9fff\u3400-\u4dbf]/;
+
 /**
- * Readability check for any text destined for a scroll/quiz. Rejects
- * compressed-stream fragments and CID garbage (e.g. `#Gx" e'RzU yeKKZou`) —
- * printable ASCII is NOT enough; text must look like English prose.
+ * Readability check for any text destined for a scroll/quiz. Accepts normal
+ * English/Malay/Latin prose, math expressions, and CJK text (Chinese) while
+ * rejecting compressed-stream fragments and CID garbage (e.g. `#Gx" e'RzU`).
  */
 function isTextReadable(text: string): boolean {
   const t = text.replace(/\s+/g, ' ').trim();
-  if (t.length < 8) return false;
-  // Symbol density: garbage is full of quotes/brackets/math signs.
-  const symbols = (t.match(/[^A-Za-z0-9 .,;:'"()?!-]/g) ?? []).length;
-  if (symbols / t.length > 0.08) return false;
-  const words = t.toLowerCase().split(/[^a-z]+/).filter((w) => w.length >= 3);
-  if (words.length < 2) return false;
+  if (t.length < 2) return false;
+  // CJK text (e.g. Chinese textbooks) is naturally compact.
+  if (CJK_RE.test(t)) {
+    const cjkChars = (t.match(/[\u4e00-\u9fff\u3400-\u4dbf]/g) ?? []).length;
+    return cjkChars >= 2;
+  }
+  if (t.length < 4) return false;
+  // Short math/numeric answers in MCQ options (e.g. "42", "3/4", "x = 5").
+  if (/^[\d\s.+\-×÷*/=<>^%()a-zA-Z]{1,24}$/.test(t) && /\d/.test(t)) {
+    return true;
+  }
+  // Symbol density: garbage is full of quotes/brackets/control-like noise.
+  const symbols = (t.match(/[^A-Za-z0-9\u00C0-\u024F .,;:'"()?!+\-×÷=/%]/g) ?? []).length;
+  if (symbols / t.length > 0.12) return false;
+  const words = t.toLowerCase().split(/[^a-z\u00C0-\u024F]+/).filter((w) => w.length >= 2);
+  if (words.length === 0) return false;
+  // Short clean 1-2 word titles/options like "Fractions" or "Past Tense".
+  if (words.length === 1) {
+    return words[0].length >= 3 && /[aeiouy\u00C0-\u024F]/.test(words[0]);
+  }
+  const longWords = words.filter((w) => w.length >= 3);
+  if (longWords.length === 0) return words.length >= 2;
   // Vowelless-word ratio (CID glyphs often produce vowel-less tokens).
-  const vowelless = words.filter((w) => !/[aeiou]/.test(w)).length;
-  if (vowelless / words.length > 0.25) return false;
-  // Anchor: a dictionary word or ≥3 well-formed lowercase words.
-  const dictHit = words.some((w) => GATE_COMMON_WORDS.has(w));
-  const wellFormed = words.filter((w) => /^[a-z]+$/.test(w) && w.length >= 3 && /[aeiou]/.test(w)).length;
-  return dictHit || wellFormed >= 3;
+  const vowelless = longWords.filter((w) => !/[aeiouy\u00C0-\u024F]/.test(w)).length;
+  if (vowelless / longWords.length > 0.3) return false;
+  // Anchor: a dictionary word or well-formed words.
+  const dictHit = longWords.some((w) => GATE_COMMON_WORDS.has(w));
+  const wellFormed = longWords.filter((w) => /^[a-z\u00C0-\u024F]+$/.test(w) && /[aeiouy\u00C0-\u024F]/.test(w)).length;
+  return dictHit || wellFormed >= 2;
 }
 
 /**
@@ -114,10 +157,11 @@ function validateChapter(raw: unknown): ParsedChapter | null {
     // Kid-friendly explanation must be readable normal words — never gibberish.
     if (!st || !ex || !isTextReadable(st) || !isTextReadable(ex)) continue;
     const equation = typeof so.equation === 'string' && so.equation.trim() ? so.equation.trim() : undefined;
-    const caption = typeof so.diagramCaption === 'string' && so.diagramCaption.trim() ? so.diagramCaption.trim() : undefined;
+    const caption =
+      typeof so.diagramCaption === 'string' && so.diagramCaption.trim()
+        ? so.diagramCaption.trim()
+        : `Key idea for ${st}`;
     const dots = Array.isArray(so.dots) && so.dots.length > 0 ? so.dots.filter((n) => typeof n === 'number' && n >= 0).slice(0, 6) : undefined;
-    // Every sub-chapter needs at least one helpful visual aid; drop shells.
-    if (!equation && !dots && !caption) continue;
     cleanedSubs.push({
       title: st,
       explanation: ex,
@@ -239,6 +283,478 @@ async function chatCompletion(
     }
   }
   return null;
+}
+
+// ---------------------------------------------------------------------------
+// Google Gemini API — NotebookLM-style native PDF & image scanning
+// ---------------------------------------------------------------------------
+
+interface GeminiPart {
+  text?: string;
+  inline_data?: { mime_type: string; data: string };
+  file_data?: { mime_type: string; file_uri: string };
+}
+
+interface GeminiFileResource {
+  name: string;
+  uri: string;
+  mimeType?: string;
+  state?: 'STATE_UNSPECIFIED' | 'PROCESSING' | 'ACTIVE' | 'FAILED';
+  error?: { message?: string };
+}
+
+interface GeminiResponse {
+  candidates?: {
+    content?: { parts?: { text?: string }[] };
+    finishReason?: string;
+  }[];
+  error?: { code?: number; message?: string; status?: string };
+}
+
+/**
+ * Call Gemini's generateContent endpoint with structured JSON output.
+ * Supports native `application/pdf` (both digital and scanned/image PDFs,
+ * tables, diagrams, and handwriting) as well as JPEG photos.
+ */
+async function geminiGenerateJson(
+  parts: GeminiPart[],
+  systemInstruction: string,
+  maxOutputTokens = 16384,
+): Promise<{ text: string | null; error?: string }> {
+  if (!GEMINI_API_KEY) return { text: null };
+  const modelsToTry = Array.from(new Set([GEMINI_MODEL, ...GEMINI_FALLBACK_MODELS].filter(Boolean)));
+
+  let lastError: string | undefined;
+  for (const modelName of modelsToTry) {
+    const url = `${GEMINI_API_BASE}/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
+    let shouldTryNextModel = false;
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), AI_TIMEOUT_MS);
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            system_instruction: { parts: [{ text: systemInstruction }] },
+            contents: [{ role: 'user', parts }],
+            generationConfig: {
+              temperature: 0.3,
+              maxOutputTokens,
+              responseMimeType: 'application/json',
+            },
+          }),
+          signal: controller.signal,
+        });
+        clearTimeout(timer);
+        const json = (await res.json()) as GeminiResponse;
+        if (!res.ok) {
+          lastError = json.error?.message || `Gemini HTTP ${res.status}`;
+          const lower = lastError.toLowerCase();
+          // Model retired / unavailable / not found -> automatically try next fallback model.
+          if (
+            res.status === 404 ||
+            lower.includes('no longer available') ||
+            lower.includes('not found') ||
+            lower.includes('deprecated') ||
+            lower.includes('not supported')
+          ) {
+            shouldTryNextModel = true;
+            break;
+          }
+          // Auth/bad-request errors won't fix on retry.
+          if (res.status >= 400 && res.status < 500 && res.status !== 429) {
+            return { text: null, error: lastError };
+          }
+          throw new Error(lastError);
+        }
+        const combined = (json.candidates?.[0]?.content?.parts ?? [])
+          .map((p) => p.text ?? '')
+          .join('')
+          .trim();
+        if (combined) return { text: combined };
+        lastError = 'Gemini returned an empty response.';
+      } catch (err) {
+        lastError = err instanceof Error ? err.message : 'Gemini request failed';
+        if (attempt === 0) continue;
+      }
+    }
+    if (!shouldTryNextModel) break;
+  }
+  return { text: null, error: lastError };
+}
+
+const GEMINI_PDF_SYSTEM_PROMPT =
+  'You are a NotebookLM-style textbook study guide generator for school kids. ' +
+  'Carefully read EVERY page of the attached document (including scanned pages, diagrams, tables, and worked examples). ' +
+  'Organize the real contents into sequential chapters matching the document order. ' +
+  'Never duplicate chapters that appear in both a Table of Contents and body pages — merge them into ONE chapter per real chapter/unit. ' +
+  'If the PDF is a single chapter, worksheet, or notes packet without multiple chapters, create 1 chapter covering its core sections/concepts. ' +
+  'Reply ONLY with valid JSON matching this exact schema: ' +
+  '{"chapters":[{"title":string,"topics":[string],' +
+  '"subChapters":[{"title":string,"explanation":string,"equation":string,"dots":[number],"diagramCaption":string}],' +
+  '"quiz":[{"prompt":string,"options":[string,string,string,string],"correctIndex":number,"explanation":string}]}]}. ' +
+  'Rules: ' +
+  '1) Each chapter must have 2 to 6 subChapters (or one per real numbered section like 1.1, 1.2, ...). ' +
+  '2) Each subChapter "explanation" must be 2 to 4 clear, warm, kid-friendly study note sentences summarizing the real concepts and examples from the PDF. ' +
+  '3) "topics": 2 to 3 short keywords (1-3 words each) for map signposts. ' +
+  '4) "equation": a concise formula, key rule, or visual summary line (optional if not math/science, or a short memorable takeaway). ' +
+  '5) "dots": optional small array of integers (1-6) for visual block counts when helpful. ' +
+  '6) "diagramCaption": a 1-sentence visual study tip or caption. ' +
+  '7) "quiz": 4 to 5 multiple-choice questions per chapter testing the actual PDF content, each with exactly 4 distinct options, correctIndex 0..3, and a kid-friendly explanation. ' +
+  '8) Match the language of the textbook (e.g. English, Chinese, or Bahasa Melayu). Never invent unrelated content.';
+
+/**
+ * Stream a PDF (even 100 MB+ / 300+ page textbooks, up to Gemini's 2 GB / 1,000-page
+ * limit) directly from device storage to the Gemini Files API via resumable upload,
+ * without loading the file into JS RAM.
+ */
+async function uploadPdfToGeminiFilesApi(
+  pdfUri: string,
+  fileName: string,
+  knownSizeBytes: number | undefined,
+  onProgress?: GenerationProgressCallback,
+): Promise<{ file: GeminiFileResource | null; error?: string }> {
+  try {
+    let sizeBytes = knownSizeBytes ?? 0;
+    let webBlob: Blob | null = null;
+
+    if (Platform.OS !== 'web') {
+      const nativeFile = new File(pdfUri);
+      const rawSize = Number(nativeFile.size);
+      if (!sizeBytes && Number.isFinite(rawSize) && rawSize > 0) {
+        sizeBytes = rawSize;
+      }
+    } else {
+      const blobRes = await fetch(pdfUri);
+      webBlob = await blobRes.blob();
+      if (!sizeBytes) sizeBytes = webBlob.size;
+    }
+
+    if (!sizeBytes || sizeBytes <= 0) {
+      return { file: null, error: 'Could not determine PDF file size for upload.' };
+    }
+
+    onProgress?.(6, `Starting textbook upload (${(sizeBytes / (1024 * 1024)).toFixed(1)} MB)…`);
+
+    // Step 1: Initiate resumable upload session with Gemini Files API.
+    const startRes = await fetch(`${GEMINI_UPLOAD_BASE}?key=${encodeURIComponent(GEMINI_API_KEY)}`, {
+      method: 'POST',
+      headers: {
+        'X-Goog-Upload-Protocol': 'resumable',
+        'X-Goog-Upload-Command': 'start',
+        'X-Goog-Upload-Header-Content-Length': String(sizeBytes),
+        'X-Goog-Upload-Header-Content-Type': 'application/pdf',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ file: { display_name: fileName } }),
+    });
+
+    if (!startRes.ok) {
+      const errText = await startRes.text().catch(() => '');
+      return { file: null, error: `Gemini upload start failed (HTTP ${startRes.status}): ${errText.slice(0, 140)}` };
+    }
+
+    const uploadUrl = startRes.headers.get('x-goog-upload-url');
+    if (!uploadUrl) {
+      return { file: null, error: 'Gemini Files API did not return a resumable upload URL.' };
+    }
+
+    // Step 2: Stream binary PDF bytes directly from disk to `uploadUrl`.
+    let finalizeStatus = 0;
+    let finalizeBody = '';
+
+    if (Platform.OS !== 'web') {
+      const nativeFile = new File(pdfUri);
+      const task = nativeFile.createUploadTask(uploadUrl, {
+        httpMethod: 'POST',
+        uploadType: UploadType.BINARY_CONTENT,
+        mimeType: 'application/pdf',
+        sessionType: 'foreground',
+        headers: {
+          'X-Goog-Upload-Offset': '0',
+          'X-Goog-Upload-Command': 'upload, finalize',
+          'Content-Type': 'application/pdf',
+        },
+        onProgress: ({ bytesSent, totalBytes }) => {
+          // Native Expo SDK 58 bridges Int64 progress counters as BigInt — coerce to Number.
+          const sent = Number(bytesSent);
+          const total = Number(totalBytes);
+          const denom = total > 0 ? total : sizeBytes;
+          if (!Number.isFinite(sent) || !Number.isFinite(denom) || denom <= 0) return;
+          const pct = Math.min(100, Math.round((sent / denom) * 100));
+          // Map upload 0..100% into overall job progress 8..38%.
+          onProgress?.(8 + Math.round(pct * 0.3), `Uploading textbook (${pct}%)…`);
+        },
+      });
+      const result = await task.uploadAsync();
+      finalizeStatus = result.status;
+      finalizeBody = result.body;
+    } else {
+      onProgress?.(18, 'Uploading textbook to Gemini…');
+      const uploadRes = await fetch(uploadUrl, {
+        method: 'POST',
+        headers: {
+          'X-Goog-Upload-Offset': '0',
+          'X-Goog-Upload-Command': 'upload, finalize',
+          'Content-Type': 'application/pdf',
+        },
+        body: webBlob,
+      });
+      finalizeStatus = uploadRes.status;
+      finalizeBody = await uploadRes.text();
+    }
+
+    if (finalizeStatus < 200 || finalizeStatus >= 300) {
+      return {
+        file: null,
+        error: `Gemini PDF upload failed (HTTP ${finalizeStatus}): ${finalizeBody.slice(0, 160)}`,
+      };
+    }
+
+    const parsed = safeParse<{ file?: GeminiFileResource }>(finalizeBody);
+    let file = parsed?.file ?? null;
+    if (!file?.uri || !file?.name) {
+      return { file: null, error: 'Gemini upload succeeded but returned no file URI.' };
+    }
+
+    // Step 3: Poll until Gemini finishes indexing the uploaded textbook (`ACTIVE`).
+    onProgress?.(40, 'Gemini indexing textbook pages…');
+    const pollStart = Date.now();
+    const MAX_POLL_MS = 120_000;
+    while (file.state === 'PROCESSING' && Date.now() - pollStart < MAX_POLL_MS) {
+      await new Promise((r) => setTimeout(r, 2000));
+      const statusRes = await fetch(
+        `${GEMINI_API_BASE}/${file.name}?key=${encodeURIComponent(GEMINI_API_KEY)}`,
+      );
+      if (statusRes.ok) {
+        const statusJson = (await statusRes.json()) as GeminiFileResource;
+        if (statusJson?.name) file = statusJson;
+      }
+      if (file.state === 'FAILED') {
+        return {
+          file: null,
+          error: file.error?.message || 'Gemini failed to process this PDF (check if it exceeds 1,000 pages or is password-protected).',
+        };
+      }
+    }
+
+    if (file.state === 'PROCESSING') {
+      return { file: null, error: 'Gemini took too long to index this textbook. Please try again.' };
+    }
+
+    return { file };
+  } catch (err) {
+    return {
+      file: null,
+      error: err instanceof Error ? err.message : 'Unexpected error uploading PDF to Gemini.',
+    };
+  }
+}
+
+/** Best-effort cleanup of a temporary Gemini Files API upload so free quota stays clean. */
+async function deleteGeminiFile(fileName: string): Promise<void> {
+  try {
+    await fetch(`${GEMINI_API_BASE}/${fileName}?key=${encodeURIComponent(GEMINI_API_KEY)}`, {
+      method: 'DELETE',
+    });
+  } catch {
+    // Ignore — Gemini auto-expires uploaded files after 48 hours.
+  }
+}
+
+const GEMINI_TOC_SYSTEM_PROMPT =
+  'You inspect a full school textbook PDF and extract its clean, ordered list of real chapters or units. ' +
+  'Reply ONLY with valid JSON: {"chapters":[{"number":number,"title":string,"pageRange":string}]}. ' +
+  'Rules: ' +
+  '1) Look at the Table of Contents AND verify against the actual chapter headings in the PDF. ' +
+  '2) Merge duplicates (never list both a TOC entry and body heading twice). ' +
+  '3) Exclude non-lesson front/back matter (cover, copyright, preface, glossary, index, answer key). ' +
+  '4) If the PDF is a single chapter or short worksheet without numbered chapters, return 1 chapter describing its main topic. ' +
+  '5) Match the language of the textbook.';
+
+interface DiscoveredChapterOutline {
+  number?: number;
+  title: string;
+  pageRange?: string;
+}
+
+/**
+ * Two-pass NotebookLM-style textbook scanner over an already-uploaded Gemini `file_uri`
+ * (or small inline `pdfBase64`).
+ * - Pass 1 discovers the complete chapter list (compact JSON, never truncates on 300+ pages).
+ * - Pass 2 generates detailed kid-friendly study notes, sub-chapters, and 4-5 MCQ boss
+ *   questions in batches of 3 chapters per request so every chapter is rich and complete!
+ */
+async function parsePdfPartWithGemini(
+  subject: string,
+  pdfPart: GeminiPart,
+  pdfDescription?: string,
+  extraNotes?: string,
+  useTwoPass = false,
+  onProgress?: GenerationProgressCallback,
+): Promise<{ chapters: ParsedChapter[]; error?: string }> {
+  // For full-length textbooks (Files API), discover the chapter index first, then batch 3 chapters per call.
+  if (useTwoPass) {
+    onProgress?.(46, 'Finding all chapters in textbook…');
+    const tocRes = await geminiGenerateJson(
+      [
+        pdfPart,
+        {
+          text: [
+            `Subject: ${subject}`,
+            pdfDescription ? `File: ${pdfDescription}` : '',
+            'List all real chapters/units in this textbook in document order as JSON.',
+          ]
+            .filter(Boolean)
+            .join('\n'),
+        },
+      ],
+      GEMINI_TOC_SYSTEM_PROMPT,
+      4096,
+    );
+
+    const tocParsed = tocRes.text
+      ? safeParse<{ chapters?: DiscoveredChapterOutline[] }>(tocRes.text)
+      : null;
+    const outlines = (tocParsed?.chapters ?? []).filter(
+      (c) => c && typeof c.title === 'string' && c.title.trim().length >= 2,
+    );
+
+    if (outlines.length > 3) {
+      const BATCH_SIZE = 3;
+      const allValid: ParsedChapter[] = [];
+      let lastBatchError: string | undefined;
+
+      for (let start = 0; start < outlines.length; start += BATCH_SIZE) {
+        const batch = outlines.slice(start, start + BATCH_SIZE);
+        const end = Math.min(outlines.length, start + BATCH_SIZE);
+        const pct = 50 + Math.round((start / outlines.length) * 44);
+        onProgress?.(pct, `Creating notes for Ch. ${start + 1}–${end} of ${outlines.length}…`);
+
+        const batchList = batch
+          .map(
+            (c, idx) =>
+              `- Chapter ${c.number ?? start + idx + 1}: ${c.title}${c.pageRange ? ` (${c.pageRange})` : ''}`,
+          )
+          .join('\n');
+
+        const promptLines = [
+          `Subject: ${subject}`,
+          pdfDescription ? `File: ${pdfDescription}` : '',
+          extraNotes?.trim() ? `Extra student/parent notes:\n${extraNotes.trim().slice(0, 2000)}` : '',
+          `Generate complete study notes, sub-chapters, visual takeaways, and boss MCQ quizzes ONLY for these ${batch.length} chapters from the attached textbook:\n${batchList}`,
+          'Return valid JSON matching the exact schema.',
+        ].filter(Boolean);
+
+        const batchRes = await geminiGenerateJson(
+          [pdfPart, { text: promptLines.join('\n\n') }],
+          GEMINI_PDF_SYSTEM_PROMPT,
+          16384,
+        );
+        if (batchRes.text) {
+          const parsedBatch = safeParse<ParsedTextbook>(batchRes.text);
+          const validBatch = (parsedBatch?.chapters ?? [])
+            .map((c) => validateChapter(c))
+            .filter((c): c is ParsedChapter => c !== null);
+          allValid.push(...validBatch);
+        } else if (batchRes.error) {
+          lastBatchError = batchRes.error;
+        }
+      }
+
+      if (allValid.length > 0) {
+        onProgress?.(96, `Saving ${allValid.length} chapters…`);
+        return { chapters: allValid };
+      }
+      if (lastBatchError) {
+        return { chapters: [], error: lastBatchError };
+      }
+    }
+  }
+
+  // Single-pass scan (for small PDFs or textbooks with <= 3 chapters).
+  onProgress?.(55, 'Creating NotebookLM-style chapter notes…');
+  const promptLines = [
+    `Subject: ${subject}`,
+    pdfDescription ? `File: ${pdfDescription}` : '',
+    extraNotes?.trim() ? `Extra student/parent notes:\n${extraNotes.trim().slice(0, 4000)}` : '',
+    'Scan the entire attached PDF and generate complete chapter notes, sub-chapters, and boss quizzes in JSON.',
+  ].filter(Boolean);
+
+  const { text, error } = await geminiGenerateJson(
+    [pdfPart, { text: promptLines.join('\n\n') }],
+    GEMINI_PDF_SYSTEM_PROMPT,
+    16384,
+  );
+  if (!text) return { chapters: [], error };
+
+  const parsed = safeParse<ParsedTextbook>(text);
+  const valid = (parsed?.chapters ?? [])
+    .map((c) => validateChapter(c))
+    .filter((c): c is ParsedChapter => c !== null);
+
+  if (valid.length === 0) {
+    return { chapters: [], error: 'Gemini read the PDF but returned no valid chapters.' };
+  }
+  return { chapters: valid };
+}
+
+/**
+ * Scan ANY PDF with Google Gemini (both small inline PDFs and 100 MB+ / 300+ page
+ * full textbooks via Gemini Files API streaming upload).
+ */
+async function parsePdfWithGemini(
+  subject: string,
+  pdfSource: PdfUploadSource,
+  pdfDescription?: string,
+  extraNotes?: string,
+  onProgress?: GenerationProgressCallback,
+): Promise<{ chapters: ParsedChapter[]; error?: string }> {
+  // Large PDFs (or whenever base64 wasn't loaded into RAM): stream straight from disk
+  // via Gemini Files API (supports up to 2 GB / 1,000 pages!).
+  const shouldUseFilesApi =
+    Boolean(pdfSource.uri) &&
+    (!pdfSource.base64 || (pdfSource.sizeBytes ?? 0) > 8 * 1024 * 1024);
+
+  if (shouldUseFilesApi && pdfSource.uri) {
+    const uploaded = await uploadPdfToGeminiFilesApi(
+      pdfSource.uri,
+      pdfSource.fileName || 'textbook.pdf',
+      pdfSource.sizeBytes,
+      onProgress,
+    );
+    if (!uploaded.file) {
+      return { chapters: [], error: uploaded.error };
+    }
+    try {
+      return await parsePdfPartWithGemini(
+        subject,
+        { file_data: { mime_type: 'application/pdf', file_uri: uploaded.file.uri } },
+        pdfDescription,
+        extraNotes,
+        true,
+        onProgress,
+      );
+    } finally {
+      void deleteGeminiFile(uploaded.file.name);
+    }
+  }
+
+  // Small PDFs (<= 8 MB): fast inline base64 request.
+  if (pdfSource.base64) {
+    return parsePdfPartWithGemini(
+      subject,
+      { inline_data: { mime_type: 'application/pdf', data: pdfSource.base64 } },
+      pdfDescription,
+      extraNotes,
+      false,
+      onProgress,
+    );
+  }
+
+  return { chapters: [], error: 'No PDF file URI or data available for Gemini scan.' };
 }
 
 // ---------------------------------------------------------------------------
@@ -587,12 +1103,54 @@ export async function parseTextbookContent(
   photoBase64?: string,
   pdfDescription?: string,
   chapterHints: string[] = [],
+  pdfInput?: string | PdfUploadSource,
+  onProgress?: GenerationProgressCallback,
 ): Promise<ParseOutcome> {
   const fullText = typedNotes.trim();
   const sections = splitIntoChapterSections(fullText, chapterHints);
+  const pdfSource: PdfUploadSource | undefined =
+    typeof pdfInput === 'string'
+      ? { base64: pdfInput }
+      : pdfInput;
 
-  // Vision single-shot for photos (a photo is one bounded page spread).
+  // 1) Native multimodal PDF scanning via Google Gemini (NotebookLM-style:
+  //    handles small PDFs inline AND 100 MB+ / 300+ page textbooks via Files API).
+  let geminiError: string | undefined;
+  const hasPdfSource = Boolean(pdfSource?.uri || pdfSource?.base64);
+  if (hasPdfSource && pdfSource && isGeminiConfigured()) {
+    const gemResult = await parsePdfWithGemini(
+      subject,
+      pdfSource,
+      pdfDescription,
+      fullText,
+      onProgress,
+    );
+    if (gemResult.chapters.length > 0) {
+      return { chapters: toStoryChapters(gemResult.chapters), usedAi: true };
+    }
+    geminiError = gemResult.error;
+  }
+
+  // 2) Vision single-shot for photos (prefer Gemini if configured, fallback ILMU).
   if (photoBase64 && !fullText) {
+    if (isGeminiConfigured()) {
+      const { text } = await geminiGenerateJson(
+        [
+          { inline_data: { mime_type: 'image/jpeg', data: photoBase64 } },
+          { text: `Subject: ${subject}. Scan this textbook page photo and generate chapter study notes and a boss quiz in JSON.` },
+        ],
+        GEMINI_PDF_SYSTEM_PROMPT,
+        8192,
+      );
+      if (text) {
+        const parsed = safeParse<ParsedTextbook>(text);
+        const valid = (parsed?.chapters ?? [])
+          .map((c) => validateChapter(c))
+          .filter((c): c is ParsedChapter => c !== null);
+        if (valid.length) return { chapters: toStoryChapters(valid), usedAi: true };
+      }
+    }
+
     const system =
       'You convert a school textbook photo into kid-friendly RPG story maps. ' +
       'Reply ONLY JSON: {"chapters":[{"title":string,"topics":[string],' +
@@ -684,15 +1242,18 @@ export async function parseTextbookContent(
   }
 
   // Nothing readable at all: no typed notes, no readable PDF text layer, and
-  // no photo. Do NOT fabricate template chapters — tell the user exactly why
-  // and what to do (this is the "offline mode" bug: a scanned PDF used to
-  // fall through here and produce 2 generic chapters).
+  // no photo (or Gemini was not configured / failed). Do NOT fabricate template
+  // chapters — tell the user clearly what happened and how to fix it.
+  const reason = geminiError
+    ? `Gemini PDF scan failed (${geminiError}). Check your EXPO_PUBLIC_GEMINI_API_KEY in .env or try snapping a photo / pasting chapter notes.`
+    : hasPdfSource && !isGeminiConfigured()
+      ? 'This PDF is scanned or too large for local extraction. Add your free EXPO_PUBLIC_GEMINI_API_KEY in .env (from Google AI Studio) to scan full textbooks up to 1,000 pages, or snap a photo / paste notes.'
+      : 'No readable text was found in this PDF. Add EXPO_PUBLIC_GEMINI_API_KEY in .env for native AI PDF scanning, or snap a photo / paste chapter text.';
+
   return {
     chapters: [],
     usedAi: false,
-    failureReason:
-      'No readable text was found in this PDF (it is likely scanned pages or has a broken text layer). ' +
-      'Snap a photo of the pages or paste the chapter text, then try again.',
+    failureReason: reason,
   };
 }
 
@@ -707,22 +1268,31 @@ export async function prepareTextbookChapters(
   photoBase64?: string,
   pdfDescription?: string,
   chapterHints: string[] = [],
+  pdfInput?: string | PdfUploadSource,
+  onProgress?: GenerationProgressCallback,
 ): Promise<ParseOutcome> {
   try {
-    return await parseTextbookContent(subject, typedNotes, photoBase64, pdfDescription, chapterHints);
-  } catch {
+    return await parseTextbookContent(
+      subject,
+      typedNotes,
+      photoBase64,
+      pdfDescription,
+      chapterHints,
+      pdfInput,
+      onProgress,
+    );
+  } catch (err) {
     if (!typedNotes.trim() && !photoBase64) {
-      // No usable input at all — keep the honest failure, never templates.
       return {
         chapters: [],
         usedAi: false,
         failureReason:
+          (err instanceof Error ? `${err.message}. ` : '') +
           'Could not read this file' +
           (pdfDescription ? ` (${pdfDescription})` : '') +
-          '. Try snapping a photo of the pages or pasting the chapter text.',
+          '. Check your EXPO_PUBLIC_GEMINI_API_KEY in .env or try snapping a photo / pasting chapter text.',
       };
     }
-    // We HAD input but something crashed — offline outline from that input.
     return {
       chapters: toStoryChapters(offlineParsed(subject, typedNotes, chapterHints).chapters),
       usedAi: false,

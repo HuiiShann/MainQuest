@@ -41,6 +41,7 @@ export function PixelJoystick({ onMove, onStop, size = 108 }: PixelJoystickProps
     return PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
+      onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: () => {
         state.moved = false;
       },
