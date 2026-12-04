@@ -37,6 +37,7 @@ import { fonts } from '../../theme/hudTheme';
 import { Checkpoint, PlayerAvatar, WoodenSign } from '../../components/story/FantasyMapSprites';
 import { PixelJoystick, JoystickVector } from '../../components/story/PixelJoystick';
 import { DwellProgress } from '../../components/story/DwellProgress';
+import { WoodenHeaderBoard } from '../../components/story/WoodenHeaderBoard';
 import {
   computeWorldMetrics,
   ScrollableWorldMapBackground,
@@ -579,30 +580,12 @@ export function SubjectRoadmapScreen({
           />
         </Pressable>
 
-        <View
-          pointerEvents="none"
-          style={{
-            flex: 1,
-            marginHorizontal: 10,
-            backgroundColor: 'rgba(230,194,138,0.95)',
-            borderWidth: 3,
-            borderColor: C.umberOutline,
-            paddingVertical: 6,
-            paddingHorizontal: 8,
-            alignItems: 'center',
-            elevation: 3,
-          }}
-        >
-          <Text
-            style={{ fontFamily: fonts.px, fontSize: 15, fontWeight: '700', color: C.signText }}
-            numberOfLines={1}
-          >
-            {map.subject} Roadmap
-          </Text>
-          <Text style={{ fontFamily: fonts.px, fontSize: 10, color: C.timberDeep }}>
-            {chapters.length} {chapters.length === 1 ? 'chapter' : 'chapters'} · walk down the trail
-          </Text>
-        </View>
+        <WoodenHeaderBoard
+          title={`${map.subject} Roadmap`}
+          subtitle={`${chapters.length} ${chapters.length === 1 ? 'chapter' : 'chapters'} · walk down the trail`}
+          titleSize={15}
+          style={{ marginHorizontal: 10 }}
+        />
 
         <Pressable
           onPress={() => setUpload({ visible: true, parsing: false })}

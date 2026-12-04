@@ -33,6 +33,7 @@ import {
 } from '../../components/story/FantasyMapSprites';
 import { JoystickVector, PixelJoystick } from '../../components/story/PixelJoystick';
 import { DwellProgress } from '../../components/story/DwellProgress';
+import { WoodenHeaderBoard } from '../../components/story/WoodenHeaderBoard';
 import {
   computeWorldMetrics,
   ScrollableWorldMapBackground,
@@ -559,30 +560,13 @@ export function ChapterBuildingScreen({
           />
         </Pressable>
 
-        <View
-          pointerEvents="none"
-          style={{
-            flex: 1,
-            marginLeft: 10,
-            backgroundColor: 'rgba(230,194,138,0.95)',
-            borderWidth: 3,
-            borderColor: C.umberOutline,
-            paddingVertical: 5,
-            paddingHorizontal: 10,
-            alignItems: 'center',
-            elevation: 3,
-          }}
-        >
-          <Text
-            style={{ fontFamily: fonts.px, fontSize: 14, fontWeight: '700', color: C.signText }}
-            numberOfLines={1}
-          >
-            {chapter.label} · {chapter.title}
-          </Text>
-          <Text style={{ fontFamily: fonts.px, fontSize: 10, color: C.timberDeep }}>
-            📖 {studiedCount}/{subs.length} scrolls studied {bossUnlocked ? '· ⚔️ Boss ready!' : ''}
-          </Text>
-        </View>
+        <WoodenHeaderBoard
+          title={`${chapter.label} · ${chapter.title}`}
+          subtitle={`📖 ${studiedCount}/${subs.length} scrolls studied${bossUnlocked ? ' · ⚔️ Boss ready!' : ''}`}
+          titleSize={13}
+          style={{ marginHorizontal: 10 }}
+        />
+        <View style={{ width: 48 }} />
       </View>
 
       {/* Fixed Bottom-Left Hint Pill */}

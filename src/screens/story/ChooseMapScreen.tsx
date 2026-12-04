@@ -15,7 +15,7 @@ import { PixelButton } from '../../components/PixelCard';
 import { FantasyMapColors as C } from '../../theme/storyMapTheme';
 
 import { fonts } from '../../theme/hudTheme';
-import { AutumnTree, MossBush, Pond, PlayerAvatar } from '../../components/story/FantasyMapSprites';
+import { WoodenHeaderBoard } from '../../components/story/WoodenHeaderBoard';
 import { SubjectMap } from '../../types/story';
 import { deleteSubjectMap, loadStoryData } from '../../services/storyService';
 import { detectChapterHints, extractPdf } from '../../services/fileExtract';
@@ -246,13 +246,9 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
           opacity: 0.34,
         }}
       />
-      {/* Header banner + plus button (parchment plaque) */}
+      {/* Header banner + plus button */}
       <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 18, paddingHorizontal: 16 }}>
-        <View style={{ flex: 1, backgroundColor: C.parchment, borderWidth: 4, borderColor: C.umberOutline, paddingVertical: 12, alignItems: 'center' }}>
-          <Text style={{ fontFamily: fonts.px, fontSize: 22, fontWeight: '700', color: C.signText, letterSpacing: 2 }}>
-            CHOOSE MAP
-          </Text>
-        </View>
+        <WoodenHeaderBoard title="CHOOSE MAP" titleSize={20} letterSpacing={2} minHeight={60} />
         <Pressable
           onPress={() => setSheet({ visible: true, mapId: null })}
           hitSlop={8}
@@ -354,15 +350,6 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
                       resizeMode="cover"
                       style={{ width: '100%', height: '100%' }}
                     />
-                    <View style={{ position: 'absolute', top: 6, left: 6 }}>
-                      <AutumnTree scale={0.55} />
-                    </View>
-                    <View style={{ position: 'absolute', bottom: 10, right: 8 }}>
-                      <Pond width={54} />
-                    </View>
-                    <View style={{ position: 'absolute', bottom: 8, left: 8 }}>
-                      <PlayerAvatar size={30} />
-                    </View>
                     <View
                       style={{
                         position: 'absolute',
