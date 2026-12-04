@@ -28,8 +28,14 @@ import { fonts } from '../../theme/hudTheme';
 import {
   Checkpoint,
   MonsterAvatar,
-  PlayerAvatar,
 } from '../../components/story/FantasyMapSprites';
+import {
+  directionFromJoystick,
+  SPRITE_MOVE_DEADZONE,
+  SpriteDirection,
+  WalkableSpriteAvatar,
+} from '../../components/story/WalkableSpriteAvatar';
+import { AvatarVariant } from '../../components/avatarItems';
 import { JoystickVector, PixelJoystick } from '../../components/story/PixelJoystick';
 import { DwellProgress } from '../../components/story/DwellProgress';
 import {
@@ -59,6 +65,15 @@ function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
 }
 
+/** Format "Chap 3: Coordination and Response" without duplicating a leading "Chapter 3:" in title. */
+function formatChapterHeading(label: string, title: string): string {
+  const cleanTitle = title
+    .trim()
+    .replace(/^(?:chapter|chap\.?|ch\.?|unit|lesson|module|part|bab)\s*[.-]?\s*\d+\s*[:.\-–—]?\s*/i, '')
+    .trim();
+  return cleanTitle ? `${label}: ${cleanTitle}` : label;
+}
+
 /**
  * Only render blue counting-block squares when the sub-chapter is genuinely
  * about small-number counting / basic arithmetic (hides generic `[1,2,3]` blocks
@@ -81,11 +96,13 @@ function shouldShowCountingBlocks(sub: StorySubChapter): boolean {
 export function ChapterBuildingScreen({
   mapId,
   chapter,
+  avatarVariant = 'male',
   onBack,
   onOpenBoss,
 }: {
   mapId: string;
   chapter: StoryChapter;
+  avatarVariant?: AvatarVariant;
   onBack: () => void;
   onOpenBoss: () => void;
 }) {
@@ -158,10 +175,15 @@ export function ChapterBuildingScreen({
   const dwellTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const firedRef = useRef<Set<string>>(new Set());
 
-  // ---- Continuous analog joystick movement + smooth auto-following camera ----
+  // ---- Continuous analog joystick movement + 4-directional walk cycle + camera follow ----
   const vectorRef = useRef<JoystickVector>({ dx: 0, dy: 0, magnitude: 0 });
   const frameRef = useRef<number | null>(null);
   const lastFrameRef = useRef<number>(0);
+  const [facing, setFacing] = useState<SpriteDirection>('down');
+  const [walkFrame, setWalkFrame] = useState<number>(0);
+  const facingRef = useRef<SpriteDirection>('down');
+  const walkPhaseRef = useRef<number>(0);
+  const walkFrameRef = useRef<number>(0);
 
   useEffect(() => {
     const tick = (t: number) => {
@@ -169,7 +191,7 @@ export function ChapterBuildingScreen({
       lastFrameRef.current = t;
       const v = vectorRef.current;
 
-      if (v.magnitude > 0) {
+      if (v.magnitude > SPRITE_MOVE_DEADZONE) {
         const m = metricsRef.current;
         const step = AVATAR_SPEED_PX * v.magnitude * (dt / 1000);
         const cur = avatarPosRef.current;
@@ -179,12 +201,30 @@ export function ChapterBuildingScreen({
         avatarPosRef.current = nextPos;
         setAvatar(nextPos);
 
+        const nextDir = directionFromJoystick(v.dx, v.dy, v.magnitude, facingRef.current);
+        if (nextDir !== facingRef.current) {
+          facingRef.current = nextDir;
+          setFacing(nextDir);
+        }
+
+        const fps = 4.5 + 4.5 * v.magnitude;
+        walkPhaseRef.current = (walkPhaseRef.current + (dt / 1000) * fps) % 4;
+        const nextFrame = Math.floor(walkPhaseRef.current) % 4;
+        if (nextFrame !== walkFrameRef.current) {
+          walkFrameRef.current = nextFrame;
+          setWalkFrame(nextFrame);
+        }
+
         const vh = viewportHeightRef.current;
         const maxScroll = Math.max(0, m.worldHeight - vh);
         const targetY = clamp(ny - vh * 0.45, 0, maxScroll);
         const ease = Math.min(1, dt * 0.015);
         cameraYRef.current = cameraYRef.current + (targetY - cameraYRef.current) * ease;
         scrollRef.current?.scrollTo({ y: cameraYRef.current, animated: false });
+      } else if (walkFrameRef.current !== 0) {
+        walkPhaseRef.current = 0;
+        walkFrameRef.current = 0;
+        setWalkFrame(0);
       }
 
       frameRef.current = requestAnimationFrame(tick);
@@ -478,17 +518,22 @@ export function ChapterBuildingScreen({
             </View>
           </View>
 
-          {/* Player avatar */}
+          {/* Player avatar (foot-anchored 4-dir sprite following Settings avatar choice) */}
           <View
             pointerEvents="none"
             style={{
               position: 'absolute',
-              left: avatar.x - 24,
-              top: avatar.y - 24,
+              left: avatar.x - 32,
+              top: avatar.y - 46,
               zIndex: 20,
             }}
           >
-            <PlayerAvatar size={48} />
+            <WalkableSpriteAvatar
+              variant={avatarVariant}
+              direction={facing}
+              frameIndex={walkFrame}
+              size={64}
+            />
           </View>
         </View>
       </ScrollView>
@@ -528,7 +573,7 @@ export function ChapterBuildingScreen({
         </Pressable>
 
         <WoodenHeaderBoard
-          title={`${chapter.label} · ${chapter.title}`}
+          title={formatChapterHeading(chapter.label, chapter.title)}
           subtitle={`📖 ${studiedCount}/${subs.length} scrolls studied${bossUnlocked ? ' · ⚔️ Boss ready!' : ''}`}
           titleSize={13}
           style={{ marginHorizontal: 10 }}
@@ -542,7 +587,7 @@ export function ChapterBuildingScreen({
         style={{
           position: 'absolute',
           left: 12,
-          right: 138,
+          right: 80,
           bottom: 16,
           backgroundColor: 'rgba(59,34,22,0.88)',
           borderWidth: 2,
@@ -560,8 +605,8 @@ export function ChapterBuildingScreen({
         </Text>
       </View>
 
-      {/* Fixed On-Screen Analog Joystick */}
-      <View style={{ position: 'absolute', right: 16, bottom: 16, zIndex: 35 }}>
+      {/* Fixed On-Screen Analog Joystick (positioned cleanly above the AI Mentor button) */}
+      <View style={{ position: 'absolute', right: 16, bottom: 86, zIndex: 35 }}>
         <PixelJoystick onMove={moveJoystick} onStop={haltVelocity} size={112} />
       </View>
 

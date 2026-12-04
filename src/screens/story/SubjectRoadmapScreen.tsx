@@ -34,7 +34,14 @@ import * as ImagePicker from 'expo-image-picker';
 import { PixelButton } from '../../components/PixelCard';
 import { FantasyMapColors as C } from '../../theme/storyMapTheme';
 import { fonts } from '../../theme/hudTheme';
-import { Checkpoint, PlayerAvatar } from '../../components/story/FantasyMapSprites';
+import { Checkpoint } from '../../components/story/FantasyMapSprites';
+import {
+  directionFromJoystick,
+  SPRITE_MOVE_DEADZONE,
+  SpriteDirection,
+  WalkableSpriteAvatar,
+} from '../../components/story/WalkableSpriteAvatar';
+import { AvatarVariant } from '../../components/avatarItems';
 import { PixelJoystick, JoystickVector } from '../../components/story/PixelJoystick';
 import { DwellProgress } from '../../components/story/DwellProgress';
 import {
@@ -59,6 +66,8 @@ const AVATAR_SPEED_PX = 225;
 const CHECKPOINT_RADIUS_PX = 54;
 const BACK_ARROW_IMG = require('../../../assets/back_arrow_button.png');
 const PLUS_BUTTON_IMG = require('../../../assets/plus_button.png');
+const OLD_SCRIPT_IMG = require('../../../assets/old_script.png');
+const CAMERA_IMG = require('../../../assets/camera.png');
 
 interface UploadState {
   visible: boolean;
@@ -82,10 +91,12 @@ function clamp(v: number, min: number, max: number): number {
 
 export function SubjectRoadmapScreen({
   map,
+  avatarVariant = 'male',
   onBack,
   onEnterChapter,
 }: {
   map: SubjectMap;
+  avatarVariant?: AvatarVariant;
   onBack: () => void;
   onEnterChapter: (chapter: StoryChapter) => void;
 }) {
@@ -155,10 +166,15 @@ export function SubjectRoadmapScreen({
   const dwellTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const [nearChapterId, setNearChapterId] = useState<string | null>(null);
 
-  // ---- Continuous analog joystick movement + smooth auto-following camera ----
+  // ---- Continuous analog joystick movement + 4-directional walk cycle + camera follow ----
   const vectorRef = useRef<JoystickVector>({ dx: 0, dy: 0, magnitude: 0 });
   const frameRef = useRef<number | null>(null);
   const lastFrameRef = useRef<number>(0);
+  const [facing, setFacing] = useState<SpriteDirection>('down');
+  const [walkFrame, setWalkFrame] = useState<number>(0);
+  const facingRef = useRef<SpriteDirection>('down');
+  const walkPhaseRef = useRef<number>(0);
+  const walkFrameRef = useRef<number>(0);
 
   useEffect(() => {
     const tick = (t: number) => {
@@ -166,7 +182,7 @@ export function SubjectRoadmapScreen({
       lastFrameRef.current = t;
       const v = vectorRef.current;
 
-      if (v.magnitude > 0) {
+      if (v.magnitude > SPRITE_MOVE_DEADZONE) {
         const m = metricsRef.current;
         const step = AVATAR_SPEED_PX * v.magnitude * (dt / 1000);
         const cur = avatarPosRef.current;
@@ -176,6 +192,22 @@ export function SubjectRoadmapScreen({
         avatarPosRef.current = nextPos;
         setAvatar(nextPos);
 
+        // Update facing direction using dominant joystick axis.
+        const nextDir = directionFromJoystick(v.dx, v.dy, v.magnitude, facingRef.current);
+        if (nextDir !== facingRef.current) {
+          facingRef.current = nextDir;
+          setFacing(nextDir);
+        }
+
+        // Advance walk cycle smoothly (~5..9 fps scaling with stick deflection).
+        const fps = 4.5 + 4.5 * v.magnitude;
+        walkPhaseRef.current = (walkPhaseRef.current + (dt / 1000) * fps) % 4;
+        const nextFrame = Math.floor(walkPhaseRef.current) % 4;
+        if (nextFrame !== walkFrameRef.current) {
+          walkFrameRef.current = nextFrame;
+          setWalkFrame(nextFrame);
+        }
+
         // Smoothly pan ScrollView so avatar stays centered vertically while walking.
         const vh = viewportHeightRef.current;
         const maxScroll = Math.max(0, m.worldHeight - vh);
@@ -183,6 +215,11 @@ export function SubjectRoadmapScreen({
         const ease = Math.min(1, dt * 0.015);
         cameraYRef.current = cameraYRef.current + (targetY - cameraYRef.current) * ease;
         scrollRef.current?.scrollTo({ y: cameraYRef.current, animated: false });
+      } else if (walkFrameRef.current !== 0) {
+        // Hold clean idle/standing frame facing the last direction moved.
+        walkPhaseRef.current = 0;
+        walkFrameRef.current = 0;
+        setWalkFrame(0);
       }
 
       frameRef.current = requestAnimationFrame(tick);
@@ -493,17 +530,22 @@ export function SubjectRoadmapScreen({
             );
           })}
 
-          {/* Player avatar in world pixel coordinates */}
+          {/* Player avatar in world pixel coordinates (foot-anchored 4-dir sprite) */}
           <View
             pointerEvents="none"
             style={{
               position: 'absolute',
-              left: avatar.x - 24,
-              top: avatar.y - 24,
+              left: avatar.x - 32,
+              top: avatar.y - 46,
               zIndex: 20,
             }}
           >
-            <PlayerAvatar size={48} />
+            <WalkableSpriteAvatar
+              variant={avatarVariant}
+              direction={facing}
+              frameIndex={walkFrame}
+              size={64}
+            />
           </View>
         </View>
       </ScrollView>
@@ -577,7 +619,7 @@ export function SubjectRoadmapScreen({
         style={{
           position: 'absolute',
           left: 12,
-          right: 138,
+          right: 80,
           bottom: 16,
           backgroundColor: 'rgba(59,34,22,0.86)',
           borderWidth: 2,
@@ -592,8 +634,8 @@ export function SubjectRoadmapScreen({
         </Text>
       </View>
 
-      {/* Fixed On-Screen Analog Joystick (sibling outside ScrollView so holds never break) */}
-      <View style={{ position: 'absolute', right: 16, bottom: 16, zIndex: 35 }}>
+      {/* Fixed On-Screen Analog Joystick (positioned cleanly above the AI Mentor button) */}
+      <View style={{ position: 'absolute', right: 16, bottom: 86, zIndex: 35 }}>
         <PixelJoystick onMove={moveJoystick} onStop={haltVelocity} size={112} />
       </View>
 
@@ -626,7 +668,8 @@ export function SubjectRoadmapScreen({
             <View style={{ flexDirection: 'row', marginBottom: 10 }}>
               <View style={{ flex: 1, marginRight: 6 }}>
                 <PixelButton
-                  label="📄 PICK PDF"
+                  icon="old_script"
+                  label="PICK PDF"
                   onPress={pickPdf}
                   color={C.timber}
                   textStyle={{ color: C.signText }}
@@ -635,7 +678,8 @@ export function SubjectRoadmapScreen({
               </View>
               <View style={{ flex: 1 }}>
                 <PixelButton
-                  label="📷 SNAP PAGE"
+                  icon="camera"
+                  label="SNAP PAGE"
                   onPress={snapPhoto}
                   color={C.timber}
                   textStyle={{ color: C.signText }}
@@ -644,14 +688,20 @@ export function SubjectRoadmapScreen({
               </View>
             </View>
             {pdfInfo ? (
-              <Text style={{ fontFamily: fonts.px, fontSize: 11, color: C.signText, marginBottom: 6 }}>
-                📄 {pdfInfo.description}
-              </Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
+                <Image source={OLD_SCRIPT_IMG} resizeMode="contain" style={{ width: 14, height: 14, marginRight: 6 }} />
+                <Text style={{ flex: 1, fontFamily: fonts.px, fontSize: 11, color: C.signText }}>
+                  {pdfInfo.description}
+                </Text>
+              </View>
             ) : null}
             {photoBase64 ? (
-              <Text style={{ fontFamily: fonts.px, fontSize: 11, color: C.signText, marginBottom: 6 }}>
-                📷 Textbook photo attached
-              </Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
+                <Image source={CAMERA_IMG} resizeMode="contain" style={{ width: 14, height: 14, marginRight: 6 }} />
+                <Text style={{ flex: 1, fontFamily: fonts.px, fontSize: 11, color: C.signText }}>
+                  Textbook photo attached
+                </Text>
+              </View>
             ) : null}
             {upload.parsing && upload.statusText ? (
               <Text style={{ fontFamily: fonts.px, fontSize: 11, fontWeight: '700', color: C.timberDeep, marginBottom: 8 }}>

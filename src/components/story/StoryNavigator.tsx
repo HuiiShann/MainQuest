@@ -11,6 +11,7 @@ import { SubjectRoadmapScreen } from '../../screens/story/SubjectRoadmapScreen';
 import { ChapterBuildingScreen } from '../../screens/story/ChapterBuildingScreen';
 import { BossBattleScreen } from '../../screens/story/BossBattleScreen';
 import { StoryChapter, SubjectMap } from '../../types/story';
+import { AvatarVariant } from '../avatarItems';
 
 type StoryRoute =
   | { screen: 'choose' }
@@ -20,8 +21,11 @@ type StoryRoute =
 
 export function StoryNavigator({
   onNavVisibilityChange,
+  avatarVariant = 'male',
 }: {
   onNavVisibilityChange: (visible: boolean) => void;
+  /** Selected avatar gender from Settings (`'female' | 'male'`). */
+  avatarVariant?: AvatarVariant;
 }) {
   const [route, setRoute] = useState<StoryRoute>({ screen: 'choose' });
   /** Version bump to remount the roadmap screen (fresh chapter data). */
@@ -47,6 +51,7 @@ export function StoryNavigator({
         <SubjectRoadmapScreen
           key={roadmapKey}
           map={route.map}
+          avatarVariant={avatarVariant}
           onBack={() => goto({ screen: 'choose' })}
           onEnterChapter={(chapter) => goto({ screen: 'building', map: route.map, chapter })}
         />
@@ -56,6 +61,7 @@ export function StoryNavigator({
         <ChapterBuildingScreen
           mapId={route.map.id}
           chapter={route.chapter}
+          avatarVariant={avatarVariant}
           onBack={() => goto({ screen: 'roadmap', map: route.map })}
           onOpenBoss={() => goto({ screen: 'boss', map: route.map, chapter: route.chapter })}
         />
@@ -65,6 +71,7 @@ export function StoryNavigator({
         <BossBattleScreen
           mapId={route.map.id}
           chapter={route.chapter}
+          avatarVariant={avatarVariant}
           onQuit={() => goto({ screen: 'building', map: route.map, chapter: route.chapter })}
           onHome={() => goto({ screen: 'choose' })}
         />

@@ -423,7 +423,10 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
           ) : childTab === 'timer' ? (
             <ChildQuestScreen childName={childName} dailyLimitMins={dailyLimitMins} view="timer" />
           ) : childTab === 'story' ? (
-            <StoryNavigator onNavVisibilityChange={setStoryNavVisible} />
+            <StoryNavigator
+              onNavVisibilityChange={setStoryNavVisible}
+              avatarVariant={avatarConfig.variant}
+            />
           ) : childTab === 'reward' ? (
             <ChildRewardStoreScreen />
           ) : childTab === 'logs' ? (

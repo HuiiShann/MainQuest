@@ -30,6 +30,8 @@ import {
 const CHOOSE_MAP_BG = require('../../../assets/chooseMapBackground.jpeg');
 const PLUS_BUTTON_IMG = require('../../../assets/plus_button.png');
 const SETTING_ICON_IMG = require('../../../assets/settingIcon.png');
+const OLD_SCRIPT_IMG = require('../../../assets/old_script.png');
+const CAMERA_IMG = require('../../../assets/camera.png');
 const SEASONAL_CARD_BGS = [
   require('../../../assets/autumn.jpeg'),
   require('../../../assets/spring.jpeg'),
@@ -355,6 +357,8 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
                         position: 'absolute',
                         left: 6,
                         bottom: 6,
+                        flexDirection: 'row',
+                        alignItems: 'center',
                         backgroundColor: 'rgba(20,12,6,0.72)',
                         borderWidth: 1.5,
                         borderColor: C.parchment,
@@ -363,8 +367,13 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
                       }}
                     >
                       <Text style={{ fontFamily: fonts.px, fontSize: 11, fontWeight: '700', color: C.pathCream }}>
-                        {done}/{map.chapters.length} 👑
+                        {done}/{map.chapters.length}
                       </Text>
+                      <Image
+                        source={OLD_SCRIPT_IMG}
+                        resizeMode="contain"
+                        style={{ width: 13, height: 13, marginLeft: 4 }}
+                      />
                     </View>
                   </Pressable>
                   {/* Setting icon — sits ABOVE the card pressable so it never opens the map */}
@@ -450,14 +459,28 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
             />
             <View style={{ flexDirection: 'row', marginBottom: 10 }}>
               <View style={{ flex: 1, marginRight: 6 }}>
-                <PixelButton label="📄 PICK PDF" onPress={pickPdf} color={C.timber} textStyle={{ color: C.signText }} style={{ marginBottom: 0 }} />
+                <PixelButton icon="old_script" label="PICK PDF" onPress={pickPdf} color={C.timber} textStyle={{ color: C.signText }} style={{ marginBottom: 0 }} />
               </View>
               <View style={{ flex: 1 }}>
-                <PixelButton label="📷 SNAP PAGE" onPress={snapPhoto} color={C.timber} textStyle={{ color: C.signText }} style={{ marginBottom: 0 }} />
+                <PixelButton icon="camera" label="SNAP PAGE" onPress={snapPhoto} color={C.timber} textStyle={{ color: C.signText }} style={{ marginBottom: 0 }} />
               </View>
             </View>
-            {pdfInfo ? <Text style={{ fontFamily: fonts.px, fontSize: 12, color: C.signText, marginBottom: 6 }}>📄 {pdfInfo.description}</Text> : null}
-            {photoBase64 ? <Text style={{ fontFamily: fonts.px, fontSize: 12, color: C.signText, marginBottom: 6 }}>📷 Textbook photo attached</Text> : null}
+            {pdfInfo ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
+                <Image source={OLD_SCRIPT_IMG} resizeMode="contain" style={{ width: 14, height: 14, marginRight: 6 }} />
+                <Text style={{ flex: 1, fontFamily: fonts.px, fontSize: 12, color: C.signText }}>
+                  {pdfInfo.description}
+                </Text>
+              </View>
+            ) : null}
+            {photoBase64 ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
+                <Image source={CAMERA_IMG} resizeMode="contain" style={{ width: 14, height: 14, marginRight: 6 }} />
+                <Text style={{ flex: 1, fontFamily: fonts.px, fontSize: 12, color: C.signText }}>
+                  Textbook photo attached
+                </Text>
+              </View>
+            ) : null}
             <View style={{ flexDirection: 'row' }}>
               <View style={{ flex: 1, marginRight: 6 }}>
                 <PixelButton
