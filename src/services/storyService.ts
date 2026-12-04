@@ -130,6 +130,17 @@ export async function deleteSubjectMap(mapId: string): Promise<void> {
   await saveStoryData(data);
 }
 
+export async function renameSubjectMap(mapId: string, newSubject: string): Promise<void> {
+  const trimmed = newSubject.trim().slice(0, 24);
+  if (!trimmed) return;
+  const data = await loadStoryData();
+  const target = data.maps.find((m) => m.id === mapId);
+  if (target) {
+    target.subject = trimmed;
+    await saveStoryData(data);
+  }
+}
+
 /**
  * Merge + dedupe chapters ONLY by explicit chapter number in their title
  * (or exact normalized title when unnumbered) — never by synthetic `Chap N`

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
+import { HudButton } from '../components/hud';
 import {
-  PixelButton,
   PixelCard,
   PixelIcon,
   PixelSlot,
@@ -97,13 +97,12 @@ export function ChildRewardStoreScreen() {
                     ? `Unlocks +${rule.playtime_mins} game minutes`
                     : 'Real-world reward from parents'}
                 </Text>
-                <PixelButton
+                <HudButton
                   label={affordable ? 'REDEEM' : `NEED ${rule.cost_coins - coins} MORE`}
                   onPress={() => redeem(rule)}
-                  color={affordable ? theme.gold : theme.slotSurface}
-                  textStyle={{ color: affordable ? theme.onAccent : theme.textMuted }}
+                  variant={affordable ? 'verify' : 'secondary'}
                   disabled={!affordable}
-                  style={{ marginTop: theme.spacing.xs, marginBottom: 0 }}
+                  style={{ marginTop: theme.spacing.xs }}
                 />
               </PixelSlot>
             );
