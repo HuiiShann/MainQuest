@@ -8,7 +8,7 @@
  */
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Alert, Image, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { PixelButton } from '../../components/PixelCard';
@@ -26,6 +26,8 @@ import {
 } from '../../services/storyGeneration';
 
 const SUBJECT_TINTS = [C.moss, C.treeAmber, C.water, C.bossRed, C.mossLight, C.timber];
+const CHOOSE_MAP_BG = require('../../../assets/chooseMapBackground.jpeg');
+const PLUS_BUTTON_IMG = require('../../../assets/plus_button.png');
 
 interface UploadSheetState {
   visible: boolean;
@@ -219,7 +221,23 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: C.mossDeep }}>
+    <View style={{ flex: 1, backgroundColor: '#0E1226' }}>
+      {/* Low-opacity cosmic Story background */}
+      <Image
+        source={CHOOSE_MAP_BG}
+        resizeMode="cover"
+        pointerEvents="none"
+        style={{
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          width: '100%',
+          height: '100%',
+          opacity: 0.34,
+        }}
+      />
       {/* Forest border framing */}
       <View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 54, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-around', overflow: 'hidden' }}>
         {Array.from({ length: 7 }, (_, i) => (
@@ -241,18 +259,24 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
         </View>
         <Pressable
           onPress={() => setSheet({ visible: true, mapId: null })}
-          style={{
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="Add new subject map"
+          style={({ pressed }) => ({
             marginLeft: 12,
             width: 52,
             height: 52,
-            backgroundColor: C.goldActive,
-            borderWidth: 4,
-            borderColor: C.umberOutline,
             alignItems: 'center',
             justifyContent: 'center',
-          }}
+            opacity: pressed ? 0.78 : 1,
+            transform: [{ scale: pressed ? 0.94 : 1 }],
+          })}
         >
-          <Text style={{ fontFamily: 'monospace', fontSize: 26, fontWeight: '700', color: C.signText }}>+</Text>
+          <Image
+            source={PLUS_BUTTON_IMG}
+            resizeMode="contain"
+            style={{ width: 52, height: 52 }}
+          />
         </Pressable>
       </View>
 

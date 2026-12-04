@@ -13,6 +13,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Image,
   Modal,
   Platform,
   Pressable,
@@ -46,6 +47,7 @@ import {
 const DWELL_MS = 2000;
 const AVATAR_SPEED_PX = 225;
 const CHECKPOINT_RADIUS_PX = 54;
+const BACK_ARROW_IMG = require('../../../assets/back_arrow_button.png');
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
@@ -529,21 +531,22 @@ export function ChapterBuildingScreen({
         <Pressable
           onPress={onBack}
           hitSlop={10}
+          accessibilityRole="button"
           accessibilityLabel="Back to Subject Roadmap"
-          style={{
+          style={({ pressed }) => ({
             width: 48,
-            height: 44,
-            backgroundColor: C.parchment,
-            borderWidth: 3,
-            borderColor: C.umberOutline,
+            height: 48,
             alignItems: 'center',
             justifyContent: 'center',
-            elevation: 4,
-          }}
+            opacity: pressed ? 0.78 : 1,
+            transform: [{ scale: pressed ? 0.94 : 1 }],
+          })}
         >
-          <Text style={{ fontFamily: 'monospace', fontSize: 20, fontWeight: '700', color: C.signText }}>
-            ←
-          </Text>
+          <Image
+            source={BACK_ARROW_IMG}
+            resizeMode="contain"
+            style={{ width: 48, height: 48 }}
+          />
         </Pressable>
 
         <View
@@ -627,9 +630,23 @@ export function ChapterBuildingScreen({
                 <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
                   <Pressable
                     onPress={closeScroll}
-                    style={{ width: 44, height: 36, backgroundColor: C.parchment, borderWidth: 3, borderColor: C.umberOutline, alignItems: 'center', justifyContent: 'center' }}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel="Close scroll"
+                    style={({ pressed }) => ({
+                      width: 42,
+                      height: 42,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      opacity: pressed ? 0.78 : 1,
+                      transform: [{ scale: pressed ? 0.94 : 1 }],
+                    })}
                   >
-                    <Text style={{ fontFamily: 'monospace', fontSize: 16, fontWeight: '700', color: C.signText }}>←</Text>
+                    <Image
+                      source={BACK_ARROW_IMG}
+                      resizeMode="contain"
+                      style={{ width: 42, height: 42 }}
+                    />
                   </Pressable>
                   <Text style={{ flex: 1, textAlign: 'center', fontFamily: 'monospace', fontSize: 20, fontWeight: '700', color: C.signText }}>
                     {readingSub.label}

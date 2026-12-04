@@ -59,7 +59,7 @@ export function ChildRewardStoreScreen() {
   };
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: theme.canvas }} contentContainerStyle={{ padding: theme.spacing.md, paddingBottom: 96 }}>
+    <ScrollView style={{ flex: 1, backgroundColor: 'transparent' }} contentContainerStyle={{ padding: theme.spacing.md, paddingBottom: 96 }}>
       <PixelCard icon="coins" title="COIN PURSE" badge={`${coins} COINS`} badgeColor={theme.gold}>
         <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: theme.spacing.xs }}>
           <PixelCoin size={24} style={{ marginRight: theme.spacing.sm }} />

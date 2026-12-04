@@ -72,7 +72,7 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: () => void }) 
   const visibleGroups = showOlder ? groups : groups.slice(0, 7);
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: theme.canvas }} contentContainerStyle={{ padding: theme.spacing.md, paddingBottom: 96 }}>
+    <ScrollView style={{ flex: 1, backgroundColor: 'transparent' }} contentContainerStyle={{ padding: theme.spacing.md, paddingBottom: 96 }}>
       <PixelCard icon="old_script" title="ADVENTURE LOG" badge={`${verified.length} QUESTS DONE`} badgeColor={theme.emerald}>
         {/* Two summary blocks mirroring the DASH stat grid */}
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: theme.spacing.sm }}>
