@@ -14,58 +14,79 @@ interface Props {
 }
 
 /**
- * Parent setting: how many game minutes the child may play per day.
- * Earned minutes above the limit stay saved for later days.
+ * Parent setting: maximum game minutes the child may play per day.
+ * Adjusts locally with − / + and persists only when the parent taps Save.
  */
 export function DailyLimitControl({ dailyLimitMins, onChange }: Props) {
   const theme = useAppTheme();
   const { hudLabelText, hudValueText, captionText } = usePixelStyles();
+  const [draftMins, setDraftMins] = useState(dailyLimitMins);
+  const [lastPropMins, setLastPropMins] = useState(dailyLimitMins);
   const [saving, setSaving] = useState(false);
+  const [savedNotice, setSavedNotice] = useState(false);
 
-  const change = async (delta: number) => {
-    const next = Math.min(DAILY_LIMIT.max, Math.max(DAILY_LIMIT.min, dailyLimitMins + delta));
-    if (next === dailyLimitMins || saving) return;
+  if (dailyLimitMins !== lastPropMins) {
+    setLastPropMins(dailyLimitMins);
+    setDraftMins(dailyLimitMins);
+  }
+
+  const adjust = (delta: number) => {
+    const next = Math.min(DAILY_LIMIT.max, Math.max(DAILY_LIMIT.min, draftMins + delta));
+    setDraftMins(next);
+    setSavedNotice(false);
+  };
+
+  const handleSave = async () => {
+    if (saving || draftMins === dailyLimitMins) return;
     setSaving(true);
     try {
-      await updateProfile({ daily_game_limit_mins: next });
-      onChange?.(next);
+      await updateProfile({ daily_game_limit_mins: draftMins });
+      onChange?.(draftMins);
+      setSavedNotice(true);
     } finally {
       setSaving(false);
     }
   };
 
+  const hasChanges = draftMins !== dailyLimitMins;
+
   return (
     <PixelSlot>
-      <Text style={hudLabelText}>DAILY GAME LIMIT</Text>
+      <Text style={hudLabelText}>MAX DAILY GAME TIME</Text>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 6 }}>
         <View style={{ width: 56 }}>
           <HudButton
             label="−"
             variant="secondary"
-            onPress={() => void change(-DAILY_LIMIT.step)}
-            disabled={saving || dailyLimitMins <= DAILY_LIMIT.min}
+            onPress={() => adjust(-DAILY_LIMIT.step)}
+            disabled={saving || draftMins <= DAILY_LIMIT.min}
           />
         </View>
         <Text
           style={[hudValueText, { color: theme.goldText, flex: 1, textAlign: 'center' }]}
           accessibilityLiveRegion="polite"
-          accessibilityLabel={`Daily game limit ${dailyLimitMins} minutes`}
+          accessibilityLabel={`Maximum daily game time ${draftMins} minutes`}
         >
-          {dailyLimitMins} min / day
+          {draftMins} min / day
         </Text>
         <View style={{ width: 56 }}>
           <HudButton
             label="+"
             variant="secondary"
-            onPress={() => void change(DAILY_LIMIT.step)}
-            disabled={saving || dailyLimitMins >= DAILY_LIMIT.max}
+            onPress={() => adjust(DAILY_LIMIT.step)}
+            disabled={saving || draftMins >= DAILY_LIMIT.max}
           />
         </View>
       </View>
-      <Text style={[captionText, { marginTop: 6 }]}>
-        Most your child can play per day ({DAILY_LIMIT.min}–{DAILY_LIMIT.max} min). Earned minutes above this stay saved for
-        later days.
+      <Text style={[captionText, { marginTop: 6, marginBottom: 10 }]}>
+        Maximum time your child can play per day ({DAILY_LIMIT.min}–{DAILY_LIMIT.max} min). Extra earned minutes stay saved for later days.
       </Text>
+      <HudButton
+        label={saving ? 'SAVING…' : savedNotice && !hasChanges ? 'SAVED ✓' : 'SAVE'}
+        variant={hasChanges ? 'verify' : 'secondary'}
+        onPress={() => void handleSave()}
+        disabled={saving || !hasChanges}
+      />
     </PixelSlot>
   );
 }

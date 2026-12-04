@@ -33,6 +33,7 @@ function addUsageStatsPermissions(androidManifest) {
     },
     { $: { 'android:name': 'android.permission.SYSTEM_ALERT_WINDOW' } },
     { $: { 'android:name': 'android.permission.ACCESS_NOTIFICATION_POLICY' } },
+    { $: { 'android:name': 'android.permission.POST_NOTIFICATIONS' } },
   ];
   for (const perm of wanted) {
     const name = perm.$['android:name'];
@@ -54,12 +55,15 @@ function addUsageStatsPermissions(androidManifest) {
 const USAGE_STATS_MODULE_KT = `package %PACKAGE_NAME%
 
 import android.app.AppOpsManager
+import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.os.Build
 import android.provider.Settings
+import androidx.core.app.NotificationCompat
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
@@ -75,6 +79,9 @@ class UsageStatsModule(reactContext: ReactApplicationContext) :
   ReactContextBaseJavaModule(reactContext) {
 
   companion object {
+    const val LIVE_TIMER_CHANNEL_ID = "mainquest_live_timer"
+    const val LIVE_TIMER_NOTIFICATION_ID = 4201
+
     // Popular mobile games (mostly SEA-region favorites) that may not carry
     // ApplicationInfo.CATEGORY_GAME metadata.
     val KNOWN_GAME_PACKAGES = setOf(
@@ -298,6 +305,81 @@ class UsageStatsModule(reactContext: ReactApplicationContext) :
       promise.resolve(true)
     } catch (e: Exception) {
       promise.reject("LOCK_OVERLAY_ERROR", e)
+    }
+  }
+
+  /**
+   * Shows an ongoing Android notification (visible on lockscreen & notification
+   * shade) with a native Chronometer counting down to \`endTimeMs\`.
+   */
+  @ReactMethod
+  fun startLiveCountdownNotification(title: String, body: String, endTimeMs: Double, promise: Promise) {
+    try {
+      val nm = reactApplicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val existing = nm.getNotificationChannel(LIVE_TIMER_CHANNEL_ID)
+        if (existing == null) {
+          val channel = NotificationChannel(
+            LIVE_TIMER_CHANNEL_ID,
+            "Live Timer",
+            NotificationManager.IMPORTANCE_LOW
+          ).apply {
+            description = "Live countdown for Focus Shield and Game Time"
+            setShowBadge(false)
+          }
+          nm.createNotificationChannel(channel)
+        }
+      }
+
+      val launchIntent = reactApplicationContext.packageManager
+        .getLaunchIntentForPackage(reactApplicationContext.packageName)
+        ?.apply {
+          addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }
+      val pendingFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+      } else {
+        PendingIntent.FLAG_UPDATE_CURRENT
+      }
+      val contentIntent = launchIntent?.let {
+        PendingIntent.getActivity(reactApplicationContext, 0, it, pendingFlags)
+      }
+
+      val builder = NotificationCompat.Builder(reactApplicationContext, LIVE_TIMER_CHANNEL_ID)
+        .setSmallIcon(reactApplicationContext.applicationInfo.icon)
+        .setContentTitle(title)
+        .setContentText(body)
+        .setOngoing(true)
+        .setOnlyAlertOnce(true)
+        .setSilent(true)
+        .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+        .setWhen(endTimeMs.toLong())
+        .setShowWhen(true)
+        .setUsesChronometer(true)
+
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+        builder.setChronometerCountDown(true)
+      }
+      if (contentIntent != null) {
+        builder.setContentIntent(contentIntent)
+      }
+
+      nm.notify(LIVE_TIMER_NOTIFICATION_ID, builder.build())
+      promise.resolve(true)
+    } catch (e: Exception) {
+      promise.resolve(false)
+    }
+  }
+
+  /** Cancels the ongoing live countdown notification. */
+  @ReactMethod
+  fun stopLiveCountdownNotification(promise: Promise) {
+    try {
+      val nm = reactApplicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+      nm.cancel(LIVE_TIMER_NOTIFICATION_ID)
+      promise.resolve(true)
+    } catch (_: Exception) {
+      promise.resolve(false)
     }
   }
 }
