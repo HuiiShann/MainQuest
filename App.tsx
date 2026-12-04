@@ -16,7 +16,8 @@ import { useFonts } from 'expo-font';
 import { Ionicons } from '@expo/vector-icons';
 import { RolePinModal } from './src/components/RolePinModal';
 import { ChildQuickActions } from './src/components/ChildQuickActions';
-import { usePixelStyles, PixelButton } from './src/components/PixelCard';
+import { ChildResourceBar } from './src/components/ChildResourceBar';
+import { usePixelStyles } from './src/components/PixelCard';
 import { PixelIcon, PixelIconName } from './src/components/PixelIcon';
 import { HudNav, HudScreen } from './src/components/hud';
 import { fonts } from './src/theme/hudTheme';
@@ -297,13 +298,6 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
     setRole('parent');
   }, []);
 
-  const toggleRole = () => {
-    if (role === 'child') {
-      setPinModalVisible(true);
-    } else {
-      setRole('child');
-    }
-  };
 
   const greeting = (() => {
     const hour = new Date().getHours();
@@ -360,35 +354,39 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
           borderBottomWidth: 2,
           borderBottomColor: theme.border,
           paddingHorizontal: theme.spacing.md,
-          paddingTop: Platform.OS === 'android' ? theme.spacing.lg : theme.spacing.xs,
-          paddingBottom: theme.spacing.xs,
+          paddingTop: Platform.OS === 'android' ? theme.spacing.lg : theme.spacing.sm,
+          paddingBottom: theme.spacing.sm,
         }}
       >
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
           <View style={{ flexDirection: 'column', flex: 1, marginRight: theme.spacing.sm }}>
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
               <PixelIcon name={role === 'child' ? 'pixel_monster' : 'sword'} size={18} style={{ marginRight: theme.spacing.xs }} />
-              <Text style={hudTitleText} numberOfLines={1}>
+              {/* Child Mode keeps the header to one line: the resource bar sits below it. */}
+              <Text
+                style={[hudTitleText, { flexShrink: 1 }, role === 'child' ? { fontSize: 16, lineHeight: 24 } : null]}
+                numberOfLines={role === 'child' ? 1 : 2}
+              >
                 {role === 'child' ? `${greeting}, ${childName}` : 'PARENT COMMAND CENTER'}
               </Text>
             </View>
-            <Text
-              style={{ fontFamily: fonts.px, fontSize: 11, color: theme.textMuted, marginTop: 1, marginLeft: 18 + theme.spacing.xs }}
-              numberOfLines={1}
-            >
-              Discipline today, freedom tomorrow.
-            </Text>
-          </View>
-          <View style={{ width: 110, marginLeft: theme.spacing.sm }}>
-            <PixelButton
-              icon="shield"
-              label={role === 'child' ? 'PARENT' : 'CHILD'}
-              onPress={toggleRole}
-              color={role === 'child' ? theme.enchanted : theme.emerald}
-              style={{ marginBottom: 0 }}
-            />
+            {role === 'parent' ? (
+              <Text
+                style={{ fontFamily: fonts.px, fontSize: 11, color: theme.textMuted, marginTop: 1, marginLeft: 18 + theme.spacing.xs }}
+                numberOfLines={1}
+              >
+                Discipline today, freedom tomorrow.
+              </Text>
+            ) : null}
           </View>
         </View>
+        {/* Streak / coins / game time, visible on every Child Mode tab */}
+        {role === 'child' ? (
+          <ChildResourceBar
+            onOpenTimer={() => setChildTab('timer')}
+            onOpenReward={() => setChildTab('reward')}
+          />
+        ) : null}
       </View>
 
       {/* Screens */}
@@ -401,7 +399,6 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
               avatarVariant={avatarConfig.variant}
               avatarConfig={avatarConfig}
               onNavigateToTimer={() => setChildTab('timer')}
-              onNavigateToReward={() => setChildTab('reward')}
             />
           ) : childTab === 'timer' ? (
             <ChildQuestScreen childName={childName} dailyLimitMins={dailyLimitMins} view="timer" />
@@ -420,12 +417,11 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
             childName={childName}
             activeSection={parentTab}
             onLogOut={logOut}
+            onDailyLimitChange={setDailyLimitMins}
           />
         )}
 
-        {/* Floating Mentor quick action (Child Mode) */}
-        {/* Floating quick action (Child Mode): homework mentor chatbot.
-            Timer lives in the nav bar's TIMER tab, so no floating timer. */}
+        {/* Floating homework-mentor button (Child Mode) */}
         {role === 'child' && ['dashboard', 'story', 'timer'].includes(childTab) ? <ChildQuickActions /> : null}
       </View>
 
@@ -463,7 +459,13 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
       <RolePinModal
         visible={pinModalVisible}
         expectedPin={parentPin}
-        onCancel={() => setPinModalVisible(false)}
+        // The PIN prompt only opens for a parent sign-in. There is no
+        // in-app role switch, so cancelling returns to sign-in instead of
+        // leaving a parent device sitting in Child Mode.
+        onCancel={() => {
+          setPinModalVisible(false);
+          logOut();
+        }}
         onSuccess={() => {
           setPinModalVisible(false);
           void enterParentMode();

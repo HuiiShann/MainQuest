@@ -62,6 +62,24 @@ export const IconBook = (p: { size?: number }) => {
   );
 };
 
+/** Math subject icon: a tile with + − × = (reads as math at a glance). */
+export const IconMath = (p: { size?: number }) => {
+  const [a, b] = useAppTheme().icons.book;
+  return (
+    <S {...p}>
+      <Path d="M2 1h12v1h1v12h-1v1H2v-1H1V2h1z" fill={a} />
+      {/* + */}
+      <Path d="M2 4h5v1H2zM4 2h1v5H4z" fill={b} />
+      {/* − */}
+      <Path d="M9 4h5v1H9z" fill={b} />
+      {/* × */}
+      <Path d="M2 9h1v1H2zM3 10h1v1H3zM4 11h1v1H4zM5 12h1v1H5zM6 13h1v1H6zM6 9h1v1H6zM5 10h1v1H5zM3 12h1v1H3zM2 13h1v1H2z" fill={b} />
+      {/* = */}
+      <Path d="M9 10h5v1H9zM9 12h5v1H9z" fill={b} />
+    </S>
+  );
+};
+
 export const IconFlask = (p: { size?: number }) => {
   const [a, b] = useAppTheme().icons.flask;
   return (

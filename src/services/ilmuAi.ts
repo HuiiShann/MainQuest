@@ -2,12 +2,14 @@
  * ilmuAi — OpenAI-compatible REST client for the ILMU API.
  * All chat completions go through EXPO_PUBLIC_ILMU_API_BASE_URL with a
  * Bearer token; responses are fence-stripped before JSON.parse so
- * markdown-formatted replies never crash the app. Every exported call
- * has a deterministic local fallback so testing never blocks offline.
+ * markdown-formatted replies never crash the app. Quest generation and
+ * NPC stages have local fallbacks; photo verification does not (it reports
+ * 'unavailable' instead of guessing).
  */
 
 import { Platform } from 'react-native';
 import * as ImageManipulator from 'expo-image-manipulator';
+import { clampCoins, clampMinutes, cleanQuestTitle } from './questRules';
 
 // Direct API base. On web, the ILMU gateway sends no CORS headers, so a
 // same-origin Metro dev-server proxy is used instead (see metro.config.js):
@@ -17,8 +19,12 @@ const BASE_URL = Platform.OS === 'web' ? '/v1' : API_ORIGIN;
 const API_KEY = process.env.EXPO_PUBLIC_ILMU_API_KEY || '';
 const MODEL = process.env.EXPO_PUBLIC_ILMU_MODEL || 'ilmu-glm-5.3';
 
-/** How a verification result was produced — surfaced in feedback so kids/parents know. */
-export type VerificationSource = 'ai' | 'ai-text-fallback' | 'offline-fallback';
+/**
+ * How a verification result was produced. Only 'ai' (the model actually looked
+ * at the photos) may change a quest's status or grant rewards; 'unavailable'
+ * means nothing was checked and the child should retry later.
+ */
+export type VerificationSource = 'ai' | 'unavailable';
 
 export interface VerificationOutcome {
   result: VerificationResult;
@@ -160,6 +166,12 @@ const FALLBACK_SUBJECTS = ['Math', 'English', 'Science', 'General'];
  * Used to normalize both AI-generated and offline fallback quest labels.
  */
 export function normalizeSubject(subject: string, title: string): GeneratedQuest['subject'] {
+  // A subject named in the title wins over the AI's label ("English summary of
+  // chapter 3" tagged Math by the model is still English).
+  const titleLower = title.toLowerCase();
+  if (/(english|bahasa inggeris)/.test(titleLower)) return 'English';
+  if (/(science|sains|biology|chemistry|physics)/.test(titleLower)) return 'Science';
+  if (/(math|maths|mathematics|matematik)/.test(titleLower)) return 'Math';
   const haystack = `${title} ${subject}`.toLowerCase();
   if (/\b(math|maths|mathematics|algebra|equation|equations|geometry|geometric|fraction|fractions|decimal|decimals|multiplication|multiply|division|divide|subtraction|subtract|addition|add\b|arithmetic|calculus|trigonometry|number|numbers|calculate|calculation|counting|integer|integers|percentage|percentages|ratio|word problem|word problems|times table|times tables|long division)\b/.test(haystack)) {
     return 'Math';
@@ -202,16 +214,6 @@ function localBreakdown(homeworkText: string): GeneratedQuest[] {
   return quests;
 }
 
-function localVerify(questTitle: string): VerificationResult {
-  const seed = hashString(questTitle);
-  const verified = seed % 10 !== 0; // 90% pass on fallback
-  return {
-    verified,
-    feedback: verified
-      ? 'Offline check: snapshot received and looks complete. Great hustle — coins credited!'
-      : 'Offline check: snapshot seems incomplete or blurry. Retake the photo with better lighting.',
-  };
-}
 
 function localNpcStage(subject: 'Math' | 'English', chapterNotes: string): GeneratedNpcStage {
   const seed = hashString(chapterNotes || subject);
@@ -316,10 +318,15 @@ export async function breakdownHomework(
   if (raw) {
     const parsed = safeParse<{ quests: GeneratedQuest[] }>(raw);
     if (parsed?.quests?.length) {
-      return parsed.quests.slice(0, 5).map((q) => ({
-        ...q,
-        subject: normalizeSubject(q.subject ?? 'General', q.title ?? ''),
-      }));
+      return parsed.quests.slice(0, 5).map((q) => {
+        const title = cleanQuestTitle(String(q.title ?? ''));
+        return {
+          title,
+          subject: normalizeSubject(q.subject ?? 'General', title),
+          xp_coins: clampCoins(Number(q.xp_coins)),
+          reward_mins: clampMinutes(Number(q.reward_mins)),
+        };
+      });
     }
   }
   return localBreakdown(homeworkText);
@@ -371,25 +378,15 @@ export async function verifyHomeworkPhoto(
     if (parsed && typeof parsed.verified === 'boolean') {
       return { result: parsed, source: 'ai' };
     }
-    // Model may be text-only and reject the image payload. Try a text-only pass.
-    const textRaw = await chatCompletion(
-      [
-        { role: 'system', content: system },
-        {
-          role: 'user',
-          content: `Quest: "${questTitle}". A photo was captured but this model cannot see images. Give a provisional pass unless the quest title suggests it is impossible to verify.`,
-        },
-      ],
-      300,
-    );
-    const textParsed = textRaw ? safeParse<VerificationResult>(textRaw) : null;
-    if (textParsed && typeof textParsed.verified === 'boolean') {
-      return { result: textParsed, source: 'ai-text-fallback' };
-    }
   }
+  // The model was unreachable or could not read the photos. Never grade
+  // without looking: report "not checked" so no reward is granted.
   return {
-    result: localVerify(questTitle),
-    source: 'offline-fallback',
+    result: {
+      verified: false,
+      feedback: "Couldn't check your photos right now. Keep them and try again when you're online.",
+    },
+    source: 'unavailable',
   };
 }
 

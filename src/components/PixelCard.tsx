@@ -56,7 +56,10 @@ interface PixelCardProps {
   style?: ViewStyle;
 }
 
-/** Thin wrapper: old PixelCard → HUD notched Panel with a title row. */
+/**
+ * Thin wrapper: old PixelCard → HUD notched Panel with a title row.
+ * @deprecated Kept for older screens. New code should use `Panel` from ./hud.
+ */
 export function PixelCard({ title, badge, badgeColor, icon, children, style }: PixelCardProps) {
   const theme = useAppTheme();
   const badgeStyle: ViewStyle = {
@@ -150,7 +153,10 @@ interface PixelButtonProps {
   icon?: PixelIconName;
 }
 
-/** Thin wrapper: old PixelButton → HUD chunky HudButton. */
+/**
+ * Thin wrapper: old PixelButton → HUD chunky HudButton.
+ * @deprecated Kept for older screens. New code should use `HudButton` from ./hud.
+ */
 export function PixelButton({ label, onPress, color, disabled, inert, style, textStyle, icon }: PixelButtonProps) {
   const theme = useAppTheme();
   const variant = accentToVariant(color, theme);
