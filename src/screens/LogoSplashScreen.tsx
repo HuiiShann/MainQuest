@@ -1,39 +1,57 @@
 import React, { useEffect, useState } from 'react';
-import { Animated, Text } from 'react-native';
+import { Animated, Easing, Text } from 'react-native';
 import { StatusBar as ExpoStatusBar } from 'expo-status-bar';
 import { useAppTheme } from '../theme/ThemeContext';
 import { MainQuestLogo } from '../components/MainQuestLogo';
 import { usePixelStyles } from '../components/PixelCard';
 
-const SPLASH_MS = 2000;
+const HOLD_MS = 1200;
 
 interface LogoSplashScreenProps {
   onFinished: () => void;
 }
 
 /**
- * First entry screen: centered MainQuest logo on the canvas background,
- * then a 500ms fade-out into role selection.
+ * First entry screen: centered MainQuest logo fades in smoothly on the canvas
+ * background, holds briefly, then fades out into role selection.
  */
 export function LogoSplashScreen({ onFinished }: LogoSplashScreenProps) {
   const theme = useAppTheme();
   const { hudLabelText } = usePixelStyles();
-  // Animated.Value is a stable imperative handle — lazy useState keeps it
-  // out of refs while still creating it exactly once.
-  const [opacity] = useState(() => new Animated.Value(1));
+  const [opacity] = useState(() => new Animated.Value(0));
+  const [scale] = useState(() => new Animated.Value(0.94));
 
   useEffect(() => {
-    const timer = setTimeout(() => {
+    const anim = Animated.sequence([
+      Animated.parallel([
+        Animated.timing(opacity, {
+          toValue: 1,
+          duration: 750,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.timing(scale, {
+          toValue: 1,
+          duration: 750,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+      ]),
+      Animated.delay(HOLD_MS),
       Animated.timing(opacity, {
         toValue: 0,
-        duration: 500,
+        duration: 450,
+        easing: Easing.in(Easing.quad),
         useNativeDriver: true,
-      }).start(({ finished }) => {
-        if (finished) onFinished();
-      });
-    }, SPLASH_MS);
-    return () => clearTimeout(timer);
-  }, [opacity, onFinished]);
+      }),
+    ]);
+
+    anim.start(({ finished }) => {
+      if (finished) onFinished();
+    });
+
+    return () => anim.stop();
+  }, [opacity, scale, onFinished]);
 
   return (
     <Animated.View
@@ -43,6 +61,7 @@ export function LogoSplashScreen({ onFinished }: LogoSplashScreenProps) {
         justifyContent: 'center',
         alignItems: 'center',
         opacity,
+        transform: [{ scale }],
       }}
     >
       <ExpoStatusBar style={theme.statusBar} />
