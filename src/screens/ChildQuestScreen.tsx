@@ -30,6 +30,7 @@ import {
   clampMinutes,
   cleanQuestTitle,
   dedupeByTitle,
+  effectiveQuestRewards,
   gameMinutesAvailableToday,
   getLevel,
   totalXpFromQuests,
@@ -324,12 +325,15 @@ export const ChildQuestScreen = function ChildQuestScreen(
         ai_feedback: verdict.feedback,
       });
       if (verdict.verified) {
-        await awardCoinsAndMinutes(quest.xp_coins, quest.reward_mins);
+        const reward = effectiveQuestRewards(quest);
+        await awardCoinsAndMinutes(reward.coins, reward.mins);
         clearStagedProofs(quest.id);
         await refresh();
         notice(
-          'QUEST VERIFIED!',
-          `${verdict.feedback}\n\n+${quest.xp_coins} coins, +${quest.reward_mins} game minutes unlocked!`,
+          reward.isOverdue ? 'OVERDUE QUEST CLEARED!' : 'QUEST VERIFIED!',
+          reward.isOverdue
+            ? `${verdict.feedback}\n\nOverdue catch-up (50% coins): +${reward.coins} coins unlocked!`
+            : `${verdict.feedback}\n\n+${reward.coins} coins, +${reward.mins} game minutes unlocked!`,
           'success',
         );
       } else {

@@ -5,11 +5,12 @@ import { PixelButton, PixelCard, PixelIcon, PixelSlot } from '../../components/P
 import { Quest } from '../../types/database';
 import { openUsageAccessSettings } from '../../native/androidMonitor';
 import { ParentDashboardCtx } from './useParentDashboard';
-import { cleanQuestTitle } from '../../services/questRules';
+import { cleanQuestTitle, isOverdue } from '../../services/questRules';
 import { normalizeSubject } from '../../services/ilmuAi';
 
 export function MonitorSection({ ctx }: { ctx: ParentDashboardCtx }) {
   const { dailyLimitMins, theme, hudLabelText, hudValueText, bodyText, captionText, quests, gameMinutes, gameLogs, needsUsagePermission, isSampleUsage, showAllQuests, setShowAllQuests, overtime, limitNotchPct, verified, openQuestDetail } = ctx;
+  const overdueCount = quests.filter((q) => q.status !== 'verified' && isOverdue(q.due_date, q.created_at)).length;
   return (
     <>
         <PixelCard
@@ -158,6 +159,11 @@ export function MonitorSection({ ctx }: { ctx: ParentDashboardCtx }) {
             >
               <Text style={hudLabelText}>QUESTS</Text>
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                {overdueCount > 0 ? (
+                  <Text style={[hudLabelText, { color: theme.redstone, marginRight: 8 }]}>
+                    {overdueCount} OVERDUE
+                  </Text>
+                ) : null}
                 <Text style={[hudLabelText, { color: theme.successText }]}>
                   {verified.length}/{quests.length}
                 </Text>
@@ -179,6 +185,7 @@ export function MonitorSection({ ctx }: { ctx: ParentDashboardCtx }) {
                 .map((q) => {
                   const statusIcon = q.status === 'verified' ? 'check' : q.status === 'rejected' ? 'cross' : 'question_mark';
                   const hasProof = Boolean(q.proof_image_url);
+                  const overdue = q.status !== 'verified' && isOverdue(q.due_date, q.created_at);
                   return (
                     <Pressable
                       key={q.id}
@@ -229,6 +236,11 @@ export function MonitorSection({ ctx }: { ctx: ParentDashboardCtx }) {
                           <Text style={[hudLabelText, { color: theme.textMuted }]}>
                             {q.xp_coins} · +{q.reward_mins}m
                           </Text>
+                          {overdue ? (
+                            <Text style={[hudLabelText, { color: theme.redstone, marginLeft: 6 }]}>
+                              OVERDUE
+                            </Text>
+                          ) : null}
                         </View>
                       </View>
                       {hasProof ? (

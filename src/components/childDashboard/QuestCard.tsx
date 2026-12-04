@@ -7,7 +7,7 @@ import { IconFlask, IconMath, IconScroll } from '../pixelIcons';
 import { useAppTheme } from '../../theme/ThemeContext';
 import { makeType } from '../../theme/hudTheme';
 import { Quest } from '../../types/database';
-import { cleanQuestTitle, isOverdue } from '../../services/questRules';
+import { cleanQuestTitle, effectiveQuestRewards } from '../../services/questRules';
 
 export const QUEST_SUBJECTS = ['Math', 'English', 'Science', 'General'] as const;
 
@@ -51,7 +51,8 @@ export function QuestCard(props: Props) {
   const typeStyles = makeType(theme);
   const { hudLabelText, captionText } = usePixelStyles();
   const tone = useSubjectTone()(subject);
-  const overdue = isOverdue(quest.due_date);
+  const reward = effectiveQuestRewards(quest);
+  const overdue = reward.isOverdue;
   // Pending work shows an hourglass — a check would read as "already done".
   const statusIcon = quest.status === 'rejected' ? 'cross' : quest.status === 'verified' ? 'check' : 'hourglass';
   const photoCount = `${staged.length} photo${staged.length === 1 ? '' : 's'} ready`;
@@ -76,12 +77,12 @@ export function QuestCard(props: Props) {
             </Text>
             <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 5 }}>
               <Chip label={subject} tone={tone} />
-              {overdue ? <Chip label="Overdue" tone={{ fg: theme.danger, border: theme.danger, bg: 'transparent' }} /> : null}
+              {overdue ? <Chip label="Overdue · 50%" tone={{ fg: theme.danger, border: theme.danger, bg: 'transparent' }} /> : null}
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                 <AnimatedPixelCoin size={14} />
-                <Text style={typeStyles.coins}>+{quest.xp_coins} coins</Text>
+                <Text style={typeStyles.coins}>+{reward.coins} coins</Text>
               </View>
-              <Text style={typeStyles.muted}>+{quest.reward_mins}m</Text>
+              <Text style={typeStyles.muted}>{reward.mins > 0 ? `+${reward.mins}m` : '0m (late)'}</Text>
             </View>
           </View>
         </View>

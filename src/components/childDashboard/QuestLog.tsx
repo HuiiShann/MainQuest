@@ -6,7 +6,7 @@ import { useAppTheme } from '../../theme/ThemeContext';
 import { makeType } from '../../theme/hudTheme';
 import { Quest } from '../../types/database';
 import { normalizeSubject } from '../../services/ilmuAi';
-import { compareQuestPriority } from '../../services/questRules';
+import { compareQuestPriority, isOverdue } from '../../services/questRules';
 import { QUEST_SUBJECTS } from './QuestCard';
 
 /** Quests shown per subject folder before "Show all". */
@@ -31,25 +31,40 @@ export function QuestLog({ activeQuests, verifiedCount, totalQuests, focusQuestI
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [showAll, setShowAll] = useState<Record<string, boolean>>({});
 
+  const overdueQuests = activeQuests.filter((q) => isOverdue(q.due_date, q.created_at));
+  const overdueCount = overdueQuests.length;
+
   const grouped = new Map<string, Quest[]>();
+  if (overdueQuests.length > 0) {
+    grouped.set('Overdue', overdueQuests);
+  }
   for (const q of activeQuests) {
+    if (isOverdue(q.due_date, q.created_at)) continue;
     const subj = normalizeSubject(q.subject, q.title);
     const list = grouped.get(subj);
     if (list) list.push(q);
     else grouped.set(subj, [q]);
   }
   const orderedSubjects = [
+    ...(grouped.has('Overdue') ? ['Overdue'] : []),
     ...QUEST_SUBJECTS.filter((s) => grouped.has(s)),
-    ...Array.from(grouped.keys()).filter((s) => !(QUEST_SUBJECTS as readonly string[]).includes(s)),
+    ...Array.from(grouped.keys()).filter(
+      (s) => s !== 'Overdue' && !(QUEST_SUBJECTS as readonly string[]).includes(s),
+    ),
   ];
 
   return (
     <Panel style={{ marginBottom: 0 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
         <Text style={typeStyles.sectionTitle}>{"Today's Quest Log"}</Text>
-        <Text style={typeStyles.muted}>
-          {verifiedCount}/{totalQuests} done · {activeQuests.length} open
-        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          {overdueCount > 0 ? (
+            <Text style={[hudLabelText, { color: theme.danger }]}>{overdueCount} OVERDUE</Text>
+          ) : null}
+          <Text style={typeStyles.muted}>
+            {verifiedCount}/{totalQuests} done · {activeQuests.length} open
+          </Text>
+        </View>
       </View>
       <HudBar value={verifiedCount} max={Math.max(totalQuests, 1)} color={theme.success} />
       {verifiedCount > 0 ? (
@@ -72,7 +87,15 @@ export function QuestLog({ activeQuests, verifiedCount, totalQuests, focusQuestI
             ? subjectQuests
             : subjectQuests.filter((q, i) => i < FOLDER_PREVIEW || q.id === focusQuestId);
           const hidden = subjectQuests.length - visible.length;
-          const tone = subjectTone(subj);
+          const isOverdueFolder = subj === 'Overdue';
+          const baseTone = subjectTone(subj);
+          const tone = isOverdueFolder
+            ? {
+                fg: theme.danger,
+                border: theme.danger,
+                bg: theme.name === 'pink' ? 'rgba(225, 29, 72, 0.12)' : 'rgba(248, 113, 113, 0.14)',
+              }
+            : baseTone;
           return (
             <View key={subj} style={{ marginTop: theme.spacing.sm }}>
               <Pressable
@@ -105,7 +128,9 @@ export function QuestLog({ activeQuests, verifiedCount, totalQuests, focusQuestI
               {!isCollapsed ? (
                 <>
                   {visible.map((quest) => (
-                    <React.Fragment key={quest.id}>{renderQuest(quest, subj)}</React.Fragment>
+                    <React.Fragment key={quest.id}>
+                      {renderQuest(quest, normalizeSubject(quest.subject, quest.title))}
+                    </React.Fragment>
                   ))}
                   {hidden > 0 || expandedList ? (
                     <Pressable

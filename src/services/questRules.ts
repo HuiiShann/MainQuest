@@ -68,11 +68,34 @@ export function dedupeByTitle<T extends { title: string }>(
   return { kept, skipped: items.length - kept.length };
 }
 
-/** True when the quest's due date (YYYY-MM-DD or ISO) is before today (local time). */
-export function isOverdue(dueDate: string | null, now: Date = new Date()): boolean {
+/**
+ * True when the quest's due date (YYYY-MM-DD or ISO) is before now.
+ * Quests with `due_date === null` are not treated as overdue so existing/test
+ * quests stay in Today's Quest Log with full rewards.
+ */
+export function isOverdue(dueDate: string | null, _createdAt?: string | null, now: Date = new Date()): boolean {
   if (!dueDate) return false;
   const due = new Date(dueDate.length === 10 ? `${dueDate}T23:59:59` : dueDate);
   return !Number.isNaN(due.getTime()) && due.getTime() < now.getTime();
+}
+
+/**
+ * Effective reward on verification: on-time quests earn 100% coins + game mins;
+ * overdue catch-up quests earn 50% coins (min 1) and 0 extra game minutes.
+ */
+export function effectiveQuestRewards(
+  quest: { xp_coins: number; reward_mins: number; due_date: string | null; created_at?: string | null; status?: string },
+  now: Date = new Date(),
+): { coins: number; mins: number; isOverdue: boolean } {
+  const overdue = quest.status !== 'verified' && isOverdue(quest.due_date, quest.created_at, now);
+  if (!overdue) {
+    return { coins: quest.xp_coins, mins: quest.reward_mins, isOverdue: false };
+  }
+  return {
+    coins: Math.max(1, Math.round(quest.xp_coins * 0.5)),
+    mins: 0,
+    isOverdue: true,
+  };
 }
 
 /** Work order: rejected first (needs a redo), then overdue, then oldest first. */
@@ -80,7 +103,8 @@ export function compareQuestPriority(
   a: { status: string; due_date: string | null; created_at: string },
   b: { status: string; due_date: string | null; created_at: string },
 ): number {
-  const rank = (q: { status: string; due_date: string | null }) => (q.status === 'rejected' ? 0 : isOverdue(q.due_date) ? 1 : 2);
+  const rank = (q: { status: string; due_date: string | null; created_at: string }) =>
+    q.status === 'rejected' ? 0 : isOverdue(q.due_date, q.created_at) ? 1 : 2;
   return rank(a) - rank(b) || a.created_at.localeCompare(b.created_at);
 }
 
