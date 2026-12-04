@@ -29,7 +29,7 @@ export function ParentDashboardScreen(props: {
       ref={(r: ScrollViewInstance | null) => {
         scrollRef.current = r;
       }}
-      style={{ flex: 1, backgroundColor: theme.canvas }}
+      style={{ flex: 1, backgroundColor: 'transparent' }}
       contentContainerStyle={{ padding: theme.spacing.md }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={pullToRefresh} tintColor={theme.diamond} />}
     >

@@ -34,9 +34,14 @@ import * as ImagePicker from 'expo-image-picker';
 import { PixelButton } from '../../components/PixelCard';
 import { FantasyMapColors as C } from '../../theme/storyMapTheme';
 import { fonts } from '../../theme/hudTheme';
-import { Checkpoint, PlayerAvatar, WoodenSign } from '../../components/story/FantasyMapSprites';
+import { Checkpoint, PlayerAvatar } from '../../components/story/FantasyMapSprites';
 import { PixelJoystick, JoystickVector } from '../../components/story/PixelJoystick';
 import { DwellProgress } from '../../components/story/DwellProgress';
+import {
+  CheckpointSpeechBubble,
+  CheckpointWoodenSign,
+  WoodenHeaderBoard,
+} from '../../components/story/WoodenHeaderBoard';
 import {
   computeWorldMetrics,
   ScrollableWorldMapBackground,
@@ -440,9 +445,9 @@ export function SubjectRoadmapScreen({
                 key={ch.id}
                 style={{
                   position: 'absolute',
-                  left: spot.x - 68,
-                  top: spot.y - 46,
-                  width: 136,
+                  left: spot.x - 86,
+                  top: spot.y - 44,
+                  width: 172,
                   alignItems: 'center',
                   zIndex: inZone ? 16 : 10,
                 }}
@@ -467,63 +472,21 @@ export function SubjectRoadmapScreen({
 
                 {dwell?.chapterId === ch.id ? <DwellProgress progress={dwellProgress} /> : null}
 
-                {/* Signboard with smooth 2000ms darkening overlay */}
-                <View>
-                  <WoodenSign
-                    label={ch.bossDefeated ? `${ch.label} 👑` : ch.label}
-                    color={
-                      state === 'active'
-                        ? C.goldActive
-                        : state === 'done'
-                          ? C.mossLight
-                          : C.parchment
-                    }
-                    width={92}
-                  />
-                  {darken > 0 ? (
-                    <View
-                      pointerEvents="none"
-                      style={{
-                        position: 'absolute',
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        height: 34,
-                        backgroundColor: C.umberOutline,
-                        opacity: darken,
-                      }}
-                    />
-                  ) : null}
-                </View>
+                {/* Standable woodenBoard.png signboard with smooth 2000ms darkening */}
+                <CheckpointWoodenSign
+                  label={ch.bossDefeated ? `${ch.label} 👑` : ch.label}
+                  darken={darken}
+                  minWidth={108}
+                />
 
                 <View style={{ marginTop: 4 }}>
                   <Checkpoint state={state} />
                 </View>
 
+                {/* Speech bubble description (short or long PNG with wrapping) */}
                 {plaqueText ? (
-                  <View
-                    style={{
-                      marginTop: 5,
-                      maxWidth: 132,
-                      backgroundColor: 'rgba(230,194,138,0.95)',
-                      borderWidth: 2,
-                      borderColor: C.umberOutline,
-                      paddingHorizontal: 7,
-                      paddingVertical: 2,
-                    }}
-                  >
-                    <Text
-                      style={{
-                        fontFamily: fonts.px,
-                        fontSize: 10,
-                        fontWeight: '700',
-                        color: C.signText,
-                        textAlign: 'center',
-                      }}
-                      numberOfLines={1}
-                    >
-                      {plaqueText}
-                    </Text>
+                  <View style={{ marginTop: 4 }}>
+                    <CheckpointSpeechBubble text={plaqueText} />
                   </View>
                 ) : null}
               </View>
@@ -579,30 +542,12 @@ export function SubjectRoadmapScreen({
           />
         </Pressable>
 
-        <View
-          pointerEvents="none"
-          style={{
-            flex: 1,
-            marginHorizontal: 10,
-            backgroundColor: 'rgba(230,194,138,0.95)',
-            borderWidth: 3,
-            borderColor: C.umberOutline,
-            paddingVertical: 6,
-            paddingHorizontal: 8,
-            alignItems: 'center',
-            elevation: 3,
-          }}
-        >
-          <Text
-            style={{ fontFamily: fonts.px, fontSize: 15, fontWeight: '700', color: C.signText }}
-            numberOfLines={1}
-          >
-            {map.subject} Roadmap
-          </Text>
-          <Text style={{ fontFamily: fonts.px, fontSize: 10, color: C.timberDeep }}>
-            {chapters.length} {chapters.length === 1 ? 'chapter' : 'chapters'} · walk down the trail
-          </Text>
-        </View>
+        <WoodenHeaderBoard
+          title={`${map.subject} Roadmap`}
+          subtitle={`${chapters.length} ${chapters.length === 1 ? 'chapter' : 'chapters'} · walk down the trail`}
+          titleSize={15}
+          style={{ marginHorizontal: 10 }}
+        />
 
         <Pressable
           onPress={() => setUpload({ visible: true, parsing: false })}
