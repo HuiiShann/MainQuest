@@ -48,6 +48,7 @@ const DWELL_MS = 2000;
 const AVATAR_SPEED_PX = 225;
 const CHECKPOINT_RADIUS_PX = 54;
 const BACK_ARROW_IMG = require('../../../assets/back_arrow_button.png');
+const PARCHMENT_SCROLL_IMG = require('../../../assets/parchment_scroll_pixel8.png');
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
@@ -305,6 +306,14 @@ export function ChapterBuildingScreen({
   const bossUnlocked = allSubChaptersStudied({ ...chapter, subChapters: subs });
   const topHeaderInset =
     Platform.OS === 'android' ? Math.max(8, Math.round((StatusBar.currentHeight ?? 0) * 0.25)) : 10;
+
+  // Dimensions for the 100%-opacity parchment scroll reader modal (trims transparent margins around rollers).
+  const scrollModalWidth = Math.min(windowWidth - 16, 410);
+  const scrollModalHeight = Math.min(Math.round(windowHeight * 0.86), 680);
+  const parchmentImgWidth = Math.round(scrollModalWidth / 0.92);
+  const parchmentImgHeight = Math.round(scrollModalHeight / 0.72);
+  const parchmentImgLeft = -Math.round(parchmentImgWidth * 0.04);
+  const parchmentImgTop = -Math.round(parchmentImgHeight * 0.14);
 
   return (
     <View
@@ -604,28 +613,51 @@ export function ChapterBuildingScreen({
         <PixelJoystick onMove={moveJoystick} onStop={haltVelocity} size={112} />
       </View>
 
-      {/* Scroll Reader modal (Sketch 4) */}
+      {/* Scroll Reader modal (Sketch 4) — 100% opacity parchment_scroll_pixel8.png backdrop */}
       <Modal visible={readingSub !== null} transparent animationType="fade">
-        <View style={{ flex: 1, backgroundColor: 'rgba(20,10,4,0.92)', padding: 18, justifyContent: 'center' }}>
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: 'rgba(14,8,4,0.88)',
+            alignItems: 'center',
+            justifyContent: 'center',
+            paddingHorizontal: 8,
+          }}
+        >
           {readingSub ? (
             <View
               style={{
-                backgroundColor: C.pathCream,
-                borderWidth: 4,
-                borderColor: C.umberOutline,
-                borderRadius: 6,
+                width: scrollModalWidth,
+                height: scrollModalHeight,
                 overflow: 'hidden',
-                maxHeight: '88%',
               }}
             >
-              {/* rolled scroll top border */}
-              <View style={{ height: 22, backgroundColor: C.parchment, borderWidth: 3, borderColor: C.umberOutline, flexDirection: 'row', alignItems: 'center' }}>
-                <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: C.timber, borderWidth: 2, borderColor: C.umberOutline, marginLeft: -8 }} />
-                <View style={{ flex: 1 }} />
-                <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: C.timber, borderWidth: 2, borderColor: C.umberOutline, marginRight: -8 }} />
-              </View>
+              {/* Full-opacity parchment scroll background */}
+              <Image
+                source={PARCHMENT_SCROLL_IMG}
+                resizeMode="stretch"
+                pointerEvents="none"
+                style={{
+                  position: 'absolute',
+                  left: parchmentImgLeft,
+                  top: parchmentImgTop,
+                  width: parchmentImgWidth,
+                  height: parchmentImgHeight,
+                  opacity: 1,
+                }}
+              />
 
-              <ScrollView contentContainerStyle={{ padding: 16 }}>
+              {/* Scrollable study notes safely inset inside the parchment rollers & edges */}
+              <ScrollView
+                style={{
+                  flex: 1,
+                  marginTop: Math.round(scrollModalHeight * 0.088),
+                  marginBottom: Math.round(scrollModalHeight * 0.088),
+                  marginHorizontal: Math.round(scrollModalWidth * 0.105),
+                }}
+                contentContainerStyle={{ paddingHorizontal: 10, paddingVertical: 8 }}
+                showsVerticalScrollIndicator={false}
+              >
                 {/* back + title row */}
                 <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
                   <Pressable
@@ -651,7 +683,7 @@ export function ChapterBuildingScreen({
                   <Text style={{ flex: 1, textAlign: 'center', fontFamily: 'monospace', fontSize: 20, fontWeight: '700', color: C.signText }}>
                     {readingSub.label}
                   </Text>
-                  <View style={{ width: 44 }} />
+                  <View style={{ width: 42 }} />
                 </View>
                 <Text style={{ fontFamily: 'monospace', fontSize: 15, fontWeight: '700', color: C.signText, marginBottom: 8 }}>
                   {readingSub.title}
@@ -665,7 +697,7 @@ export function ChapterBuildingScreen({
                 {/* key formula / summary rule banner */}
                 {readingSub.diagram.equation ? (
                   <View style={{ alignItems: 'center', marginBottom: 14 }}>
-                    <View style={{ backgroundColor: C.parchment, borderWidth: 3, borderColor: C.umberOutline, paddingHorizontal: 14, paddingVertical: 10, width: '100%' }}>
+                    <View style={{ backgroundColor: 'rgba(230,194,138,0.85)', borderWidth: 3, borderColor: C.umberOutline, paddingHorizontal: 14, paddingVertical: 10, width: '100%' }}>
                       <Text style={{ fontFamily: 'monospace', fontSize: 16, fontWeight: '700', color: C.signText, letterSpacing: 1, textAlign: 'center' }}>
                         {readingSub.diagram.equation}
                       </Text>
@@ -677,7 +709,7 @@ export function ChapterBuildingScreen({
                 {readingSub.keyPoints?.length ? (
                   <View
                     style={{
-                      backgroundColor: '#FFF7E6',
+                      backgroundColor: 'rgba(255,247,230,0.82)',
                       borderWidth: 3,
                       borderColor: C.umberOutline,
                       padding: 12,
@@ -736,7 +768,7 @@ export function ChapterBuildingScreen({
                 {readingSub.example ? (
                   <View
                     style={{
-                      backgroundColor: C.parchment,
+                      backgroundColor: 'rgba(230,194,138,0.82)',
                       borderWidth: 3,
                       borderColor: C.timberDeep,
                       padding: 12,
@@ -780,17 +812,10 @@ export function ChapterBuildingScreen({
                   </Text>
                 ) : null}
 
-                <Text style={{ fontFamily: 'monospace', fontSize: 11, color: C.timberDeep, textAlign: 'center', marginTop: 6 }}>
+                <Text style={{ fontFamily: 'monospace', fontSize: 11, color: C.timberDeep, textAlign: 'center', marginTop: 6, marginBottom: 8 }}>
                   ✅ Scroll studied! Find the next one, or fight the boss when all are done.
                 </Text>
               </ScrollView>
-
-              {/* rolled scroll bottom border */}
-              <View style={{ height: 22, backgroundColor: C.parchment, borderWidth: 3, borderColor: C.umberOutline, flexDirection: 'row', alignItems: 'center' }}>
-                <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: C.timber, borderWidth: 2, borderColor: C.umberOutline, marginLeft: -8 }} />
-                <View style={{ flex: 1 }} />
-                <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: C.timber, borderWidth: 2, borderColor: C.umberOutline, marginRight: -8 }} />
-              </View>
             </View>
           ) : null}
         </View>

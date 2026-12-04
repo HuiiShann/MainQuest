@@ -13,7 +13,6 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { PixelButton } from '../../components/PixelCard';
 import { FantasyMapColors as C } from '../../theme/storyMapTheme';
-import { AutumnTree, MossBush, Pond, PlayerAvatar } from '../../components/story/FantasyMapSprites';
 import { SubjectMap } from '../../types/story';
 import { deleteSubjectMap, loadStoryData } from '../../services/storyService';
 import { detectChapterHints, extractPdf } from '../../services/fileExtract';
@@ -25,9 +24,15 @@ import {
   subscribeGenerationJobs,
 } from '../../services/storyGeneration';
 
-const SUBJECT_TINTS = [C.moss, C.treeAmber, C.water, C.bossRed, C.mossLight, C.timber];
 const CHOOSE_MAP_BG = require('../../../assets/chooseMapBackground.jpeg');
 const PLUS_BUTTON_IMG = require('../../../assets/plus_button.png');
+const SETTING_ICON_IMG = require('../../../assets/settingIcon.png');
+const SEASONAL_CARD_BGS = [
+  require('../../../assets/autumn.jpeg'),
+  require('../../../assets/spring.jpeg'),
+  require('../../../assets/summer.jpeg'),
+  require('../../../assets/winter.jpeg'),
+];
 
 interface UploadSheetState {
   visible: boolean;
@@ -238,20 +243,8 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
           opacity: 0.34,
         }}
       />
-      {/* Forest border framing */}
-      <View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 54, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-around', overflow: 'hidden' }}>
-        {Array.from({ length: 7 }, (_, i) => (
-          <AutumnTree key={i} scale={0.9} />
-        ))}
-      </View>
-      <View style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: 44, flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-around', overflow: 'hidden' }}>
-        {Array.from({ length: 7 }, (_, i) => (
-          <MossBush key={i} scale={1.2} />
-        ))}
-      </View>
-
       {/* Header banner + plus button (parchment plaque) */}
-      <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 64, paddingHorizontal: 16 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 18, paddingHorizontal: 16 }}>
         <View style={{ flex: 1, backgroundColor: C.parchment, borderWidth: 4, borderColor: C.umberOutline, paddingVertical: 12, alignItems: 'center' }}>
           <Text style={{ fontFamily: 'monospace', fontSize: 22, fontWeight: '700', color: C.signText, letterSpacing: 2 }}>
             CHOOSE MAP
@@ -301,9 +294,6 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
                 }}
               >
                 <DownloadingOverlay progress={job.progress} statusText={job.statusText} failed={job.status === 'error'} />
-                <View style={{ position: 'absolute', top: 6, left: 6, opacity: 0.5 }}>
-                  <AutumnTree scale={0.55} />
-                </View>
               </Pressable>
               <View style={{ backgroundColor: job.status === 'error' ? C.bossRed : C.parchment, borderWidth: 3, borderColor: C.umberOutline, paddingVertical: 5, paddingHorizontal: 4, alignItems: 'center' }}>
                 <Pressable
@@ -340,49 +330,68 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
 
           {/* real subject maps */}
           {maps.map((map, i) => {
-            const tint = SUBJECT_TINTS[i % SUBJECT_TINTS.length];
+            const seasonBg = SEASONAL_CARD_BGS[i % SEASONAL_CARD_BGS.length];
             const done = map.chapters.filter((c) => c.bossDefeated).length;
             return (
               <View key={map.id} style={{ width: '48%', marginBottom: 18 }}>
                 <View style={{ height: 150, borderWidth: 4, borderColor: C.umberOutline, overflow: 'hidden' }}>
                   <Pressable
                     onPress={() => onOpenMap(map)}
-                    style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: tint, alignItems: 'center', justifyContent: 'center' }}
+                    style={({ pressed }) => ({
+                      position: 'absolute',
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      opacity: pressed ? 0.88 : 1,
+                    })}
                   >
-                    <View style={{ position: 'absolute', top: 6, left: 6 }}>
-                      <AutumnTree scale={0.55} />
-                    </View>
-                    <View style={{ position: 'absolute', bottom: 10, right: 8 }}>
-                      <Pond width={54} />
-                    </View>
-                    <View style={{ position: 'absolute', bottom: 8, left: 8 }}>
-                      <PlayerAvatar size={30} />
-                    </View>
-                    <View style={{ backgroundColor: 'rgba(59,34,22,0.35)', paddingVertical: 3, paddingHorizontal: 8 }}>
+                    <Image
+                      source={seasonBg}
+                      resizeMode="cover"
+                      style={{ width: '100%', height: '100%' }}
+                    />
+                    <View
+                      style={{
+                        position: 'absolute',
+                        left: 6,
+                        bottom: 6,
+                        backgroundColor: 'rgba(20,12,6,0.72)',
+                        borderWidth: 1.5,
+                        borderColor: C.parchment,
+                        paddingVertical: 2,
+                        paddingHorizontal: 7,
+                      }}
+                    >
                       <Text style={{ fontFamily: 'monospace', fontSize: 11, fontWeight: '700', color: C.pathCream }}>
                         {done}/{map.chapters.length} 👑
                       </Text>
                     </View>
                   </Pressable>
-                  {/* ⋮ menu — sits ABOVE the card pressable so it never opens the map */}
+                  {/* Setting icon — sits ABOVE the card pressable so it never opens the map */}
                   <Pressable
                     onPress={() => requestDeleteMap(map)}
                     hitSlop={8}
-                    style={{
+                    accessibilityRole="button"
+                    accessibilityLabel={`Options for ${map.subject}`}
+                    style={({ pressed }) => ({
                       position: 'absolute',
                       top: 4,
                       right: 4,
                       zIndex: 30,
-                      width: 32,
-                      height: 32,
-                      backgroundColor: C.parchment,
-                      borderWidth: 3,
-                      borderColor: C.umberOutline,
+                      width: 36,
+                      height: 36,
                       alignItems: 'center',
                       justifyContent: 'center',
-                    }}
+                      opacity: pressed ? 0.78 : 1,
+                      transform: [{ scale: pressed ? 0.92 : 1 }],
+                    })}
                   >
-                    <Text style={{ fontFamily: 'monospace', fontSize: 15, fontWeight: '700', color: C.signText, letterSpacing: -1 }}>⋮</Text>
+                    <Image
+                      source={SETTING_ICON_IMG}
+                      resizeMode="contain"
+                      style={{ width: 36, height: 36 }}
+                    />
                   </Pressable>
                 </View>
                 <View style={{ backgroundColor: C.parchment, borderWidth: 3, borderColor: C.umberOutline, paddingVertical: 5, alignItems: 'center' }}>
