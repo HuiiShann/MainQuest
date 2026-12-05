@@ -7,7 +7,7 @@ import { usePixelStyles, PixelButton,
 import { AppTheme } from '../theme/pixelDarkTheme';
 import { useAppTheme } from '../theme/ThemeContext';
 import { UserRole } from '../types/database';
-import { isChildNicknameTaken, registerChildNickname, signInWithGoogleOAuth } from '../services/storageService';
+import { checkChildNickname, registerChildNickname, signInWithGoogleOAuth } from '../services/storageService';
 
 
 interface SignInFormScreenProps {
@@ -44,6 +44,7 @@ export function SignInFormScreen({ role, onBack, onSubmit }: SignInFormScreenPro
   const [age, setAge] = useState('');
   const [nickname, setNickname] = useState('');
   const [pin, setPin] = useState('');
+  const [childMode, setChildMode] = useState<'choose' | 'new' | 'existing'>('choose');
   const [googleLoading, setGoogleLoading] = useState(false);
   const [statusError, setStatusError] = useState('');
 
@@ -103,14 +104,27 @@ export function SignInFormScreen({ role, onBack, onSubmit }: SignInFormScreenPro
         return;
       }
       if (!trimmedNickname) {
-        notify('NICKNAME NEEDED', 'Enter a unique nickname for your hero.');
+        notify('NICKNAME NEEDED', 'Enter your hero nickname.');
         return;
       }
-      if (await isChildNicknameTaken(trimmedNickname)) {
-        notify('NICKNAME TAKEN', 'This child nickname is already used. Please choose a different nickname.');
+      const status = await checkChildNickname(trimmedNickname, trimmedName, parsedAge);
+      if (childMode === 'existing') {
+        if (status === 'available') {
+          notify('HERO NOT FOUND', 'No hero found with that nickname. Tap Back and choose New Hero.');
+          return;
+        }
+        if (status === 'taken') {
+          notify('DETAILS MISMATCH', 'Name or age does not match that nickname.');
+          return;
+        }
+        onSubmit(trimmedName, '', 'local', { childNickname: trimmedNickname });
         return;
       }
-      await registerChildNickname(trimmedNickname);
+      if (status === 'taken') {
+        notify('NICKNAME TAKEN', 'This child nickname is already used by another hero.');
+        return;
+      }
+      await registerChildNickname(trimmedNickname, trimmedName, parsedAge);
       onSubmit(trimmedName, '', 'local', { childNickname: trimmedNickname });
       return;
     }
@@ -129,19 +143,83 @@ export function SignInFormScreen({ role, onBack, onSubmit }: SignInFormScreenPro
     });
   };
 
+  if (isChild && childMode === 'choose') {
+    return (
+      <SafeAreaView style={{ flex: 1, backgroundColor: theme.canvas }}>
+        <StatusBar style={theme.statusBar} />
+        <ScrollView contentContainerStyle={{ padding: theme.spacing.md, flexGrow: 1, justifyContent: 'center' }}>
+          <PixelCard
+            icon="pixel_monster"
+            title="CHILD SIGN-IN"
+            badge="SELECT"
+            badgeColor={theme.emerald}
+          >
+            <PixelSlot>
+              <Text style={hudLabelText}>ARE YOU A NEW HERO OR AN EXISTING HERO?</Text>
+              <Text style={[captionText, { color: theme.textSecondary, marginTop: 4 }]}>
+                New heroes create a unique nickname. Existing heroes can sign back in with their saved name, age, and nickname.
+              </Text>
+            </PixelSlot>
+
+            {statusError ? (
+              <Text style={[captionText, { color: theme.redstone, marginBottom: theme.spacing.sm }]}>
+                {statusError}
+              </Text>
+            ) : null}
+
+            <PixelButton
+              icon="sword"
+              label="NEW HERO"
+              onPress={() => {
+                setStatusError('');
+                setChildMode('new');
+              }}
+              color={theme.emerald}
+            />
+            <PixelButton
+              icon="check"
+              label="EXISTING HERO"
+              onPress={() => {
+                setStatusError('');
+                setChildMode('existing');
+              }}
+              color={theme.diamond}
+            />
+            <PixelButton
+              label={googleLoading ? 'CONNECTING GOOGLE...' : 'SIGN IN WITH GOOGLE (GMAIL)'}
+              onPress={handleGoogleSignIn}
+              color={theme.slotSurface}
+              textStyle={{ color: theme.textPrimary }}
+              disabled={googleLoading}
+            />
+            <PixelButton
+              label="Back"
+              onPress={onBack}
+              color={theme.cardSurface}
+              textStyle={{ color: theme.textSecondary }}
+              style={{ marginBottom: 0 }}
+            />
+          </PixelCard>
+        </ScrollView>
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.canvas }}>
       <StatusBar style={theme.statusBar} />
       <ScrollView contentContainerStyle={{ padding: theme.spacing.md, flexGrow: 1, justifyContent: 'center' }}>
         <PixelCard
           icon={isChild ? 'pixel_monster' : 'shield'} title={isChild ? 'CHILD SIGN-IN' : 'PARENT SIGN-IN'}
-          badge="PROFILE"
-          badgeColor={isChild ? theme.success : theme.enchanted}
+          badge={isChild ? (childMode === 'existing' ? 'EXISTING HERO' : 'NEW HERO') : 'PROFILE'}
+          badgeColor={isChild ? (childMode === 'existing' ? theme.diamond : theme.emerald) : theme.enchanted}
         >
           <PixelSlot>
             <Text style={hudLabelText}>
               {isChild
-                ? 'Enter your name, age, and a unique nickname. Tell your parents your nickname so they can pair with you!'
+                ? childMode === 'existing'
+                  ? 'Welcome back! Enter your Name, Age, and your original Nickname.'
+                  : 'Enter your name, age, and a unique nickname. Tell your parents your nickname so they can pair with you!'
                 : "Enter your parent profile, your child's nickname, and set your 4-digit Parent PIN."}
             </Text>
           </PixelSlot>
@@ -227,7 +305,17 @@ export function SignInFormScreen({ role, onBack, onSubmit }: SignInFormScreenPro
             onPress={() => void submit()}
             color={isChild ? theme.success : theme.enchanted}
           />
-          <PixelButton label="Back" onPress={onBack} color={theme.slotSurface} textStyle={{ color: theme.textSecondary }} style={{ marginBottom: 0 }} />
+          <PixelButton
+            label="Back"
+            onPress={() => {
+              setStatusError('');
+              if (isChild) setChildMode('choose');
+              else onBack();
+            }}
+            color={theme.slotSurface}
+            textStyle={{ color: theme.textSecondary }}
+            style={{ marginBottom: 0 }}
+          />
         </PixelCard>
 
         <Text style={[hudLabelText, { textAlign: 'center', letterSpacing: 1, color: theme.textMuted }]}>

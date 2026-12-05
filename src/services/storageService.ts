@@ -861,30 +861,62 @@ export interface RememberedUser {
 
 const USED_CHILD_NICKNAMES_KEY = 'mainquest_used_child_nicknames_v1';
 
-/** True when another child profile already claimed this nickname (case-insensitive). */
-export async function isChildNicknameTaken(nickname: string): Promise<boolean> {
-  const clean = nickname.trim().toLowerCase();
-  if (!clean) return false;
-  try {
-    const raw = await AsyncStorage.getItem(USED_CHILD_NICKNAMES_KEY);
-    if (!raw) return false;
-    const list = JSON.parse(raw) as unknown;
-    return Array.isArray(list) && list.includes(clean);
-  } catch {
-    return false;
-  }
+interface RegisteredHero {
+  name: string;
+  age: number;
 }
 
-/** Reserve a child nickname so future child sign-ups cannot overlap it. */
-export async function registerChildNickname(nickname: string): Promise<void> {
-  const clean = nickname.trim().toLowerCase();
-  if (!clean) return;
+async function loadNicknameRegistry(): Promise<Record<string, RegisteredHero>> {
   try {
     const raw = await AsyncStorage.getItem(USED_CHILD_NICKNAMES_KEY);
-    const list: string[] = raw ? ((JSON.parse(raw) as unknown[]) ?? []).filter((x): x is string => typeof x === 'string') : [];
-    if (!list.includes(clean)) {
-      await AsyncStorage.setItem(USED_CHILD_NICKNAMES_KEY, JSON.stringify([...list, clean]));
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (Array.isArray(parsed)) {
+      const migrated: Record<string, RegisteredHero> = {};
+      for (const item of parsed) {
+        if (typeof item === 'string' && item.trim()) {
+          migrated[item.trim().toLowerCase()] = { name: '', age: -1 };
+        }
+      }
+      return migrated;
     }
+    if (parsed && typeof parsed === 'object') {
+      return parsed as Record<string, RegisteredHero>;
+    }
+  } catch {
+    // corrupted storage
+  }
+  return {};
+}
+
+/**
+ * Check whether a child nickname is available, belongs to this same hero
+ * (matching name + age), or is already claimed by someone else.
+ */
+export async function checkChildNickname(
+  nickname: string,
+  name: string,
+  age: number,
+): Promise<'available' | 'match' | 'taken'> {
+  const cleanNick = nickname.trim().toLowerCase();
+  if (!cleanNick) return 'available';
+  const registry = await loadNicknameRegistry();
+  const entry = registry[cleanNick];
+  if (!entry) return 'available';
+  if (entry.name.trim().toLowerCase() === name.trim().toLowerCase() && entry.age === age) {
+    return 'match';
+  }
+  return 'taken';
+}
+
+/** Reserve a child nickname bound to the hero's name and age. */
+export async function registerChildNickname(nickname: string, name: string, age: number): Promise<void> {
+  const cleanNick = nickname.trim().toLowerCase();
+  if (!cleanNick) return;
+  try {
+    const registry = await loadNicknameRegistry();
+    registry[cleanNick] = { name: name.trim(), age };
+    await AsyncStorage.setItem(USED_CHILD_NICKNAMES_KEY, JSON.stringify(registry));
   } catch {
     // storage unavailable
   }

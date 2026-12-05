@@ -617,43 +617,64 @@ export function PomodoroShieldView({
         </PixelCard>
 
         <PixelCard icon="controller" title="GAME TIME">
-          {/* One number that matters: what the child can play today. */}
-          <Text style={hudLabelText}>YOU CAN PLAY TODAY</Text>
-          <Text style={[hudValueText, { color: theme.goldText, fontSize: 32, lineHeight: 38, marginTop: 2 }]}>
-            {formatClock(unlockedSeconds)}
-          </Text>
-          {dailyLimitMins !== undefined ? (
-            <Text style={[captionText, { color: theme.textSecondary, marginBottom: theme.spacing.sm }]}>
-              {bankMins !== undefined ? `${bankMins}m earned · ` : ''}daily limit {dailyLimitMins}m
-            </Text>
-          ) : null}
+          {/* Two side-by-side slots: earned allowance today vs tracked phone game time */}
+          <View style={{ flexDirection: 'row', gap: theme.spacing.xs, marginBottom: theme.spacing.sm }}>
+            <PixelSlot style={{ flex: 1, marginBottom: 0 }}>
+              <Text style={hudLabelText}>YOU CAN PLAY TODAY</Text>
+              <Text style={[hudValueText, { color: theme.goldText, fontSize: 24, lineHeight: 30, marginTop: 4 }]}>
+                {formatClock(unlockedSeconds)}
+              </Text>
+              <View style={{ marginTop: 6 }}>
+                <PixelProgressBar
+                  value={Math.min(Math.round(unlockedSeconds / 60), dailyLimitMins ?? Math.max(1, Math.round(unlockedSeconds / 60)))}
+                  max={Math.max(1, dailyLimitMins ?? Math.max(1, Math.round(unlockedSeconds / 60)))}
+                  color={theme.gold}
+                />
+              </View>
+              {dailyLimitMins !== undefined ? (
+                <Text style={[captionText, { color: theme.textSecondary, marginTop: 4 }]} numberOfLines={2}>
+                  {bankMins !== undefined ? `${bankMins}m earned · ` : ''}limit {dailyLimitMins}m
+                </Text>
+              ) : null}
+            </PixelSlot>
 
-          {/* Real phone usage only exists in the Android build; never show
-              sample numbers to the child as if they were real. */}
-          {isNativeMonitorAvailable() ? (
             <Pressable
               onPress={() => void handlePhoneGamesPress()}
               accessibilityRole="button"
-              accessibilityLabel={usagePermissionGranted ? 'Sync phone game time' : 'Allow usage access'}
-              style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
+              accessibilityLabel={
+                isNativeMonitorAvailable()
+                  ? usagePermissionGranted
+                    ? 'Sync phone game time'
+                    : 'Allow usage access'
+                  : 'Preview phone game time'
+              }
+              style={({ pressed }) => ({ flex: 1, opacity: pressed ? 0.85 : 1 })}
             >
-              <PixelSlot>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <Text style={hudLabelText}>PHONE GAMES TODAY</Text>
-                  <Text style={[hudLabelText, { color: theme.primary }]}>
-                    {todayGameMinutes != null ? `${todayGameMinutes}m` : '…'}
-                  </Text>
-                </View>
-                {todayGameLogs.map((log) => (
-                  <Text key={log.app_package} style={[captionText, { color: theme.textSecondary, marginTop: 2 }]} numberOfLines={1}>
-                    {log.app_name}: {log.minutes_used} min
-                  </Text>
-                ))}
-                <Text style={[captionText, { color: theme.primary, marginTop: 4 }]}>
-                  {usagePermissionGranted ? 'Tap to sync' : 'Tap to allow usage access'}
+              <PixelSlot style={{ flex: 1, marginBottom: 0 }}>
+                <Text style={hudLabelText}>PHONE GAMES TODAY</Text>
+                <Text style={[hudValueText, { color: theme.primary, fontSize: 24, lineHeight: 30, marginTop: 4 }]}>
+                  {todayGameMinutes != null ? `${todayGameMinutes}m` : '…'}
+                </Text>
+                <Text style={[captionText, { color: theme.primary, marginTop: 4 }]} numberOfLines={2}>
+                  {isNativeMonitorAvailable() && !usagePermissionGranted
+                    ? 'Allow usage access'
+                    : 'Tap to sync'}
                 </Text>
               </PixelSlot>
             </Pressable>
+          </View>
+
+          {todayGameLogs.length > 0 ? (
+            <PixelSlot style={{ marginBottom: theme.spacing.sm }}>
+              <Text style={[hudLabelText, { marginBottom: 2 }]}>
+                {isNativeMonitorAvailable() ? 'RECENT GAME APPS' : 'SAMPLE GAME APPS'}
+              </Text>
+              {todayGameLogs.map((log) => (
+                <Text key={log.app_package} style={[captionText, { color: theme.textSecondary, marginTop: 2 }]} numberOfLines={1}>
+                  {log.app_name}: {log.minutes_used} min
+                </Text>
+              ))}
+            </PixelSlot>
           ) : null}
 
           <PixelButton
