@@ -26,7 +26,7 @@ interface SignInFormScreenProps {
   prefillName?: string;
   prefillEmail?: string;
   onBack: () => void;
-  onSubmit: (user: Omit<RememberedUser, 'updatedAt'>) => void;
+  onSubmit: (user: Omit<RememberedUser, 'updatedAt'>) => void | Promise<void>;
 }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -97,7 +97,7 @@ export function SignInFormScreen({
       if (!res.redirecting) {
         const existing = await findAccountByEmail(res.user.email, role);
         if (existing && existing.profileComplete) {
-          onSubmit(existing);
+          await onSubmit(existing);
           return;
         }
         setName(res.user.name);
@@ -172,7 +172,12 @@ export function SignInFormScreen({
     if (mode === 'google_onboarding') {
       const payload = await validateAndBuildNewProfile('google');
       if (!payload) return;
-      onSubmit(payload);
+      setBusy(true);
+      try {
+        await onSubmit(payload);
+      } finally {
+        setBusy(false);
+      }
       return;
     }
 
@@ -244,11 +249,34 @@ export function SignInFormScreen({
         notify('VERIFICATION FAILED', res.error);
         return;
       }
-      if (pendingPayload && pendingPayload.profileComplete) {
-        onSubmit(pendingPayload);
+      if (returnMode === 'existing') {
+        // Recover the exact cloud profile (name, nickname, age, PIN) stored under this Gmail
+        // and enter the dashboard directly — never prompt Existing Users for onboarding again.
+        const cloudAccount = await findAccountByEmail(targetEmail, role);
+        if (cloudAccount) {
+          await onSubmit(cloudAccount);
+          return;
+        }
+        if (pendingPayload && pendingPayload.profileComplete) {
+          await onSubmit(pendingPayload);
+          return;
+        }
+        const fallbackName = targetEmail.split('@')[0] || (isChild ? 'Hero' : 'Guardian');
+        await onSubmit({
+          name: fallbackName,
+          email: targetEmail,
+          role,
+          provider: 'local',
+          ...(isChild ? { childNickname: fallbackName } : {}),
+          profileComplete: true,
+        });
         return;
       }
-      // Existing user verified via Gmail but has no local profile details yet
+      if (pendingPayload && pendingPayload.profileComplete) {
+        await onSubmit(pendingPayload);
+        return;
+      }
+      // First-time onboarding fallback
       setGmail(targetEmail);
       setMode('google_onboarding');
     } finally {

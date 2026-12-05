@@ -94,6 +94,11 @@ export function profileIdForEmail(email: string): string {
   return `${p1}-${p2.slice(0, 4)}-${seg3}-${seg4}-${p3.slice(4, 8)}${p4}`;
 }
 
+/** Deterministic Parent/Guardian account ID derived from their Gmail across all devices. */
+export function parentIdForEmail(email: string): string {
+  return `parent-${profileIdForEmail(`parent:${email.trim().toLowerCase()}`)}`;
+}
+
 const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL || '';
 const SUPABASE_ANON_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || '';
 
@@ -244,6 +249,11 @@ function toLegacyCloudQuestRow(q: Quest): Omit<Quest, 'subtasks' | 'pending_proo
   return row;
 }
 
+function toLegacyProfileRow(p: Profile): Omit<Profile, 'full_name' | 'email' | 'age'> {
+  const { full_name: _fn, email: _em, age: _ag, ...row } = p;
+  return row;
+}
+
 /**
  * Fire-and-forget Supabase mirror; never blocks or throws. Short-circuited in
  * `demo` mode so reviewer actions stay inside the isolated local sandbox.
@@ -256,8 +266,10 @@ async function mirrorToSupabase(data: AppData): Promise<void> {
       .from('profiles')
       .upsert({ ...data.profile, level: computedLevel });
     if (profileError) {
-      // Fallback if migration_complete_sync.sql (`profiles.level`) hasn't been run yet.
-      const { error: legacyProfileError } = await supabase.from('profiles').upsert(data.profile);
+      // Fallback if migration_complete_sync.sql (`profiles.level/full_name/email/age`) hasn't been run yet.
+      const { error: legacyProfileError } = await supabase
+        .from('profiles')
+        .upsert(toLegacyProfileRow(data.profile));
       if (legacyProfileError) logSupabaseError('mirror:profiles', legacyProfileError);
     }
 
@@ -455,7 +467,12 @@ export async function reconcileChildQuestsToSupabase(): Promise<void> {
 
     if (data.quests.length > 0) {
       const { error: profileErr } = await supabase.from('profiles').upsert(data.profile);
-      if (profileErr) logSupabaseError('reconcile:profile', profileErr);
+      if (profileErr) {
+        const { error: legacyProfileErr } = await supabase
+          .from('profiles')
+          .upsert(toLegacyProfileRow(data.profile));
+        if (legacyProfileErr) logSupabaseError('reconcile:profile', legacyProfileErr);
+      }
       const { error: upsertError } = await supabase
         .from('quests')
         .upsert(data.quests.map(toCloudQuestRow));
@@ -586,11 +603,19 @@ export async function syncFromSupabase(options?: { readOnlyCloud?: boolean }): P
 
       const cloudRedemptions = (redemptions ?? []) as Redemption[];
       const cloudRedemptionIds = new Set(cloudRedemptions.map((r) => r.id));
-      const localOnlyRedemptions = (data.redemptions ?? []).filter((r) => !cloudRedemptionIds.has(r.id));
+      const localOnlyRedemptions = readOnlyCloud
+        ? []
+        : (data.redemptions ?? []).filter(
+            (r) => r.profile_id === data.profile.id && !cloudRedemptionIds.has(r.id),
+          );
 
       const cloudRequests = (rewardRequests ?? []) as RewardRequest[];
       const cloudRequestIds = new Set(cloudRequests.map((r) => r.id));
-      const localOnlyRequests = (data.rewardRequests ?? []).filter((r) => !cloudRequestIds.has(r.id));
+      const localOnlyRequests = readOnlyCloud
+        ? []
+        : (data.rewardRequests ?? []).filter(
+            (r) => r.profile_id === data.profile.id && !cloudRequestIds.has(r.id),
+          );
 
       cache = {
         profile: normalizeProfileAvatarFields(profile as Profile),
@@ -620,7 +645,18 @@ export async function syncFromSupabase(options?: { readOnlyCloud?: boolean }): P
  * `profiles.id` UUID and its own isolated local storage slot — so a second
  * child signing up with her own Gmail NEVER shares or wipes Child 1's data!
  */
-export async function activateChildProfileByEmail(email: string, nickname?: string): Promise<AppData> {
+/**
+ * Activate the child profile belonging to `email` (Gmail).
+ * Cloud-first: when Supabase is configured, ALWAYS pulls this Gmail's exact
+ * profile, quests, rewards, reward requests, and redemptions straight from
+ * Supabase so switching devices (iOS/Android/Web) or switching Gmails on the
+ * same phone never leaks stale local data or overwrites saved nicknames.
+ */
+export async function activateChildProfileByEmail(
+  email: string,
+  nickname?: string,
+  options?: { fullName?: string; age?: number; overwriteNickname?: boolean },
+): Promise<AppData> {
   const norm = email.trim().toLowerCase();
   if (!norm) return loadAppData();
 
@@ -629,45 +665,13 @@ export async function activateChildProfileByEmail(email: string, nickname?: stri
   setProfileScope(targetId);
   await AsyncStorage.setItem(ACTIVE_CHILD_PROFILE_ID_KEY, targetId);
 
-  // Already loaded in memory for this exact Gmail profile.
-  if (cache && cache.profile.id === targetId) {
-    if (nickname?.trim() && cache.profile.child_name !== nickname.trim()) {
-      cache.profile.child_name = nickname.trim();
-      await persist(cache);
-    }
-    return cache;
+  // Clear in-memory cache when switching profiles so Child A's state never leaks into Child B.
+  if (cache && cache.profile.id !== targetId) {
+    cache = null;
   }
 
-  // Clear cache when switching profiles so Child A's state never leaks into Child B.
-  cache = null;
-
-  // 1) Check dedicated local storage for this Gmail profile first.
-  try {
-    const raw = await AsyncStorage.getItem(storageKeyForProfile(targetId));
-    if (raw) {
-      const parsed = JSON.parse(raw) as AppData;
-      cache = {
-        ...parsed,
-        profile: normalizeProfileAvatarFields({
-          ...parsed.profile,
-          id: targetId,
-          child_name: nickname?.trim() || parsed.profile.child_name,
-        }),
-        articles: mergeCuratedArticles(parsed.articles ?? []),
-        redemptions: parsed.redemptions ?? [],
-        rewardRequests: parsed.rewardRequests ?? [],
-      };
-      notifyAppDataChanged();
-      // Sync with Supabase for this Gmail's profile in the background.
-      void syncFromSupabase();
-      return cache;
-    }
-  } catch {
-    // fall through to cloud/new profile
-  }
-
-  // 2) Check Supabase for an existing cloud profile belonging to this Gmail.
-  if (supabase) {
+  // 1) Cloud-first: always pull authoritative data for this Gmail from Supabase first.
+  if (supabase && !IS_DEMO_MODE) {
     try {
       const [
         { data: profile, error: pErr },
@@ -691,35 +695,146 @@ export async function activateChildProfileByEmail(email: string, nickname?: stri
       if (cErr) logSupabaseError('activateEmail:chapters', cErr);
       if (rErr) logSupabaseError('activateEmail:rewards', rErr);
       if (aErr) logSupabaseError('activateEmail:articles', aErr);
+
       if (profile) {
         const p = normalizeProfileAvatarFields(profile as Profile);
+        const shouldUpdateNick = Boolean(options?.overwriteNickname && nickname?.trim() && nickname.trim() !== p.child_name);
+        const resolvedProfile: Profile = {
+          ...p,
+          child_name: shouldUpdateNick ? nickname!.trim() : p.child_name,
+          full_name: options?.fullName?.trim() || p.full_name || null,
+          email: p.email || norm,
+          age: options?.age ?? p.age ?? null,
+        };
+
+        // Preserve any offline-queued proof photos (`pending_proofs`), local checkpoints,
+        // or offline-created unsynced quests belonging to THIS SAME Gmail profile so
+        // reopening the app when Wi-Fi returns still auto-verifies queued offline proofs!
+        let localSameProfileQuests: Quest[] = [];
+        try {
+          const rawLocal = await AsyncStorage.getItem(storageKeyForProfile(targetId));
+          if (rawLocal) {
+            const parsedLocal = JSON.parse(rawLocal) as Partial<AppData>;
+            if (Array.isArray(parsedLocal.quests)) {
+              localSameProfileQuests = parsedLocal.quests.filter((q) => q.profile_id === targetId);
+            }
+          }
+        } catch {
+          // ignore unreadable local snapshot
+        }
+        const unsyncedIds = await loadUnsyncedQuestIds();
+        const deletedIds = await loadDeletedQuestIds();
+        const localById = new Map(localSameProfileQuests.map((q) => [q.id, q]));
+        const mergedCloudQuests = withCleanTitles((quests ?? []) as Quest[])
+          .filter((cq) => !deletedIds.has(cq.id))
+          .map((cq) => {
+            const local = localById.get(cq.id);
+            return {
+              ...cq,
+              verified_at: cq.verified_at ?? local?.verified_at,
+              subtasks:
+                Array.isArray(cq.subtasks) && cq.subtasks.length > 0
+                  ? cq.subtasks
+                  : local?.subtasks,
+              pending_proofs: cq.pending_proofs ?? local?.pending_proofs,
+            };
+          });
+        const cloudQuestIds = new Set(mergedCloudQuests.map((q) => q.id));
+        const localUnsyncedQuests = localSameProfileQuests.filter(
+          (q) => isUuid(q.id) && !cloudQuestIds.has(q.id) && unsyncedIds.has(q.id) && !deletedIds.has(q.id),
+        );
+
         cache = {
-          profile: nickname?.trim() ? { ...p, child_name: nickname.trim() } : p,
-          quests: (quests ?? []) as Quest[],
+          profile: resolvedProfile,
+          quests: [...localUnsyncedQuests, ...mergedCloudQuests],
           chapters: (chapters ?? []) as NpcChapter[],
           rewards: (rewards ?? []) as RewardRule[],
           articles: mergeCuratedArticles((articles?.length ? articles : defaultArticles()) as ExpertArticle[]),
           redemptions: (redemptions ?? []) as Redemption[],
           rewardRequests: (rewardRequests ?? []) as RewardRequest[],
         };
+        // Keep an offline snapshot for the currently signed-in Gmail (wiped on logout)
+        // so reopening the app without Wi-Fi still shows all quests & Story notes.
         await persistLocal(cache);
+        if (
+          shouldUpdateNick ||
+          localUnsyncedQuests.length > 0 ||
+          (options?.fullName && !p.full_name) ||
+          (options?.age && !p.age) ||
+          !p.email
+        ) {
+          void mirrorToSupabase(cache);
+        }
         return cache;
+      }
+
+      // Only create a brand-new profile when Supabase actually answered (no network error).
+      // When offline (pErr is set), fall through to the active user's offline snapshot below.
+      if (!pErr) {
+        const freshName = nickname?.trim() || norm.split('@')[0] || 'Hero';
+        const freshProfile: Profile = {
+          ...defaultProfile(),
+          id: targetId,
+          child_name: freshName,
+          full_name: options?.fullName?.trim() || null,
+          email: norm,
+          age: options?.age ?? null,
+          coins: 0,
+          unlocked_playtime_mins: 0,
+          streak_days: 0,
+          xp_bonus: 0,
+          created_at: new Date().toISOString(),
+        };
+        const freshData: AppData = {
+          ...defaultData(),
+          profile: freshProfile,
+          quests: [],
+          chapters: [],
+          rewards: defaultData().rewards.map((r) => ({ ...r, id: uid(), profile_id: targetId })),
+          redemptions: [],
+          rewardRequests: [],
+        };
+        cache = freshData;
+        await persistLocal(freshData);
+        await mirrorToSupabase(freshData);
+        return freshData;
       }
     } catch (err) {
       logSupabaseError('activateEmail', err);
     }
   }
 
-  // 3) First time seeing this Gmail: never inherit another profile's data (the old
-  //    shared local slot used to be migrated here, which leaked sample quests into
-  //    brand-new accounts). A new Gmail always starts completely empty.
+  // 2) Offline fallback only (when Supabase is unreachable): check profile-scoped local cache.
+  try {
+    const raw = await AsyncStorage.getItem(storageKeyForProfile(targetId));
+    if (raw) {
+      const parsed = JSON.parse(raw) as AppData;
+      cache = {
+        ...parsed,
+        profile: normalizeProfileAvatarFields({
+          ...parsed.profile,
+          id: targetId,
+          child_name: options?.overwriteNickname && nickname?.trim() ? nickname.trim() : parsed.profile.child_name,
+        }),
+        articles: mergeCuratedArticles(parsed.articles ?? []),
+        redemptions: parsed.redemptions ?? [],
+        rewardRequests: parsed.rewardRequests ?? [],
+      };
+      notifyAppDataChanged();
+      return cache;
+    }
+  } catch {
+    // fall through to clean offline profile
+  }
 
-  // 4) Create a clean, completely isolated profile.
   const freshName = nickname?.trim() || norm.split('@')[0] || 'Hero';
   const freshProfile: Profile = {
     ...defaultProfile(),
     id: targetId,
     child_name: freshName,
+    full_name: options?.fullName?.trim() || null,
+    email: norm,
+    age: options?.age ?? null,
     coins: 0,
     unlocked_playtime_mins: 0,
     streak_days: 0,
@@ -736,8 +851,43 @@ export async function activateChildProfileByEmail(email: string, nickname?: stri
     rewardRequests: [],
   };
   cache = freshData;
-  await persist(freshData);
+  await persistLocal(freshData);
   return freshData;
+}
+
+/**
+ * Wipe in-memory cache and local per-account storage on logout / account switch
+ * so signing into another Gmail on the same phone starts 100% clean from Supabase
+ * with zero leftover data from the previous Gmail account.
+ */
+export async function clearLocalUserDataOnLogout(): Promise<void> {
+  cache = null;
+  activeProfileId = null;
+  setProfileScope(null);
+  try {
+    const allKeys = await AsyncStorage.getAllKeys();
+    const toRemove = allKeys.filter(
+      (k) =>
+        k === ACTIVE_CHILD_PROFILE_ID_KEY ||
+        k === STORAGE_KEY ||
+        k.startsWith(`${STORAGE_KEY}:`) ||
+        k === ACCOUNTS_REGISTRY_KEY ||
+        k === ACCOUNT_IDS_KEY ||
+        k === CHILD_DATA_KEY ||
+        k === QR_LINKS_KEY ||
+        k === DELETED_QUEST_IDS_KEY ||
+        k === UNSYNCED_QUEST_IDS_KEY ||
+        k.includes('mainquest_story_data_v1') ||
+        k.includes('mainquest_story_updated_at_v1') ||
+        k.includes('mainquest_daily_checkins_v1'),
+    );
+    if (toRemove.length > 0) {
+      await AsyncStorage.multiRemove(toRemove);
+    }
+  } catch {
+    // storage unavailable
+  }
+  notifyAppDataChanged();
 }
 
 /** Load app data: active Gmail profile's AsyncStorage first, Supabase seed as fallback, defaults last. */
@@ -1226,7 +1376,15 @@ export async function submitRewardRequest(input: {
     reviewed_at: null,
   };
   data.rewardRequests = [created, ...(data.rewardRequests ?? [])];
-  await persist(data);
+  await persistLocal(data);
+  if (supabase && !IS_DEMO_MODE) {
+    try {
+      const { error } = await supabase.from('reward_requests').upsert(created);
+      if (error) logSupabaseError('reward_requests:insert', error);
+    } catch (err) {
+      logSupabaseError('reward_requests:insert', err);
+    }
+  }
   return created;
 }
 
@@ -1253,8 +1411,9 @@ export async function reviewRewardRequest(
   };
   data.rewardRequests = (data.rewardRequests ?? []).map((r) => (r.id === requestId ? updated : r));
 
+  let createdRule: RewardRule | null = null;
   if (decision === 'approved') {
-    const newRule: RewardRule = {
+    createdRule = {
       id: uid(),
       profile_id: data.profile.id,
       title: existing.title,
@@ -1264,10 +1423,20 @@ export async function reviewRewardRequest(
       is_active: true,
       created_at: new Date().toISOString(),
     };
-    data.rewards = [newRule, ...data.rewards];
-    await persist(data);
-  } else {
-    await persist(data);
+    data.rewards = [createdRule, ...data.rewards];
+  }
+  await persistLocal(data);
+  if (supabase && !IS_DEMO_MODE) {
+    try {
+      const { error: reqErr } = await supabase.from('reward_requests').upsert(updated);
+      if (reqErr) logSupabaseError('reward_requests:update', reqErr);
+      if (createdRule) {
+        const { error: ruleErr } = await supabase.from('reward_rules').upsert(createdRule);
+        if (ruleErr) logSupabaseError('reward_rules:insert', ruleErr);
+      }
+    } catch (err) {
+      logSupabaseError('reward_requests:review', err);
+    }
   }
   return updated;
 }
@@ -1530,22 +1699,15 @@ export async function verifyGmailOtp(
 }
 
 export async function saveAccountRecord(user: RememberedUser): Promise<RememberedUser> {
-  const id = user.id ?? (await getOrCreateAccountId(user.role));
-  const normalized: RememberedUser = { ...user, id };
-  try {
-    const raw = await AsyncStorage.getItem(ACCOUNTS_REGISTRY_KEY);
-    const map = raw ? ((JSON.parse(raw) as Record<string, RememberedUser>) ?? {}) : {};
-    const emailKey = normalized.email.trim().toLowerCase();
-    if (emailKey) {
-      map[`${normalized.role}:${emailKey}`] = normalized;
-    }
-    if (normalized.childNickname) {
-      map[`${normalized.role}:nick:${normalized.childNickname.trim().toLowerCase()}`] = normalized;
-    }
-    await AsyncStorage.setItem(ACCOUNTS_REGISTRY_KEY, JSON.stringify(map));
-  } catch {
-    // storage unavailable
-  }
+  const emailKey = user.email.trim().toLowerCase();
+  const id =
+    user.id ??
+    (emailKey
+      ? user.role === 'parent'
+        ? parentIdForEmail(emailKey)
+        : profileIdForEmail(emailKey)
+      : await getOrCreateAccountId(user.role));
+  const normalized: RememberedUser = { ...user, id, email: emailKey || user.email };
   if (normalized.role === 'parent' && supabase && !IS_DEMO_MODE) {
     try {
       const { error } = await supabase.from('parents').upsert({
@@ -1564,17 +1726,86 @@ export async function saveAccountRecord(user: RememberedUser): Promise<Remembere
   return normalized;
 }
 
+/**
+ * Cloud-first account lookup by Gmail so logging in via "Existing User" on ANY
+ * device (iOS, Android, Web) recovers the exact saved name, nickname, age, and
+ * PIN stored in Supabase without prompting for onboarding again.
+ */
 export async function findAccountByEmail(email: string, role: UserRole): Promise<RememberedUser | null> {
   const cleanEmail = email.trim().toLowerCase();
   if (!cleanEmail) return null;
-  try {
-    const raw = await AsyncStorage.getItem(ACCOUNTS_REGISTRY_KEY);
-    if (!raw) return null;
-    const map = JSON.parse(raw) as Record<string, RememberedUser>;
-    return map[`${role}:${cleanEmail}`] ?? null;
-  } catch {
-    return null;
+
+  if (supabase && !IS_DEMO_MODE) {
+    try {
+      if (role === 'child') {
+        const targetId = profileIdForEmail(cleanEmail);
+        const { data: row, error } = await supabase
+          .from('profiles')
+          .select('*')
+          .eq('id', targetId)
+          .maybeSingle();
+        if (error) logSupabaseError('findAccount:child', error);
+        if (row) {
+          const p = normalizeProfileAvatarFields(row as Profile);
+          return {
+            id: p.id,
+            role: 'child',
+            email: cleanEmail,
+            name: (p.full_name && p.full_name.trim()) || p.child_name || cleanEmail.split('@')[0] || 'Hero',
+            childNickname: p.child_name || cleanEmail.split('@')[0] || 'Hero',
+            age: typeof p.age === 'number' ? p.age : undefined,
+            parentPin: p.parent_pin || undefined,
+            provider: 'local',
+            profileComplete: true,
+            updatedAt: p.created_at || new Date().toISOString(),
+          };
+        }
+      } else {
+        const deterministicId = parentIdForEmail(cleanEmail);
+        const { data: byEmail, error: emailErr } = await supabase
+          .from('parents')
+          .select('*')
+          .ilike('email', cleanEmail)
+          .order('updated_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (emailErr) logSupabaseError('findAccount:parentByEmail', emailErr);
+        const parentRow =
+          byEmail ??
+          (
+            await supabase
+              .from('parents')
+              .select('*')
+              .eq('id', deterministicId)
+              .maybeSingle()
+          ).data;
+        if (parentRow) {
+          const r = parentRow as {
+            id: string;
+            name: string;
+            email?: string | null;
+            provider?: 'google' | 'local';
+            parent_pin?: string | null;
+            updated_at?: string;
+          };
+          return {
+            id: r.id,
+            role: 'parent',
+            email: cleanEmail,
+            name: r.name || cleanEmail.split('@')[0] || 'Guardian',
+            provider: r.provider === 'google' ? 'google' : 'local',
+            parentPin: r.parent_pin || undefined,
+            profileComplete: true,
+            updatedAt: r.updated_at || new Date().toISOString(),
+          };
+        }
+      }
+    } catch (err) {
+      logSupabaseError('findAccount', err);
+    }
   }
+
+  return null;
 }
 
 // ---------------------------------------------------------------------------
@@ -1737,10 +1968,14 @@ export async function syncIsolatedChildFromSupabase(
       { data: profile, error: pErr },
       { data: quests, error: qErr },
       { data: rewards, error: rErr },
+      { data: rewardRequests },
+      { data: redemptions },
     ] = await Promise.all([
       supabase.from('profiles').select('*').eq('id', cloudId).maybeSingle(),
       supabase.from('quests').select('*').eq('profile_id', cloudId),
       supabase.from('reward_rules').select('*').eq('profile_id', cloudId),
+      supabase.from('reward_requests').select('*').eq('profile_id', cloudId),
+      supabase.from('redemptions').select('*').eq('profile_id', cloudId),
     ]);
     if (pErr) logSupabaseError('childSync:profile', pErr);
     if (qErr) logSupabaseError('childSync:quests', qErr);
@@ -1753,6 +1988,8 @@ export async function syncIsolatedChildFromSupabase(
         verified_at: cq.verified_at ?? localQuestById.get(cq.id)?.verified_at,
       }));
       const cloudRewards = (rewards ?? []) as RewardRule[];
+      const cloudRequests = (rewardRequests ?? []) as RewardRequest[];
+      const cloudRedemptions = (redemptions ?? []) as Redemption[];
       const synced: ChildDataRecord = {
         ...local,
         childId,
@@ -1767,7 +2004,9 @@ export async function syncIsolatedChildFromSupabase(
           xpBonus: p.xp_bonus,
         },
         quests: cloudQuests,
-        rewards: cloudRewards.length > 0 ? cloudRewards : local.rewards,
+        rewards: cloudRewards,
+        rewardRequests: cloudRequests,
+        redemptions: cloudRedemptions,
         updatedAt: new Date().toISOString(),
       };
       await saveChildData(synced);
@@ -1816,6 +2055,10 @@ export async function addRewardRuleForChild(
     created_at: new Date().toISOString(),
   };
   await saveChildData({ ...child, rewards: [created, ...child.rewards] });
+  if (supabase && !IS_DEMO_MODE && isUuid(childId)) {
+    const { error } = await supabase.from('reward_rules').upsert(created);
+    if (error) logSupabaseError('addRewardForChild:reward_rules', error);
+  }
   return created;
 }
 
@@ -1835,6 +2078,10 @@ export async function updateRewardRuleForChild(
     ...child,
     rewards: child.rewards.map((r) => (r.id === ruleId ? { ...r, ...patch } : r)),
   });
+  if (supabase && !IS_DEMO_MODE) {
+    const { error } = await supabase.from('reward_rules').update(patch).eq('id', ruleId);
+    if (error) logSupabaseError('updateRewardForChild:reward_rules', error);
+  }
 }
 
 /** Per-child reward rule deactivation (routes primary child to AppData, others to their isolated record). */
@@ -1852,6 +2099,10 @@ export async function deactivateRewardRuleForChild(
     ...child,
     rewards: child.rewards.map((r) => (r.id === ruleId ? { ...r, is_active: false } : r)),
   });
+  if (supabase && !IS_DEMO_MODE) {
+    const { error } = await supabase.from('reward_rules').update({ is_active: false }).eq('id', ruleId);
+    if (error) logSupabaseError('deactivateRewardForChild:reward_rules', error);
+  }
 }
 
 /** Per-child reward request review (routes primary child to AppData, others to their isolated record). */
@@ -1879,23 +2130,29 @@ export async function reviewRewardRequestForChild(
     reviewed_at: new Date().toISOString(),
   };
   const nextRequests = child.rewardRequests.map((r) => (r.id === requestId ? updated : r));
-  const nextRewards =
+  const createdRule: RewardRule | null =
     decision === 'approved'
-      ? [
-          {
-            id: uid(),
-            profile_id: childId,
-            title: existing.title,
-            cost_coins: finalCoins,
-            reward_type: existing.reward_type,
-            playtime_mins: existing.reward_type === 'playtime' ? existing.playtime_mins : null,
-            is_active: true,
-            created_at: new Date().toISOString(),
-          },
-          ...child.rewards,
-        ]
-      : child.rewards;
+      ? {
+          id: uid(),
+          profile_id: childId,
+          title: existing.title,
+          cost_coins: finalCoins,
+          reward_type: existing.reward_type,
+          playtime_mins: existing.reward_type === 'playtime' ? existing.playtime_mins : null,
+          is_active: true,
+          created_at: new Date().toISOString(),
+        }
+      : null;
+  const nextRewards = createdRule ? [createdRule, ...child.rewards] : child.rewards;
   await saveChildData({ ...child, rewardRequests: nextRequests, rewards: nextRewards });
+  if (supabase && !IS_DEMO_MODE) {
+    const { error: reqErr } = await supabase.from('reward_requests').upsert(updated);
+    if (reqErr) logSupabaseError('reviewRequestForChild:reward_requests', reqErr);
+    if (createdRule && isUuid(childId)) {
+      const { error: ruleErr } = await supabase.from('reward_rules').upsert(createdRule);
+      if (ruleErr) logSupabaseError('reviewRequestForChild:reward_rules', ruleErr);
+    }
+  }
   return updated;
 }
 
@@ -1994,6 +2251,15 @@ interface QrLinksStore {
 
 export async function getOrCreateAccountId(role: UserRole): Promise<string> {
   if (isDemoActive()) return role === 'parent' ? DEMO_PARENT_ID : DEMO_HERO_ID;
+  // Prefer deterministic Gmail-derived ID so the same Gmail shares one account ID across iOS, Android, and Web.
+  const remembered = await loadRememberedUser();
+  if (remembered && remembered.role === role) {
+    if (remembered.id) return remembered.id;
+    const email = remembered.email?.trim().toLowerCase();
+    if (email) {
+      return role === 'parent' ? parentIdForEmail(email) : profileIdForEmail(email);
+    }
+  }
   try {
     const raw = await AsyncStorage.getItem(ACCOUNT_IDS_KEY);
     const map = raw ? ((JSON.parse(raw) as Record<string, string>) ?? {}) : {};

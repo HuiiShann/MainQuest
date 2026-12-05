@@ -14,7 +14,7 @@
 -- Run AFTER supabase/schema.sql & supabase/policies.sql in Supabase SQL Editor.
 -- ============================================================================
 
--- 1) profiles.level
+-- 1) profiles.level, full_name, email, age (synced hero identity & level)
 do $$
 begin
   if not exists (
@@ -22,6 +22,24 @@ begin
     where table_name = 'profiles' and column_name = 'level'
   ) then
     alter table profiles add column level integer not null default 1;
+  end if;
+  if not exists (
+    select 1 from information_schema.columns
+    where table_name = 'profiles' and column_name = 'full_name'
+  ) then
+    alter table profiles add column full_name text;
+  end if;
+  if not exists (
+    select 1 from information_schema.columns
+    where table_name = 'profiles' and column_name = 'email'
+  ) then
+    alter table profiles add column email text;
+  end if;
+  if not exists (
+    select 1 from information_schema.columns
+    where table_name = 'profiles' and column_name = 'age'
+  ) then
+    alter table profiles add column age integer;
   end if;
 end
 $$;
