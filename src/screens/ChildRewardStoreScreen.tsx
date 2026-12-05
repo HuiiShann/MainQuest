@@ -13,7 +13,7 @@ import { useNotice } from '../components/PixelNoticeModal';
 import { useAppTheme } from '../theme/ThemeContext';
 import { makeType, readableInk } from '../theme/hudTheme';
 import { RewardRequest, RewardRule, RewardType } from '../types/database';
-import { activeRewardRules, loadAppData, redeemReward, submitRewardRequest, subscribeAppData } from '../services/storageService';
+import { activeRewardRules, loadAppData, redeemReward, submitRewardRequest, subscribeAppData, syncFromSupabase } from '../services/storageService';
 import { EmptyState } from '../components/EmptyState';
 
 
@@ -38,6 +38,7 @@ export function ChildRewardStoreScreen() {
 
   useEffect(() => {
     void Promise.resolve().then(refresh);
+    void syncFromSupabase();
     return subscribeAppData(() => {
       void refresh();
     });

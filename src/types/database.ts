@@ -5,6 +5,12 @@ export type QuestStatus = 'pending' | 'verified' | 'rejected';
 export interface Profile {
   id: string;
   child_name: string;
+  /** Optional full name synced to Supabase profiles (nickname lives in child_name). */
+  full_name?: string | null;
+  /** Normalized Gmail address linked to this profile. */
+  email?: string | null;
+  /** Child's age synced to Supabase profiles. */
+  age?: number | null;
   parent_pin: string;
   coins: number;
   unlocked_playtime_mins: number;

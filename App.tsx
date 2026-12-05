@@ -34,6 +34,7 @@ import {
   PairedChildLink,
   RememberedUser,
   activateChildProfileByEmail,
+  clearLocalUserDataOnLogout,
   clearRememberedUser,
   consumePendingOAuthRole,
   findAccountByEmail,
@@ -267,13 +268,10 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
       setRememberedUser(savedRemembered);
     }
 
-    // If a child Gmail account was signed in, activate that Gmail's dedicated profile first.
+    // If a child Gmail account was signed in, pull their authoritative cloud profile from Supabase.
     const data =
       savedRemembered?.role === 'child' && savedRemembered.email
-        ? await activateChildProfileByEmail(
-            savedRemembered.email,
-            savedRemembered.childNickname?.trim() || savedRemembered.name,
-          )
+        ? await activateChildProfileByEmail(savedRemembered.email)
         : await loadAppData();
     if (savedRemembered?.role === 'child' && savedRemembered.email) {
       void syncStoryFromSupabase();
@@ -282,7 +280,6 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
     setParentPin(data.profile.parent_pin);
     setDailyLimitMins(data.profile.daily_game_limit_mins);
 
-
     // Complete Web OAuth redirect if returning from Google sign-in.
     const pendingOAuthRole = await consumePendingOAuthRole();
     const googleUser = await getActiveGoogleUser(pendingOAuthRole ?? 'child');
@@ -290,30 +287,37 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
       const resolvedRole = pendingOAuthRole ?? googleUser.role;
       const existing = await findAccountByEmail(googleUser.email, resolvedRole);
       if (existing && existing.profileComplete) {
-        setRememberedUser(existing);
-        await saveRememberedUser(existing);
-        const displayChildName = existing.childNickname?.trim() || existing.name;
+        let resolvedChildName = existing.childNickname?.trim() || existing.name;
+        let syncedUser = existing;
         if (resolvedRole === 'child') {
           const childData = existing.email
-            ? await activateChildProfileByEmail(existing.email, displayChildName)
+            ? await activateChildProfileByEmail(existing.email)
             : await loadAppData();
-          setChildName(displayChildName);
+          resolvedChildName = childData.profile.child_name || resolvedChildName;
+          syncedUser = {
+            ...existing,
+            name: childData.profile.full_name?.trim() || existing.name,
+            childNickname: resolvedChildName,
+          };
+          setChildName(resolvedChildName);
           setDailyLimitMins(childData.profile.daily_game_limit_mins);
-          await updateProfile({ child_name: displayChildName });
+          void syncStoryFromSupabase();
         }
-        if (existing.parentPin) {
-          setParentPin(existing.parentPin);
+        setRememberedUser(syncedUser);
+        await saveRememberedUser(syncedUser);
+        if (syncedUser.parentPin) {
+          setParentPin(syncedUser.parentPin);
         }
         const effectiveRole: UserRole = resolvedRole === 'parent' ? 'child' : resolvedRole;
         setRole(effectiveRole);
         await saveSession({
           role: resolvedRole,
-          childName: resolvedRole === 'child' ? displayChildName : data.profile.child_name,
+          childName: resolvedRole === 'child' ? resolvedChildName : data.profile.child_name,
         });
         setEntryStage('mainApp');
         if (resolvedRole === 'parent') {
-          setPinFlowUser(existing);
-          setPinModalMode(existing.parentPin ? 'verify' : 'set_pin');
+          setPinFlowUser(syncedUser);
+          setPinModalMode(syncedUser.parentPin ? 'verify' : 'set_pin');
           setPinModalVisible(true);
         }
         setReady(true);
@@ -413,64 +417,80 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
   // without leaving the app, so no deep-link listener is needed here.
 
   const completeSignIn = useCallback(
-    (payload: Omit<RememberedUser, 'updatedAt'>) => {
+    async (payload: Omit<RememberedUser, 'updatedAt'>) => {
       const nextName = payload.name.trim() || 'Hero';
-      const remembered: RememberedUser = {
+      const cleanEmail = payload.email.trim().toLowerCase();
+      let remembered: RememberedUser = {
         ...payload,
         name: nextName,
-        email: payload.email.trim(),
+        email: cleanEmail,
         updatedAt: new Date().toISOString(),
       };
-      setRememberedUser(remembered);
-      void saveRememberedUser(remembered);
-      void saveAccountRecord(remembered);
 
-      const displayChildName = remembered.childNickname?.trim() || nextName;
+      const isNewOnboarding = signInMode === 'new' || signInMode === 'google_onboarding';
+      let displayChildName = remembered.childNickname?.trim() || nextName;
+
       if (remembered.role === 'child') {
-        setChildName(displayChildName);
-        if (remembered.email) {
-          void activateChildProfileByEmail(remembered.email, displayChildName).then((childData) => {
-            setDailyLimitMins(childData.profile.daily_game_limit_mins);
-            void syncStoryFromSupabase();
+        if (cleanEmail) {
+          const childData = await activateChildProfileByEmail(cleanEmail, displayChildName, {
+            fullName: remembered.name,
+            age: remembered.age,
+            overwriteNickname: isNewOnboarding,
           });
+          displayChildName = childData.profile.child_name || displayChildName;
+          remembered = {
+            ...remembered,
+            id: childData.profile.id,
+            name: childData.profile.full_name?.trim() || remembered.name,
+            childNickname: displayChildName,
+            age: childData.profile.age ?? remembered.age,
+          };
+          setChildName(displayChildName);
+          setDailyLimitMins(childData.profile.daily_game_limit_mins);
+          void syncStoryFromSupabase();
         } else {
-          void updateProfile({ child_name: displayChildName });
+          setChildName(displayChildName);
+          await updateProfile({ child_name: displayChildName });
         }
+        const savedRecord = await saveAccountRecord(remembered);
+        setRememberedUser(savedRecord);
+        await saveRememberedUser(savedRecord);
         setRole('child');
         setEntryStage('mainApp');
-      } else if (remembered.profileComplete && signInMode !== 'choose') {
-        // Parent sign-in just completed. A returning parent with a saved PIN
-        // goes through the normal verify gate; one without a PIN yet (the
-        // sign-in form no longer collects it) sets it right here, once.
-        if (remembered.parentPin) {
-          setParentPin(remembered.parentPin);
-          setPinFlowUser(remembered);
-          setPinModalMode('verify');
-          setRole('parent');
-          setEntryStage('mainApp');
-        } else {
-          setPinFlowUser(remembered);
-          setPinModalMode('set_pin');
-          setPinModalVisible(true);
-          setRole('parent');
-          setEntryStage('mainApp');
-        }
       } else {
-        // Returning guardian session: require PIN gate before entering Guardian Mode.
-        // A brand-new guardian has no PIN yet, so ask them to set one instead of
-        // verifying against a PIN that doesn't exist (which always read as wrong).
+        const savedRecord = await saveAccountRecord(remembered);
+        remembered = savedRecord;
+        setRememberedUser(savedRecord);
+        await saveRememberedUser(savedRecord);
         setPinFlowUser(remembered);
-        if (remembered.parentPin) {
-          setParentPin(remembered.parentPin);
-          setPinModalMode('verify');
+        if (remembered.profileComplete && signInMode !== 'choose') {
+          if (remembered.parentPin) {
+            setParentPin(remembered.parentPin);
+            setPinModalMode('verify');
+            setRole('parent');
+            setEntryStage('mainApp');
+          } else {
+            setPinModalMode('set_pin');
+            setPinModalVisible(true);
+            setRole('parent');
+            setEntryStage('mainApp');
+          }
         } else {
-          setPinModalMode('set_pin');
+          // Returning guardian session: require PIN gate before entering Guardian Mode.
+          // A brand-new guardian has no PIN yet, so ask them to set one instead of
+          // verifying against a PIN that doesn't exist.
+          if (remembered.parentPin) {
+            setParentPin(remembered.parentPin);
+            setPinModalMode('verify');
+          } else {
+            setPinModalMode('set_pin');
+          }
+          setRole('child');
+          setEntryStage('mainApp');
+          setPinModalVisible(true);
         }
-        setRole('child');
-        setEntryStage('mainApp');
-        setPinModalVisible(true);
       }
-      void saveSession({ role: remembered.role, childName: remembered.role === 'child' ? displayChildName : childName });
+      await saveSession({ role: remembered.role, childName: remembered.role === 'child' ? displayChildName : childName });
     },
     [childName, signInMode],
   );
@@ -523,7 +543,11 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
 
   const switchRememberedAccount = useCallback(() => {
     setRememberedUser(null);
+    setPairedChildren([]);
+    setSelectedChildId(null);
     void clearRememberedUser();
+    void clearSession();
+    void clearLocalUserDataOnLogout();
     void signOutSupabaseSession();
     setSignInMode('existing');
     setGooglePrefill({ name: '', email: '' });
@@ -579,7 +603,12 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
       });
       return;
     }
+    setRememberedUser(null);
+    setPairedChildren([]);
+    setSelectedChildId(null);
     void clearSession();
+    void clearRememberedUser();
+    void clearLocalUserDataOnLogout();
     void signOutSupabaseSession();
     setRole('child');
     setChildTab('dashboard');
