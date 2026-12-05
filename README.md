@@ -1,12 +1,12 @@
 # <img src="assets/readme/sword.gif" width="28" alt="" /> MainQuest <img src="assets/readme/coin.gif" width="26" alt="" />
 
-> An anti-gaming-addiction RPG companion app for secondary school students and their parents — turning daily homework into quests, focus sessions, and earned playtime.
+> An anti-gaming-addiction RPG companion app for secondary school students and their guardians — turning daily homework into quests, focus sessions, and earned playtime.
 
 ---
 
 ## <img src="assets/readme/scroll.gif" width="22" alt="" /> Project Description
 
-**MainQuest** transforms everyday study habits into a pixel-styled RPG loop while giving parents clear visibility and healthy screen-time guardrails.
+**MainQuest** transforms everyday study habits into a pixel-styled RPG loop while giving guardians clear visibility and healthy screen-time guardrails.
 
 ### <img src="assets/readme/sword.gif" width="20" alt="" /> Child View — Goal
 Motivate students to build consistent, self-directed study habits by turning schoolwork into a rewarding pixel-RPG adventure — replacing screen-time conflict with earned coins, level progression, and unlocked playtime.
@@ -18,20 +18,22 @@ Motivate students to build consistent, self-directed study habits by turning sch
 - <img src="assets/readme/present.gif" width="18" alt="" /> **Daily Check-In, Logs & Reward Store:** Monthly check-in calendar with milestone treasure chests, Adventure Log of verified quests and cleared boss stages, and a reward store to request or redeem rewards.
 - <img src="assets/readme/fire.gif" width="18" alt="" /> **Customizable Pixel Hero:** Male/female pixel avatars with unlockable outfits and switchable themes (Deep Blue & Light Pink).
 
-### <img src="assets/readme/shield.gif" width="20" alt="" /> Parent View — Goal
-Give parents stress-free visibility into each child's homework progress and daily gaming habits, shifting from strict bans to positive reinforcement through shared reward contracts and healthy screen-time limits.
+### <img src="assets/readme/shield.gif" width="20" alt="" /> Guardian View — Goal
+Give guardians stress-free visibility into each child's homework progress and daily gaming habits, shifting from strict bans to positive reinforcement through shared reward contracts and healthy screen-time limits.
 
 - <img src="assets/readme/camera.gif" width="18" alt="" /> **Multi-Child Monitoring (Gmail-Linked Sync):** Pair one or multiple children via QR code — each child's Gmail links to their own isolated profile in Supabase so quests, coins, streaks, limits, and reward requests stay cleanly separated and sync automatically.
 - <img src="assets/readme/scroll.gif" width="18" alt="" /> **Quest Review & Proof Inspection:** Filter quests by **Homework**, **Done** (with verified proof photos), and **Overdue**, inspect uploaded homework proof snapshots and AI feedback, and track upload/completion dates.
 - <img src="assets/readme/fire.gif" width="18" alt="" /> **Summary & Discipline Analytics:** 7-day and 30-day trends covering quest completion rates, daily gaming vs. limit charts, overtime days, and a discipline score.
-- <img src="assets/readme/coin.gif" width="18" alt="" /> **Custom Rewards & Per-Child Daily Limits:** Create custom playtime or real-world reward rules, approve/reject child reward requests, and configure individual daily game limits behind a 4-digit Parent PIN.
-- <img src="assets/readme/controller.gif" width="18" alt="" /> **Android Game-Time Tracking & Research Guides:** Real-time Android game usage monitoring via `UsageStatsManager`, paired with curated parent research guides.
+- <img src="assets/readme/coin.gif" width="18" alt="" /> **Custom Rewards & Per-Child Daily Limits:** Create custom playtime or real-world reward rules, approve/reject child reward requests, and configure individual daily game limits behind a 4-digit Guardian PIN.
+- <img src="assets/readme/controller.gif" width="18" alt="" /> **Android Game-Time Tracking & Research Guides:** Real-time Android game usage monitoring via `UsageStatsManager`, paired with curated guardian research guides.
 
 ---
 
 ## <img src="assets/readme/fire.gif" width="22" alt="" /> Live Demo & Downloads
 
 Both variants are built from this single repository using `EXPO_PUBLIC_APP_VARIANT` (`demo` vs `clean`) and can be installed side-by-side on the same Android device (`com.mainquest.app.demo` & `com.mainquest.app`).
+
+The **Demo** build opens directly into an isolated sample sandbox (Demo Hero + Demo Guardian with Mei and Amir, 14 days of history; no sign-in, nothing is written to Supabase) — use **Settings → Reset demo data** to restore it and **Switch to guardian/child view** to change role. The **Clean** build (and the web link) starts blank, with a **Try Demo** card on the role screen for the same sample data.
 
 | Variant | Purpose | Android APK (GitHub Release) | Expo Go Preview | QR Code |
 | :--- | :--- | :--- | :--- | :--- |
@@ -46,7 +48,7 @@ Both variants are built from this single repository using `EXPO_PUBLIC_APP_VARIA
 | :--- | :--- | :--- |
 | *Member 1* | Developed the backend infrastructure, including user sign-in authentication and Supabase database, storage, and real-time sync. | *@username* |
 | *Member 2* | Implemented all AI-powered features (ILMU AI and Gemini API integrations) and designed and built the Story Board user interface. | *@username* |
-| *Member 3* | Designed and developed the overall frontend user interface and experience across Child View and Parent View. | *@username* |
+| *Member 3* | Designed and developed the overall frontend user interface and experience across Child View and Guardian View. | *@username* |
 
 ---
 
@@ -82,17 +84,17 @@ Both variants are built from this single repository using `EXPO_PUBLIC_APP_VARIA
 > **Only an Android phone** with the MainQuest APK installed — and with **Usage Access** (plus **Camera** / **Notifications**) permission granted — can track and update real gaming time via Android `UsageStatsManager`. Non-Android devices cannot read installed game usage stats.
 
 1. **Download & Install the APK on Both Phones:**
-   - Open the app download link from the **Live Demo & Downloads** section above on both **Phone 1 (Child's Android phone)** and **Phone 2 (Parent's Android phone)** to download the MainQuest `.apk` file.
+   - Open the app download link from the **Live Demo & Downloads** section above on both **Phone 1 (Child's Android phone)** and **Phone 2 (Guardian's Android phone)** to download the MainQuest `.apk` file.
    - When your phone warns that the APK is an untrusted file, tap **"Download anyway"**, then tap the downloaded `.apk` to install MainQuest on each phone *(enable "Install unknown apps" if prompted)*.
 2. **Sign In & Grant Permissions:**
    - **Phone 1 (Child View):** Launch MainQuest, select **Child**, and sign in using the child's Gmail account. Grant **Camera** permission (for homework & QR scanning) and **Usage Access** permission when prompted so the app can track and update real gaming time.
-   - **Phone 2 (Parent View):** Launch MainQuest, select **Parent**, sign in, and set or enter your 4-digit Parent PIN.
-3. **Pair the Child and Parent Phones via QR Code:**
+   - **Phone 2 (Guardian View):** Launch MainQuest, select **Guardian**, sign in, and set or enter your 4-digit Guardian PIN.
+3. **Pair the Child and Guardian Phones via QR Code:**
    - On **Phone 1 (Child)**, open **Settings → Pairing QR** to display the child's QR code.
-   - On **Phone 2 (Parent)**, tap **Scan Child QR** on the dashboard (or open **Settings → Paired Children → QR icon**) and scan Phone 1's QR code with the camera.
-   - Once paired, the Parent phone automatically syncs the child's live homework quests, proof photos, coins, streaks, gaming time, and reward requests via Supabase.
+   - On **Phone 2 (Guardian)**, tap **Scan Child QR** on the dashboard (or open **Settings → Paired Children → QR icon**) and scan Phone 1's QR code with the camera.
+   - Once paired, the Guardian phone automatically syncs the child's live homework quests, proof photos, coins, streaks, gaming time, and reward requests via Supabase.
 4. **Monitoring Additional Children (Optional):**
-   - Install the APK on another child's Android phone, sign in using **that child's own Gmail account**, open their **Pairing QR**, and scan it from the Parent phone. Switch between children anytime using the child selector in the Parent header.
+   - Install the APK on another child's Android phone, sign in using **that child's own Gmail account**, open their **Pairing QR**, and scan it from the Guardian phone. Switch between children anytime using the child selector in the Guardian header.
 
 ---
 

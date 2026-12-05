@@ -12,7 +12,6 @@ import {
   getOrCreateAccountId,
   getPairedChildrenForParent,
   loadRememberedUser,
-  resetDemoData,
   saveAccountRecord,
   saveRememberedUser,
   unpairChildFromParent,
@@ -57,7 +56,7 @@ export function ParentDashboardScreen(props: {
   /** Which tab QrPairingModal opens on — empty states jump straight to SCAN. */
   const [qrInitialTab, setQrInitialTab] = useState<'my_qr' | 'scan'>('my_qr');
   const [parentId, setParentId] = useState('parent-local');
-  const [parentDisplayName, setParentDisplayName] = useState('Parent');
+  const [parentDisplayName, setParentDisplayName] = useState('Guardian');
   const [pairedChildren, setPairedChildren] = useState<PairedChildLink[]>([]);
   const [selectedChildId, setSelectedChildId] = useState<string | null>(liftedChildId ?? null);
 
@@ -80,7 +79,7 @@ export function ParentDashboardScreen(props: {
   const saveParentName = useCallback(async () => {
     const clean = parentNameDraft.trim();
     if (!clean) {
-      notice('INVALID NAME', 'Enter your parent name.', 'error');
+      notice('INVALID NAME', 'Enter your guardian name.', 'error');
       return;
     }
     setParentDisplayName(clean);
@@ -91,7 +90,7 @@ export function ParentDashboardScreen(props: {
       await saveAccountRecord(updated);
     }
     setEditingParentName(false);
-    notice('NAME UPDATED', `Parent name is now "${clean}".`, 'success');
+    notice('NAME UPDATED', `Guardian name is now "${clean}".`, 'success');
   }, [notice, parentNameDraft]);
 
   const refreshPairing = useCallback(async () => {
@@ -111,13 +110,6 @@ export function ParentDashboardScreen(props: {
       return list[0]?.childId ?? null;
     });
   }, [liftedChildId, onPairedChildrenChange]);
-
-  const handleResetDemoData = useCallback(async () => {
-    await resetDemoData();
-    await refreshPairing();
-    await pullToRefresh();
-    notice('DEMO DATA RESET', 'Restored all sample quests, rewards, analytics, and paired children.', 'success');
-  }, [notice, pullToRefresh, refreshPairing]);
 
   /** Child pending the UNPAIR confirmation dialog. */
   const [confirmingUnpair, setConfirmingUnpair] = useState<PairedChildLink | null>(null);
@@ -155,7 +147,7 @@ export function ParentDashboardScreen(props: {
       if (!ok) return;
       if (activeChildId === child.childId) setSelectedChildId(null);
       await refreshPairing();
-      notice('CHILD UNPAIRED', `${child.nickname} was removed from this parent account.`, 'info');
+      notice('CHILD UNPAIRED', `${child.nickname} was removed from this guardian account.`, 'info');
     },
     [activeChildId, notice, parentId, refreshPairing],
   );
@@ -229,7 +221,7 @@ export function ParentDashboardScreen(props: {
             />
           </PixelCard>
         ) : showChangePinView ? (
-          <PixelCard title="CHANGE PARENT PIN" badge="SECURITY" badgeColor={theme.primary}>
+          <PixelCard title="CHANGE GUARDIAN PIN" badge="SECURITY" badgeColor={theme.primary}>
             <Pressable
               onPress={() => {
                 setCurrentPinInput('');
@@ -278,11 +270,11 @@ export function ParentDashboardScreen(props: {
             />
           </PixelCard>
         ) : (
-          <PixelCard title="PARENT SETTINGS" badge="APP" badgeColor={theme.enchanted}>
+          <PixelCard title="GUARDIAN SETTINGS" badge="APP" badgeColor={theme.enchanted}>
             <PixelSlot>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                 <View style={{ flex: 1 }}>
-                  <Text style={hudLabelText}>PARENT PROFILE</Text>
+                  <Text style={hudLabelText}>GUARDIAN PROFILE</Text>
                   {!editingParentName ? (
                     <Text style={bodyText}>{displayName(parentDisplayName)}</Text>
                   ) : null}
@@ -294,7 +286,7 @@ export function ParentDashboardScreen(props: {
                       setEditingParentName(true);
                     }}
                     accessibilityRole="button"
-                    accessibilityLabel="Edit parent name"
+                    accessibilityLabel="Edit guardian name"
                     style={{
                       backgroundColor: theme.diamond,
                       paddingHorizontal: 10,
@@ -314,7 +306,7 @@ export function ParentDashboardScreen(props: {
                   <TextInput
                     value={parentNameDraft}
                     onChangeText={setParentNameDraft}
-                    placeholder="Enter parent name"
+                    placeholder="Enter guardian name"
                     placeholderTextColor={theme.textMuted}
                     autoCapitalize="words"
                     style={[bodyText, slotInputStyle(theme), { marginBottom: theme.spacing.xs }]}
@@ -462,9 +454,9 @@ export function ParentDashboardScreen(props: {
               )}
             </PixelSlot>
             <PixelSlot>
-              <Text style={hudLabelText}>PARENT PIN</Text>
+              <Text style={hudLabelText}>GUARDIAN PIN</Text>
               <Text style={[captionText, { color: theme.textMuted, marginTop: 2, marginBottom: theme.spacing.xs }]}>
-                4-digit PIN required when entering Parent Mode.
+                4-digit PIN required when entering Guardian Mode.
               </Text>
               <PixelButton
                 icon="shield"
@@ -477,17 +469,10 @@ export function ParentDashboardScreen(props: {
             {props.activeThemeId && props.onThemeChange ? (
               <ThemePickerSlot activeThemeId={props.activeThemeId} onThemeChange={props.onThemeChange} />
             ) : null}
-            {IS_DEMO_MODE ? (
-              <PixelButton
-                label="Reset Demo Data"
-                onPress={handleResetDemoData}
-                color={theme.enchanted}
-                style={{ marginBottom: theme.spacing.sm }}
-              />
-            ) : props.onResetDemo ? (
+            {props.onResetDemo ? (
               <PixelButton label="Reset demo data" onPress={props.onResetDemo} color={theme.diamond} />
             ) : null}
-            {onLogOut ? <PixelButton label={props.onResetDemo ? 'Exit demo' : 'Log out'} onPress={onLogOut} color={theme.danger} style={{ marginBottom: 0 }} /> : null}
+            {onLogOut ? <PixelButton label={IS_DEMO_MODE ? 'Switch to child view' : props.onResetDemo ? 'Exit demo' : 'Log out'} onPress={onLogOut} color={IS_DEMO_MODE ? theme.primary : theme.danger} style={{ marginBottom: 0 }} /> : null}
           </PixelCard>
         )
       ) : null}
@@ -692,7 +677,7 @@ export function ParentDashboardScreen(props: {
 
                       {detail?.parentTakeaways?.length ? (
                         <PixelSlot>
-                          <Text style={[hudLabelText, { color: theme.goldText, marginBottom: 4 }]}>WHAT PARENTS CAN DO</Text>
+                          <Text style={[hudLabelText, { color: theme.goldText, marginBottom: 4 }]}>WHAT GUARDIANS CAN DO</Text>
                           {detail.parentTakeaways.map((tip, idx) => (
                             <View
                               key={idx}

@@ -18,7 +18,6 @@ import {
   loadAppData,
   loadRememberedUser,
   renameChildNickname,
-  resetDemoData,
 } from '../services/storageService';
 import { IS_DEMO_MODE } from '../config/appVariant';
 import { readableInk } from '../theme/hudTheme';
@@ -67,13 +66,6 @@ export function ChildSettingsScreen({ childName, onLogOut, onResetDemo, activeTh
   useEffect(() => {
     void Promise.resolve().then(refreshPairing);
   }, [refreshPairing]);
-
-  const handleResetDemoData = useCallback(async () => {
-    const fresh = await resetDemoData();
-    onChildNameChange?.(fresh.profile.child_name);
-    await refreshPairing();
-    notice('DEMO DATA RESET', 'Restored all sample quests, rewards, analytics, and paired profiles.', 'success');
-  }, [notice, onChildNameChange, refreshPairing]);
 
   const avatarOptions: { variant: AvatarVariant; label: string }[] = [
     { variant: 'girl', label: 'GIRL' },
@@ -168,7 +160,7 @@ export function ChildSettingsScreen({ childName, onLogOut, onResetDemo, activeTh
         </PixelSlot>
         <PixelSlot>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <Text style={hudLabelText}>PAIRED PARENT STATUS</Text>
+            <Text style={hudLabelText}>PAIRED GUARDIAN STATUS</Text>
             <Pressable
               onPress={() => setQrVisible(true)}
               accessibilityRole="button"
@@ -186,7 +178,7 @@ export function ChildSettingsScreen({ childName, onLogOut, onResetDemo, activeTh
           </View>
           {pairedParents.length === 0 ? (
             <Text style={[captionText, { color: theme.textMuted, marginTop: 2 }]}>
-              Not paired yet — tap the QR icon to show your QR or scan your parent&apos;s QR.
+              Not paired yet — tap the QR icon to show your QR or scan your guardian&apos;s QR.
             </Text>
           ) : (
             pairedParents.map((p) => (
@@ -290,17 +282,14 @@ export function ChildSettingsScreen({ childName, onLogOut, onResetDemo, activeTh
             Anti-gaming-addiction companion: turn homework into quests, earn game minutes, level up.
           </Text>
         </PixelSlot>
-        {IS_DEMO_MODE ? (
-          <PixelButton
-            label="Reset Demo Data"
-            onPress={handleResetDemoData}
-            color={theme.enchanted}
-            style={{ marginBottom: theme.spacing.sm }}
-          />
-        ) : onResetDemo ? (
+        {onResetDemo ? (
           <PixelButton label="Reset demo data" onPress={onResetDemo} color={theme.diamond} />
         ) : null}
-        <PixelButton label={onResetDemo ? 'Exit demo' : 'Log out'} onPress={onLogOut} color={theme.danger} />
+        <PixelButton
+          label={IS_DEMO_MODE ? 'Switch to guardian view' : onResetDemo ? 'Exit demo' : 'Log out'}
+          onPress={onLogOut}
+          color={IS_DEMO_MODE ? theme.primary : theme.danger}
+        />
       </PixelCard>
       <QrPairingModal
         visible={qrVisible}
@@ -311,7 +300,7 @@ export function ChildSettingsScreen({ childName, onLogOut, onResetDemo, activeTh
         onClose={() => setQrVisible(false)}
         onPaired={(parentName) => {
           void refreshPairing();
-          notice('PARENT PAIRED!', `Paired with ${parentName}.`, 'success');
+          notice('GUARDIAN PAIRED!', `Paired with ${parentName}.`, 'success');
         }}
       />
       {noticeElement}

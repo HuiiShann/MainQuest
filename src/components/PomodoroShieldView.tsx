@@ -20,6 +20,7 @@ import {
   isNativeMonitorAvailable,
   openUsageAccessSettings,
 } from '../native/androidMonitor';
+import { isDemoActive } from '../services/demoMode';
 import { loadAppData, subscribeAppData } from '../services/storageService';
 import { cleanQuestTitle, compareQuestPriority } from '../services/questRules';
 import { formatGameAppName } from '../services/format';
@@ -238,6 +239,9 @@ export function PomodoroShieldView({
     };
   }, [scene, unlockedSeconds, refreshPhoneGameUsage]);
 
+  /** Real tracking on Android; sample numbers only inside the demo. Elsewhere there is nothing to show. */
+  const showPhoneUsage = isNativeMonitorAvailable() || isDemoActive();
+
   const handlePhoneGamesPress = async () => {
     if (isNativeMonitorAvailable()) {
       const granted = await hasUsagePermission();
@@ -425,18 +429,22 @@ export function PomodoroShieldView({
               <PixelSlot style={{ flex: 1, marginBottom: 0 }}>
                 <Text style={hudLabelText}>PHONE GAMES TODAY</Text>
                 <Text style={[hudValueText, { color: theme.primary, fontSize: 24, lineHeight: 30, marginTop: 4 }]}>
-                  {todayGameMinutes != null ? `${todayGameMinutes}m` : '…'}
+                  {!showPhoneUsage ? '—' : todayGameMinutes != null ? `${todayGameMinutes}m` : '…'}
                 </Text>
                 <Text style={[captionText, { color: theme.primary, marginTop: 4 }]} numberOfLines={2}>
-                  {isNativeMonitorAvailable() && !usagePermissionGranted
-                    ? 'Allow usage access'
-                    : 'Tap to sync'}
+                  {isNativeMonitorAvailable()
+                    ? usagePermissionGranted
+                      ? 'Tap to sync'
+                      : 'Allow usage access'
+                    : isDemoActive()
+                      ? 'Sample data'
+                      : 'Android app only'}
                 </Text>
               </PixelSlot>
             </Pressable>
           </View>
 
-          {todayGameLogs.length > 0 ? (
+          {showPhoneUsage && todayGameLogs.length > 0 ? (
             <PixelSlot style={{ marginBottom: theme.spacing.sm }}>
               <Text style={[hudLabelText, { marginBottom: 2 }]}>
                 {isNativeMonitorAvailable() ? 'RECENT GAME APPS' : 'SAMPLE GAME APPS'}

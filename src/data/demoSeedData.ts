@@ -479,7 +479,7 @@ export function buildDemoExtraChildRecords() {
       link: {
         childId: DEMO_CHILD_MEI_ID,
         nickname: 'mei_ling',
-        level: 4,
+        level: 2,
         coins: 190,
         streakDays: 7,
         pairedAt: daysAgoIso(9),
@@ -491,7 +491,7 @@ export function buildDemoExtraChildRecords() {
         dailyLimitMins: 45,
         avatarGender: 'girl' as const,
         equippedOutfit: 'wizard',
-        stats: { level: 4, coins: 190, streakDays: 7, xpBonus: 80 },
+        stats: { level: 2, coins: 190, streakDays: 7, xpBonus: 80 },
         quests: [
           {
             id: 'mei-q1',
@@ -608,7 +608,7 @@ export function buildDemoExtraChildRecords() {
         dailyLimitMins: 30,
         avatarGender: 'boy' as const,
         equippedOutfit: 'knight',
-        stats: { level: 2, coins: 95, streakDays: 3, xpBonus: 40 },
+        stats: { level: 2, coins: 95, streakDays: 3, xpBonus: 80 },
         quests: [
           {
             id: 'amir-q1',

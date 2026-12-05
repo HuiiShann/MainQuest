@@ -10,7 +10,7 @@
 export const DEMO_HERO_ID = '00000000-0000-4000-8000-0000000000d1';
 export const DEMO_PARENT_ID = '00000000-0000-4000-8000-0000000000d2';
 export const DEMO_HERO_NAME = 'Demo Hero';
-export const DEMO_PARENT_NAME = 'Demo Parent';
+export const DEMO_PARENT_NAME = 'Demo Guardian';
 
 let demoActive = false;
 

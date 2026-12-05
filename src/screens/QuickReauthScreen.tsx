@@ -42,7 +42,7 @@ export function QuickReauthScreen({
         <PixelCard
           icon={isChild ? 'pixel_monster' : 'shield'}
           title="WELCOME BACK"
-          badge={isChild ? 'CHILD' : 'PARENT'}
+          badge={isChild ? 'CHILD' : 'GUARDIAN'}
           badgeColor={accent}
         >
           <PixelSlot>

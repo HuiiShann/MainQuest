@@ -85,7 +85,7 @@ export function QrPairingModal({
     if (parsed.role !== expectedTargetRole) {
       setScanError(
         expectedTargetRole === 'parent'
-          ? 'Please scan a Parent QR code.'
+          ? 'Please scan a Guardian QR code.'
           : 'Please scan a Child QR code.',
       );
       return;
@@ -180,7 +180,7 @@ export function QrPairingModal({
         <PixelCard
           icon="shield"
           title="QR FAMILY PAIRING"
-          badge={role === 'child' ? 'CHILD' : 'PARENT'}
+          badge={role === 'child' ? 'CHILD' : 'GUARDIAN'}
           badgeColor={role === 'child' ? theme.emerald : theme.enchanted}
           style={{ marginBottom: 0 }}
         >
@@ -222,12 +222,12 @@ export function QrPairingModal({
             <PixelSlot>
               <Text style={[hudTitleText, { fontSize: theme.typography.body, marginBottom: 4 }]}>
                 {expectedTargetRole === 'parent'
-                  ? `Pair with Parent "${scannedTarget.nicknameOrName}"?`
+                  ? `Pair with Guardian "${scannedTarget.nicknameOrName}"?`
                   : `Pair with Child "${scannedTarget.nicknameOrName}"?`}
               </Text>
               <Text style={[captionText, { color: theme.textSecondary, marginBottom: theme.spacing.sm }]}>
                 {expectedTargetRole === 'parent'
-                  ? 'Is this your parent? Confirm to link your accounts.'
+                  ? 'Is this your guardian? Confirm to link your accounts.'
                   : 'Is this your child? Confirm to link and monitor their progress.'}
               </Text>
               <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -255,11 +255,11 @@ export function QrPairingModal({
                 <QRCode value={myQrValue} size={176} backgroundColor="#FFFFFF" color="#04132B" />
               </View>
               <Text style={[hudLabelText, { color: theme.goldText, marginTop: 4 }]}>
-                {role === 'child' ? `HERO: ${displayName}` : `PARENT: ${displayName}`}
+                {role === 'child' ? `HERO: ${displayName}` : `GUARDIAN: ${displayName}`}
               </Text>
               <Text style={[captionText, { color: theme.textSecondary, textAlign: 'center', marginTop: 4 }]}>
                 {role === 'child'
-                  ? 'Let your parent scan this QR code to pair with your account.'
+                  ? 'Let your guardian scan this QR code to pair with your account.'
                   : 'Let your child scan this QR code to pair with your account.'}
               </Text>
             </PixelSlot>

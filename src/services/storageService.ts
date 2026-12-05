@@ -1594,7 +1594,7 @@ export interface ChildDataRecord {
 
 async function loadChildDataMap(): Promise<Record<string, ChildDataRecord>> {
   try {
-    const raw = await AsyncStorage.getItem(CHILD_DATA_KEY);
+    const raw = await AsyncStorage.getItem(demoScopedKey(CHILD_DATA_KEY));
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<ChildDataRecord>[];
       const out: Record<string, ChildDataRecord> = {};
@@ -1630,7 +1630,7 @@ async function loadChildDataMap(): Promise<Record<string, ChildDataRecord>> {
 
 async function saveChildDataMap(map: Record<string, ChildDataRecord>): Promise<void> {
   try {
-    await AsyncStorage.setItem(CHILD_DATA_KEY, JSON.stringify(Object.values(map)));
+    await AsyncStorage.setItem(demoScopedKey(CHILD_DATA_KEY), JSON.stringify(Object.values(map)));
   } catch {
     // storage unavailable — per-child dashboard just won't persist
   }
@@ -2618,6 +2618,7 @@ export async function startDemoSession(): Promise<AppData> {
   const data = buildLegacyDemoAppData(defaultArticles());
   await AsyncStorage.setItem(storageKeyForProfile(DEMO_HERO_ID), JSON.stringify(data));
   const now = new Date().toISOString();
+  const extras = buildDemoExtraChildRecords();
   const store: QrLinksStore = {
     childrenByParent: {
       [DEMO_PARENT_ID]: [
@@ -2629,6 +2630,7 @@ export async function startDemoSession(): Promise<AppData> {
           streakDays: data.profile.streak_days,
           pairedAt: now,
         },
+        ...extras.map((e) => e.link),
       ],
     },
     parentsByChild: {
@@ -2636,6 +2638,7 @@ export async function startDemoSession(): Promise<AppData> {
     },
   };
   await AsyncStorage.setItem(demoScopedKey(QR_LINKS_KEY), JSON.stringify(store));
+  await AsyncStorage.setItem(demoScopedKey(CHILD_DATA_KEY), JSON.stringify(extras.map((e) => e.record)));
   cache = data;
   notifyAppDataChanged();
   return data;

@@ -53,8 +53,8 @@ export function RolePinModal({
   expectedPin,
   onCancel,
   onSuccess,
-  title = 'PARENT AUTHORIZATION',
-  prompt = 'ENTER 4-DIGIT PARENT PIN',
+  title = 'GUARDIAN AUTHORIZATION',
+  prompt = 'ENTER 4-DIGIT GUARDIAN PIN',
   mode = 'verify',
   parentEmail,
 }: RolePinModalProps) {
@@ -194,7 +194,7 @@ export function RolePinModal({
     if (resetBusy) return;
     const email = resetEmail.trim().toLowerCase();
     if (!EMAIL_RE.test(email)) {
-      setError('ENTER THE GMAIL OF YOUR PARENT ACCOUNT');
+      setError('ENTER THE GMAIL OF YOUR GUARDIAN ACCOUNT');
       return;
     }
     setResetBusy(true);
@@ -256,7 +256,7 @@ export function RolePinModal({
           >
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
               <PixelIcon name="shield" size={16} style={{ marginRight: theme.spacing.sm }} />
-              <Text style={hudTitleText}>RESET PARENT PIN</Text>
+              <Text style={hudTitleText}>RESET GUARDIAN PIN</Text>
             </View>
             <Text style={[hudLabelText, { marginTop: theme.spacing.xs, marginBottom: theme.spacing.md }]}>
               ENTER THE VERIFICATION PIN SENT TO {resetEmail.toUpperCase()}
@@ -476,7 +476,7 @@ export function RolePinModal({
                 <TextInput
                   value={resetEmail}
                   onChangeText={setResetEmail}
-                  placeholder="Your parent Gmail (e.g. parent@gmail.com)"
+                  placeholder="Your guardian Gmail (e.g. parent@gmail.com)"
                   placeholderTextColor={theme.textMuted}
                   keyboardType="email-address"
                   autoCapitalize="none"
@@ -499,7 +499,7 @@ export function RolePinModal({
               <Pressable
                 onPress={() => void startOtpReset()}
                 accessibilityRole="button"
-                accessibilityLabel="Reset parent PIN via Gmail OTP"
+                accessibilityLabel="Reset guardian PIN via Gmail OTP"
                 style={{ alignItems: 'center', paddingVertical: 6 }}
               >
                 <Text style={[hudLabelText, { color: theme.primary, fontSize: 11 }]}>

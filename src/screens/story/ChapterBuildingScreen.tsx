@@ -818,6 +818,27 @@ export function ChapterBuildingScreen({
                 <Text style={{ fontFamily: fonts.px, fontSize: 11, color: C.timberDeep, textAlign: 'center', marginTop: 6, marginBottom: 8 }}>
                   ✅ Scroll studied! Find the next one, or fight the boss when all are done.
                 </Text>
+                <Pressable
+                  onPress={closeScroll}
+                  accessibilityRole="button"
+                  accessibilityLabel="Close scroll"
+                  style={({ pressed }) => ({
+                    alignSelf: 'center',
+                    marginTop: 4,
+                    marginBottom: 6,
+                    paddingHorizontal: 22,
+                    paddingVertical: 10,
+                    backgroundColor: C.goldActive,
+                    borderWidth: 3,
+                    borderColor: C.umberOutline,
+                    opacity: pressed ? 0.8 : 1,
+                    transform: [{ scale: pressed ? 0.96 : 1 }],
+                  })}
+                >
+                  <Text style={{ fontFamily: fonts.px, fontSize: 13, fontWeight: '700', color: C.signText, letterSpacing: 1 }}>
+                    BACK TO MAP
+                  </Text>
+                </Pressable>
               </ScrollView>
             </View>
           ) : null}

@@ -181,7 +181,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
     if (result?.should_lock) {
       // Android: bring MainQuest to the front (best effort). Everywhere: say so in-app.
       if (isNativeMonitorAvailable()) void triggerOvertimeLockOverlay(childName);
-      notice("TIME'S UP", "You've used your game time. Finish more quests to earn more — your parent can see today's usage.", 'info');
+      notice("TIME'S UP", "You've used your game time. Finish more quests to earn more — your guardian can see today's usage.", 'info');
     }
   }, [childName, notice, refresh]);
 
@@ -557,7 +557,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
       // fails — tell the child instead of silently leaving the parent without a photo.
       const uploadNote = /^https?:/i.test(proofUrl)
         ? ''
-        : '\n\nHeads up: your photo could not be uploaded, so your parent may not be able to see it.';
+        : '\n\nHeads up: your photo could not be uploaded, so your guardian may not be able to see it.';
       await updateQuest(quest.id, {
         status: verdict.verified ? 'verified' : 'rejected',
         proof_image_url: proofUrl,
