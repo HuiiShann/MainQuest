@@ -4,8 +4,11 @@ import { Image, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, ScrollV
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   Inter_400Regular,
+  Inter_400Regular_Italic,
   Inter_500Medium,
   Inter_600SemiBold,
+  Inter_700Bold,
+  Inter_700Bold_Italic,
 } from '@expo-google-fonts/inter';
 import {
   ChakraPetch_500Medium,
@@ -124,8 +127,11 @@ export default function App() {
     ChakraPetch_600SemiBold,
     ChakraPetch_700Bold,
     Inter_400Regular,
+    Inter_400Regular_Italic,
     Inter_500Medium,
     Inter_600SemiBold,
+    Inter_700Bold,
+    Inter_700Bold_Italic,
   });
 
   useEffect(() => {
