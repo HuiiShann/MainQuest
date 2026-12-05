@@ -1,12 +1,13 @@
 /**
- * storyService — local-first persistence for Story mode maps.
- * Kept separate from the main AppData storage key so the story feature can
- * evolve without touching the quest/profile schema. AsyncStorage only (no
- * Supabase mirroring yet) — fully offline-capable.
+ * storyService — local-first persistence + Gmail-linked Supabase cloud sync for
+ * Story mode maps. Writes persist immediately to AsyncStorage (100% offline
+ * capable) and mirror to the `story_maps` table keyed by the child's Gmail
+ * `profile_id` so maps, chapters, study notes, and cleared bosses follow the
+ * child to any new phone.
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { scopedKey } from '../config/appVariant';
+import { IS_DEMO_MODE, scopedKey } from '../config/appVariant';
 import {
   BOSS_REWARD_COINS,
   BOSS_REWARD_MINS,
@@ -17,10 +18,14 @@ import {
   SubjectMap,
 } from '../types/story';
 import { cleanNoteText } from '../utils/cleanNoteText';
-import { profileScopedKey } from './demoMode';
+import { getProfileScope, isDemoActive, profileScopedKey } from './demoMode';
+import { getSupabaseClient, loadAppData, logSupabaseError } from './storageService';
 
 export const STORY_KEY = scopedKey('mainquest_story_data_v1');
+const STORY_UPDATED_AT_KEY = scopedKey('mainquest_story_updated_at_v1');
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const storyListeners = new Set<() => void>();
+const cloudSyncInFlight = new Set<string>();
 
 /** Subscribe to Story data changes (e.g. when a chapter boss is defeated). */
 export function subscribeStoryData(listener: () => void): () => void {
@@ -155,24 +160,155 @@ function sanitizeStoryData(data: StoryData): StoryData {
   return data;
 }
 
-export async function loadStoryData(): Promise<StoryData> {
+async function resolveCloudProfileId(): Promise<string | null> {
+  if (IS_DEMO_MODE || isDemoActive()) return null;
+  const scoped = getProfileScope();
+  if (scoped && UUID_RE.test(scoped)) return scoped;
   try {
-    const raw = await AsyncStorage.getItem(profileScopedKey(STORY_KEY));
+    const appData = await loadAppData();
+    const id = appData.profile.id;
+    return id && UUID_RE.test(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+function hasUploadedStoryContent(data: StoryData): boolean {
+  return (data.maps ?? []).some(
+    (m) => (m.chapters ?? []).some((c) => c.subChapters.length > 0 || (c.quiz?.length ?? 0) > 0),
+  ) || (data.clearedBosses?.length ?? 0) > 0;
+}
+
+async function mirrorStoryToSupabase(data: StoryData, updatedAt: string): Promise<void> {
+  const supabase = getSupabaseClient();
+  if (!supabase || IS_DEMO_MODE || isDemoActive()) return;
+  const profileId = await resolveCloudProfileId();
+  if (!profileId) return;
+  try {
+    const { error } = await supabase
+      .from('story_maps')
+      .upsert({ profile_id: profileId, data, updated_at: updatedAt }, { onConflict: 'profile_id' });
+    if (error) logSupabaseError('story:upsert', error);
+  } catch (err) {
+    logSupabaseError('story:upsert', err);
+  }
+}
+
+async function fetchStoryRowFromSupabase(profileId: string): Promise<{ data: StoryData; updatedAt: string } | null> {
+  const supabase = getSupabaseClient();
+  if (!supabase || IS_DEMO_MODE || isDemoActive()) return null;
+  try {
+    const { data: row, error } = await supabase
+      .from('story_maps')
+      .select('data, updated_at')
+      .eq('profile_id', profileId)
+      .maybeSingle();
+    if (error) {
+      logSupabaseError('story:fetch', error);
+      return null;
+    }
+    const cloudData = row?.data as StoryData | undefined;
+    if (cloudData && Array.isArray(cloudData.maps)) {
+      return {
+        data: sanitizeStoryData(cloudData),
+        updatedAt: typeof row?.updated_at === 'string' ? row.updated_at : new Date().toISOString(),
+      };
+    }
+  } catch (err) {
+    logSupabaseError('story:fetch', err);
+  }
+  return null;
+}
+
+/**
+ * Pull this Gmail profile's Story Board maps from Supabase and update local
+ * cache if the cloud snapshot is newer (or if local has no uploaded chapters yet).
+ */
+export async function syncStoryFromSupabase(): Promise<StoryData | null> {
+  const profileId = await resolveCloudProfileId();
+  if (!profileId) return null;
+  if (cloudSyncInFlight.has(profileId)) return null;
+  cloudSyncInFlight.add(profileId);
+  try {
+    const cloud = await fetchStoryRowFromSupabase(profileId);
+    const localKey = profileScopedKey(STORY_KEY);
+    const localTsKey = profileScopedKey(STORY_UPDATED_AT_KEY);
+    const [rawLocal, localUpdatedAt] = await Promise.all([
+      AsyncStorage.getItem(localKey),
+      AsyncStorage.getItem(localTsKey),
+    ]);
+    const localData = rawLocal ? sanitizeStoryData(JSON.parse(rawLocal) as StoryData) : null;
+
+    if (!cloud) {
+      // No cloud row yet: push any existing local Story content up to Supabase.
+      if (localData && hasUploadedStoryContent(localData)) {
+        const ts = localUpdatedAt || new Date().toISOString();
+        void mirrorStoryToSupabase(localData, ts);
+      }
+      return localData;
+    }
+
+    const localHasContent = localData ? hasUploadedStoryContent(localData) : false;
+    const cloudHasContent = hasUploadedStoryContent(cloud.data);
+    const cloudIsNewer = !localUpdatedAt || cloud.updatedAt > localUpdatedAt;
+
+    if (!localData || (cloudHasContent && (!localHasContent || cloudIsNewer)) || (!localHasContent && cloudIsNewer)) {
+      await AsyncStorage.setItem(localKey, JSON.stringify(cloud.data));
+      await AsyncStorage.setItem(localTsKey, cloud.updatedAt);
+      storyListeners.forEach((fn) => fn());
+      return cloud.data;
+    }
+
+    // Local is newer with real content — mirror local up to cloud.
+    if (localHasContent && localUpdatedAt && localUpdatedAt > cloud.updatedAt) {
+      void mirrorStoryToSupabase(localData, localUpdatedAt);
+    }
+    return localData;
+  } catch {
+    return null;
+  } finally {
+    cloudSyncInFlight.delete(profileId);
+  }
+}
+
+export async function loadStoryData(): Promise<StoryData> {
+  const localKey = profileScopedKey(STORY_KEY);
+  try {
+    const raw = await AsyncStorage.getItem(localKey);
     if (raw) {
       const parsed = JSON.parse(raw) as StoryData;
-      if (Array.isArray(parsed.maps)) return sanitizeStoryData(parsed);
+      if (Array.isArray(parsed.maps)) {
+        // Background cloud sync so maps created on another phone appear automatically.
+        void syncStoryFromSupabase();
+        return sanitizeStoryData(parsed);
+      }
     }
   } catch {
-    // corrupted — fall through to defaults
+    // corrupted — fall through to cloud/defaults
   }
+
+  // First time opening Story on this device for this Gmail: pull from Supabase first.
+  const profileId = await resolveCloudProfileId();
+  if (profileId) {
+    const cloud = await fetchStoryRowFromSupabase(profileId);
+    if (cloud) {
+      await AsyncStorage.setItem(localKey, JSON.stringify(cloud.data));
+      await AsyncStorage.setItem(profileScopedKey(STORY_UPDATED_AT_KEY), cloud.updatedAt);
+      return cloud.data;
+    }
+  }
+
   const seeded = defaultStoryData();
-  await AsyncStorage.setItem(profileScopedKey(STORY_KEY), JSON.stringify(seeded));
+  await AsyncStorage.setItem(localKey, JSON.stringify(seeded));
   return seeded;
 }
 
 async function saveStoryData(data: StoryData): Promise<void> {
+  const updatedAt = new Date().toISOString();
   await AsyncStorage.setItem(profileScopedKey(STORY_KEY), JSON.stringify(data));
+  await AsyncStorage.setItem(profileScopedKey(STORY_UPDATED_AT_KEY), updatedAt);
   storyListeners.forEach((fn) => fn());
+  void mirrorStoryToSupabase(data, updatedAt);
 }
 
 async function mutateMaps(

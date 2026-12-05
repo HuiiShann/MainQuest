@@ -31,6 +31,9 @@ function addUsageStatsPermissions(androidManifest) {
     {
       $: { 'android:name': 'android.permission.PACKAGE_USAGE_STATS', 'tools:ignore': 'ProtectedPermissions' },
     },
+    {
+      $: { 'android:name': 'android.permission.QUERY_ALL_PACKAGES', 'tools:ignore': 'QueryAllPackagesPermission' },
+    },
     { $: { 'android:name': 'android.permission.SYSTEM_ALERT_WINDOW' } },
     { $: { 'android:name': 'android.permission.ACCESS_NOTIFICATION_POLICY' } },
     { $: { 'android:name': 'android.permission.POST_NOTIFICATIONS' } },
@@ -47,6 +50,30 @@ function addUsageStatsPermissions(androidManifest) {
     }
   }
   manifest.manifest['uses-permission'] = permissions;
+
+  // Ensure Android 11+ (API 30+) package visibility for all installed launcher apps
+  // so PackageManager can resolve real display names and CATEGORY_GAME metadata.
+  const queries = manifest.manifest.queries ?? [];
+  const hasLauncherQuery = queries.some(
+    (q) =>
+      Array.isArray(q.intent) &&
+      q.intent.some(
+        (i) =>
+          Array.isArray(i.action) &&
+          i.action.some((a) => a.$ && a.$['android:name'] === 'android.intent.action.MAIN'),
+      ),
+  );
+  if (!hasLauncherQuery) {
+    queries.push({
+      intent: [
+        {
+          action: [{ $: { 'android:name': 'android.intent.action.MAIN' } }],
+          category: [{ $: { 'android:name': 'android.intent.category.LAUNCHER' } }],
+        },
+      ],
+    });
+    manifest.manifest.queries = queries;
+  }
   return manifest;
 }
 
@@ -82,27 +109,103 @@ class UsageStatsModule(reactContext: ReactApplicationContext) :
     const val LIVE_TIMER_CHANNEL_ID = "mainquest_live_timer"
     const val LIVE_TIMER_NOTIFICATION_ID = 4201
 
-    // Popular mobile games (mostly SEA-region favorites) that may not carry
-    // ApplicationInfo.CATEGORY_GAME metadata.
-    val KNOWN_GAME_PACKAGES = setOf(
-      "com.roblox.client",
-      "com.mobile.legends",
-      "com.mojang.minecraftpe",
-      "com.supercell.clashofclans",
-      "com.supercell.clashroyale",
-      "com.supercell.brawlstars",
-      "com.miHoYo.GenshinImpact",
-      "com.HoYoverse.hkrpgoversea",
-      "com.tencent.ig",
-      "com.garena.game.codm",
-      "com.dts.freefireth",
-      "com.riotgames.league.wildrift",
-      "com.kiloo.subwaysurf",
-      "com.miniclip.eightballpool",
-      "com.outfit7.mytalkingtomfree",
-      "com.tencent.mobileqq",
-      "jp.pokemon.pokemonunite",
-      "com.nintendo.zara"
+    // Popular multiplayer & single-player games with clean fallback display names
+    // in case an OEM hides or mangles PackageManager labels.
+    val KNOWN_GAME_LABELS = mapOf(
+      // Multiplayer / online games
+      "com.roblox.client" to "Roblox",
+      "com.mobile.legends" to "Mobile Legends: Bang Bang",
+      "com.mojang.minecraftpe" to "Minecraft",
+      "com.supercell.clashofclans" to "Clash of Clans",
+      "com.supercell.clashroyale" to "Clash Royale",
+      "com.supercell.brawlstars" to "Brawl Stars",
+      "com.supercell.hayday" to "Hay Day",
+      "com.supercell.boombeach" to "Boom Beach",
+      "com.supercell.squad" to "Squad Busters",
+      "com.miHoYo.GenshinImpact" to "Genshin Impact",
+      "com.HoYoverse.hkrpgoversea" to "Honkai: Star Rail",
+      "com.HoYoverse.Nap" to "Zenless Zone Zero",
+      "com.tencent.ig" to "PUBG Mobile",
+      "com.pubg.imobile" to "Battlegrounds Mobile India",
+      "com.rekoo.pubgm" to "PUBG Mobile",
+      "com.garena.game.codm" to "Call of Duty: Mobile",
+      "com.activision.callofduty.shooter" to "Call of Duty: Mobile",
+      "com.dts.freefireth" to "Free Fire",
+      "com.dts.freefiremax" to "Free Fire MAX",
+      "com.riotgames.league.wildrift" to "League of Legends: Wild Rift",
+      "com.levelinfinite.sgameGlobal" to "Honor of Kings",
+      "com.garena.game.kgvn" to "Arena of Valor",
+      "com.ngame.allstar.eu" to "Arena of Valor",
+      "jp.pokemon.pokemonunite" to "Pokemon UNITE",
+      "com.nianticlabs.pokemongo" to "Pokemon GO",
+      "com.innersloth.spacemafia" to "Among Us",
+      "com.kitkagames.fallbuddies" to "Stumble Guys",
+      "com.miniclip.eightballpool" to "8 Ball Pool",
+      "com.ea.gp.fifamobile" to "EA SPORTS FC Mobile",
+      "jp.konami.pesam" to "eFootball",
+      "com.gameloft.android.ANMP.GloftA9HM" to "Asphalt Legends Unite",
+      "com.chess" to "Chess",
+      "com.ludo.king" to "Ludo King",
+      "com.netease.idv.googleplay" to "Identity V",
+      "com.netease.partyglobal" to "Eggy Party",
+      "com.nintendo.zara" to "Super Mario Run",
+      // Single-player / casual / puzzle / arcade games
+      "com.king.candycrushsaga" to "Candy Crush Saga",
+      "com.king.candycrushsodasaga" to "Candy Crush Soda Saga",
+      "com.king.candycrushfriends" to "Candy Crush Friends Saga",
+      "com.king.candycrushjellysaga" to "Candy Crush Jelly Saga",
+      "com.king.farmheroessaga" to "Farm Heroes Saga",
+      "com.king.petrescuesaga" to "Pet Rescue Saga",
+      "com.block.juggle" to "Block Blast!",
+      "com.dreamgames.royalmatch" to "Royal Match",
+      "com.kiloo.subwaysurf" to "Subway Surfers",
+      "com.imangi.templerun" to "Temple Run",
+      "com.imangi.templerun2" to "Temple Run 2",
+      "com.ea.game.pvzfree_row" to "Plants vs. Zombies",
+      "com.ea.game.pvz2_row" to "Plants vs. Zombies 2",
+      "com.robtopx.geometryjump" to "Geometry Dash",
+      "com.robtopx.geometryjumplite" to "Geometry Dash Lite",
+      "com.rovio.baba" to "Angry Birds 2",
+      "com.rovio.angrybirds" to "Angry Birds",
+      "com.fingersoft.hillclimb" to "Hill Climb Racing",
+      "com.fingersoft.hcr2" to "Hill Climb Racing 2",
+      "com.halfbrick.fruitninjafree" to "Fruit Ninja",
+      "com.halfbrick.jetpackjoyride" to "Jetpack Joyride",
+      "com.zeptolab.ctr.ads" to "Cut the Rope",
+      "com.playrix.homescapes" to "Homescapes",
+      "com.playrix.gardenscapes" to "Gardenscapes",
+      "com.playrix.township" to "Township",
+      "com.outfit7.mytalkingtomfree" to "My Talking Tom",
+      "com.outfit7.mytalkingtom2" to "My Talking Tom 2",
+      "com.outfit7.mytalkingangelafree" to "My Talking Angela",
+      "me.pou.app" to "Pou",
+      "com.tripledot.woodoku" to "Woodoku",
+      "com.yodo1.crossyroad" to "Crossy Road",
+      "com.nekki.shadowfight" to "Shadow Fight 2",
+      "com.noodlecake.altosodyssey" to "Alto's Odyssey",
+      "com.ustwo.monumentvalley" to "Monument Valley",
+      "com.ninjakiwi.bloonstd6" to "Bloons TD 6",
+      "com.and.games505.TerrariaPaid" to "Terraria",
+      "com.chucklefish.stardewvalley" to "Stardew Valley",
+      "air.com.lunime.gachalife" to "Gacha Life",
+      "air.com.lunime.gachaclub" to "Gacha Club",
+      "com.sega.sonicdash" to "Sonic Dash",
+      "com.fgol.HungrySharkEvolution" to "Hungry Shark Evolution"
+    )
+
+    val KNOWN_GAME_PACKAGES = KNOWN_GAME_LABELS.keys
+
+    // Never treat Android system UI / launchers as games.
+    val EXCLUDED_PREFIXES = listOf(
+      "com.android.",
+      "com.google.android.gms",
+      "com.google.android.gsf",
+      "com.sec.android.",
+      "com.miui.",
+      "com.oppo.launcher",
+      "com.coloros.",
+      "com.vivo.",
+      "com.huawei.android.launcher"
     )
   }
 
@@ -185,8 +288,9 @@ class UsageStatsModule(reactContext: ReactApplicationContext) :
           // MOVE_TO_FOREGROUND on API < 29 — same constant value.
           foregroundSince[pkg] = event.timeStamp
         }
-        android.app.usage.UsageEvents.Event.ACTIVITY_PAUSED -> {
-          // MOVE_TO_BACKGROUND on API < 29.
+        android.app.usage.UsageEvents.Event.ACTIVITY_PAUSED,
+        android.app.usage.UsageEvents.Event.ACTIVITY_STOPPED -> {
+          // MOVE_TO_BACKGROUND on API < 29 + ACTIVITY_STOPPED on API 29+.
           val since = foregroundSince.remove(pkg)
           if (since != null && event.timeStamp > since) {
             totalMillis[pkg] = (totalMillis[pkg] ?: 0L) + (event.timeStamp - since)
@@ -199,39 +303,67 @@ class UsageStatsModule(reactContext: ReactApplicationContext) :
       if (now > since) totalMillis[pkg] = (totalMillis[pkg] ?: 0L) + (now - since)
     }
 
-    // Keep only games.
+    // Keep only games (both multiplayer and single-player).
     return totalMillis.filterKeys { isGamePackage(it) }
   }
 
   private fun isGamePackage(pkg: String): Boolean {
     if (pkg == reactApplicationContext.packageName) return false // never count MainQuest itself
+    if (pkg == "android" || EXCLUDED_PREFIXES.any { pkg.startsWith(it) }) return false
     if (pkg in KNOWN_GAME_PACKAGES) return true
     return try {
       val info: ApplicationInfo? = reactApplicationContext.packageManager.getApplicationInfo(pkg, 0)
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        info?.category == ApplicationInfo.CATEGORY_GAME
-      } else {
-        false
-      }
+      if (info == null) return false
+      val isCategoryGame =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && info.category == ApplicationInfo.CATEGORY_GAME
+      @Suppress("DEPRECATION")
+      val isLegacyFlagGame = (info.flags and ApplicationInfo.FLAG_IS_GAME) != 0
+      isCategoryGame || isLegacyFlagGame
     } catch (e: android.content.pm.PackageManager.NameNotFoundException) {
       false
     }
   }
 
-  private fun appLabelFor(pkg: String): String =
+  private fun looksLikePackageId(text: String): Boolean =
+    !text.contains(' ') && text.contains('.') && text.matches(Regex("""^[a-zA-Z0-9_]+(\\.[a-zA-Z0-9_]+)+$"""))
+
+  private fun humanizePackageName(pkg: String): String {
+    val segments = pkg.split('.').filter { it.isNotBlank() }
+    val raw = segments.lastOrNull() ?: pkg
+    val cleaned = raw
+      .replace(Regex("""[^a-zA-Z0-9]+"""), " ")
+      .replace(Regex("""([a-z])([A-Z])"""), "$1 $2")
+      .trim()
+    if (cleaned.isEmpty()) return pkg
+    return cleaned.split(Regex("""\\s+""")).joinToString(" ") { word ->
+      word.replaceFirstChar { ch -> if (ch.isLowerCase()) ch.titlecase() else ch.toString() }
+    }
+  }
+
+  private fun appLabelFor(pkg: String): String {
     try {
       val info = reactApplicationContext.packageManager.getApplicationInfo(pkg, 0)
-      reactApplicationContext.packageManager.getApplicationLabel(info).toString()
-    } catch (e: android.content.pm.PackageManager.NameNotFoundException) {
-      pkg
+      val rawLabel = reactApplicationContext.packageManager.getApplicationLabel(info)?.toString() ?: ""
+      val cleanLabel = rawLabel
+        .replace(Regex("""[\\p{Cntrl}\\uFFFD\\u200B-\\u200F\\uFEFF]"""), "")
+        .replace(Regex("""\\s+"""), " ")
+        .trim()
+      if (cleanLabel.isNotEmpty() && cleanLabel != pkg && !looksLikePackageId(cleanLabel)) {
+        return cleanLabel
+      }
+    } catch (_: Exception) {
+      // Fall back to known map / humanized package name below.
     }
+    return KNOWN_GAME_LABELS[pkg] ?: humanizePackageName(pkg)
+  }
 
   /** Total minutes of game usage today. */
   @ReactMethod
   fun getTodayGameMinutes(promise: Promise) {
     try {
       val total = computeTodayGameUsage().values.sum()
-      promise.resolve((total / 60000L).toInt())
+      val mins = if (total >= 30_000L) maxOf(1, ((total + 30_000L) / 60_000L).toInt()) else 0
+      promise.resolve(mins)
     } catch (e: Exception) {
       promise.reject("USAGE_STATS_ERROR", e)
     }
@@ -245,7 +377,7 @@ class UsageStatsModule(reactContext: ReactApplicationContext) :
       val logs = Arguments.createArray()
       var totalMinutes = 0
       for ((pkg, millis) in usage.entries.sortedByDescending { it.value }) {
-        val minutes = (millis / 60000L).toInt()
+        val minutes = if (millis >= 30_000L) maxOf(1, ((millis + 30_000L) / 60_000L).toInt()) else 0
         if (minutes <= 0) continue
         totalMinutes += minutes
         val log: WritableMap = Arguments.createMap().apply {

@@ -4,6 +4,7 @@
  */
 
 import { NativeModules, Platform, Alert } from 'react-native';
+import { formatGameAppName } from '../services/format';
 
 export interface MockGameUsage {
   app_package: string;
@@ -80,7 +81,10 @@ export async function getTodayGameLogs(dailyLimitMins = 60): Promise<MockGameUsa
   if (isNativeMonitorAvailable() && UsageStatsModule?.getTodayGameLogs) {
     try {
       const res = await UsageStatsModule.getTodayGameLogs();
-      return res.logs;
+      return res.logs.map((log) => ({
+        ...log,
+        app_name: formatGameAppName(log.app_name, log.app_package),
+      }));
     } catch {
       // fall through to mock
     }

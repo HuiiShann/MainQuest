@@ -14,6 +14,7 @@ import {
 import { useAppTheme } from '../../theme/ThemeContext';
 import { fonts, makeType } from '../../theme/hudTheme';
 import { openUsageAccessSettings } from '../../native/androidMonitor';
+import { formatGameAppName } from '../../services/format';
 import { ParentDashboardCtx } from './useParentDashboard';
 
 /** Timestamp captured once at module load — used for period-split deltas. */
@@ -299,7 +300,7 @@ export function SummarySection({
                   <View key={game.app_name} style={{ marginBottom: 8 }}>
                     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
                       <Text style={{ fontFamily: fonts.bodySemi, fontSize: 13, color: t.text, flex: 1 }} numberOfLines={1}>
-                        {game.app_name}
+                        {formatGameAppName(game.app_name)}
                       </Text>
                       <Text style={[type.muted, { color: t.textHeading }]}>{game.minutes_used}m</Text>
                     </View>

@@ -667,12 +667,16 @@ export async function activateChildProfileByEmail(email: string, nickname?: stri
         { data: chapters, error: cErr },
         { data: rewards, error: rErr },
         { data: articles, error: aErr },
+        { data: redemptions },
+        { data: rewardRequests },
       ] = await Promise.all([
         supabase.from('profiles').select('*').eq('id', targetId).maybeSingle(),
         supabase.from('quests').select('*').eq('profile_id', targetId),
         supabase.from('npc_chapters').select('*').eq('profile_id', targetId),
         supabase.from('reward_rules').select('*').eq('profile_id', targetId),
         supabase.from('expert_articles').select('*'),
+        supabase.from('redemptions').select('*').eq('profile_id', targetId),
+        supabase.from('reward_requests').select('*').eq('profile_id', targetId),
       ]);
       if (pErr) logSupabaseError('activateEmail:profile', pErr);
       if (qErr) logSupabaseError('activateEmail:quests', qErr);
@@ -687,8 +691,8 @@ export async function activateChildProfileByEmail(email: string, nickname?: stri
           chapters: (chapters ?? []) as NpcChapter[],
           rewards: (rewards ?? []) as RewardRule[],
           articles: mergeCuratedArticles((articles?.length ? articles : defaultArticles()) as ExpertArticle[]),
-          redemptions: [],
-          rewardRequests: [],
+          redemptions: (redemptions ?? []) as Redemption[],
+          rewardRequests: (rewardRequests ?? []) as RewardRequest[],
         };
         await persistLocal(cache);
         return cache;

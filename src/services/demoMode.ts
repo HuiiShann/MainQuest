@@ -29,6 +29,10 @@ export function setProfileScope(profileId: string | null): void {
   profileScope = profileId;
 }
 
+export function getProfileScope(): string | null {
+  return profileScope;
+}
+
 /** Per-child key: `<key>:demo` in the demo, `<key>:<profileId>` for a signed-in child, else the plain key. */
 export function profileScopedKey(key: string): string {
   if (demoActive) return `${key}:demo`;

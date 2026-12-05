@@ -9,6 +9,7 @@
 --   5. daily_checkins (daily check-in calendar dates)
 --   6. parents (parent account metadata)
 --   7. parent_child_links (multi-child QR pairing relationships)
+--   8. story_maps (Story Board subject maps, chapters, notes & cleared bosses)
 --
 -- Run AFTER supabase/schema.sql & supabase/policies.sql in Supabase SQL Editor.
 -- ============================================================================
@@ -98,6 +99,13 @@ create table if not exists parent_child_links (
   primary key (parent_id, child_id)
 );
 
+-- 8) story_maps (per-child Story Board maps, chapters, study notes & boss progress)
+create table if not exists story_maps (
+  profile_id uuid primary key references profiles(id) on delete cascade,
+  data jsonb not null default '{"maps":[]}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+
 -- ============================================================================
 -- Row Level Security Policies (matching supabase/policies.sql)
 -- ============================================================================
@@ -107,6 +115,7 @@ alter table reward_requests    enable row level security;
 alter table daily_checkins     enable row level security;
 alter table parents            enable row level security;
 alter table parent_child_links enable row level security;
+alter table story_maps         enable row level security;
 
 -- redemptions
 drop policy if exists "redemptions_anon_select" on redemptions;
@@ -157,3 +166,13 @@ create policy "parent_child_links_anon_select" on parent_child_links for select 
 create policy "parent_child_links_anon_insert" on parent_child_links for insert to anon, authenticated with check (true);
 create policy "parent_child_links_anon_update" on parent_child_links for update to anon, authenticated using (true) with check (true);
 create policy "parent_child_links_anon_delete" on parent_child_links for delete to anon, authenticated using (true);
+
+-- story_maps
+drop policy if exists "story_maps_anon_select" on story_maps;
+drop policy if exists "story_maps_anon_insert" on story_maps;
+drop policy if exists "story_maps_anon_update" on story_maps;
+drop policy if exists "story_maps_anon_delete" on story_maps;
+create policy "story_maps_anon_select" on story_maps for select to anon, authenticated using (true);
+create policy "story_maps_anon_insert" on story_maps for insert to anon, authenticated with check (true);
+create policy "story_maps_anon_update" on story_maps for update to anon, authenticated using (true) with check (true);
+create policy "story_maps_anon_delete" on story_maps for delete to anon, authenticated using (true);

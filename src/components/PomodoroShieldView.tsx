@@ -22,6 +22,7 @@ import {
 } from '../native/androidMonitor';
 import { loadAppData, subscribeAppData } from '../services/storageService';
 import { cleanQuestTitle, compareQuestPriority } from '../services/questRules';
+import { formatGameAppName } from '../services/format';
 import { normalizeSubject } from '../services/ilmuAi';
 import {
   AMBIENT_SOUND_OPTIONS,
@@ -442,7 +443,7 @@ export function PomodoroShieldView({
               </Text>
               {todayGameLogs.map((log) => (
                 <Text key={log.app_package} style={[captionText, { color: theme.textSecondary, marginTop: 2 }]} numberOfLines={1}>
-                  {log.app_name}: {log.minutes_used} min
+                  {formatGameAppName(log.app_name, log.app_package)}: {log.minutes_used} min
                 </Text>
               ))}
             </PixelSlot>

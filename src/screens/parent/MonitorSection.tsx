@@ -9,7 +9,7 @@ import { StudentAvatar } from '../../components/StudentAvatar';
 import { openUsageAccessSettings } from '../../native/androidMonitor';
 import { ParentDashboardCtx } from './useParentDashboard';
 import { ParentQuestBoard } from './ParentQuestBoard';
-import { displayName } from '../../services/format';
+import { displayName, formatGameAppName } from '../../services/format';
 
 export function MonitorSection({
   ctx,
@@ -242,9 +242,11 @@ export function MonitorSection({
                     borderTopColor: theme.outline,
                   }}
                 >
-                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: theme.spacing.xs }}>
                     <PixelIcon name="controller" size={14} style={{ marginRight: theme.spacing.sm }} />
-                    <Text style={bodyText}>{log.app_name}</Text>
+                    <Text style={[bodyText, { flex: 1 }]} numberOfLines={1}>
+                      {formatGameAppName(log.app_name)}
+                    </Text>
                   </View>
                   <Text style={[bodyText, { color: theme.goldText }]}>{log.minutes_used}m</Text>
                 </View>

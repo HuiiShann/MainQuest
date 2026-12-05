@@ -28,6 +28,7 @@ import { DEFAULT_THEME_ID, THEMES, ThemeProvider, useAppTheme } from './src/them
 import { IS_DEMO_MODE, scopedKey } from './src/config/appVariant';
 import { UserRole } from './src/types/database';
 import { initTimerManager } from './src/services/timerManager';
+import { syncStoryFromSupabase } from './src/services/storyService';
 import {
   PairedChildLink,
   RememberedUser,
@@ -230,6 +231,9 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
             savedRemembered.childNickname?.trim() || savedRemembered.name,
           )
         : await loadAppData();
+    if (savedRemembered?.role === 'child' && savedRemembered.email) {
+      void syncStoryFromSupabase();
+    }
     setChildName(data.profile.child_name);
     setParentPin(data.profile.parent_pin);
     setDailyLimitMins(data.profile.daily_game_limit_mins);
@@ -380,6 +384,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
         if (remembered.email) {
           void activateChildProfileByEmail(remembered.email, displayChildName).then((childData) => {
             setDailyLimitMins(childData.profile.daily_game_limit_mins);
+            void syncStoryFromSupabase();
           });
         } else {
           void updateProfile({ child_name: displayChildName });
