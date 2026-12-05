@@ -1350,6 +1350,88 @@ export async function syncPlaytimeToBackend(
   }
 }
 
+export interface CloudGameUsage {
+  totalMinutes: number;
+  logs: { app_package: string; app_name: string; minutes_used: number; is_overtime: boolean }[];
+}
+
+/**
+ * Child phone: publish today's real (native) game usage so a guardian on another
+ * phone can read it. Best-effort; silently skipped offline / in demo.
+ */
+export async function uploadGameUsageToCloud(usage: CloudGameUsage): Promise<void> {
+  if (!supabase || IS_DEMO_MODE) return;
+  try {
+    const data = await loadAppData();
+    if (!isUuid(data.profile.id)) return;
+    const { error } = await supabase.from('game_usage_daily').upsert({
+      profile_id: data.profile.id,
+      usage_date: todayISO(),
+      total_minutes: Math.max(0, Math.round(usage.totalMinutes)),
+      logs: usage.logs,
+      updated_at: new Date().toISOString(),
+    });
+    if (error) logSupabaseError('gameUsage:upsert', error);
+  } catch (err) {
+    logSupabaseError('gameUsage:upsert', err);
+  }
+}
+
+/** Guardian phone: read a child's uploaded game usage for today (null = nothing uploaded). */
+export async function fetchGameUsageFromCloud(profileId: string): Promise<CloudGameUsage | null> {
+  if (!supabase || IS_DEMO_MODE || !isUuid(profileId)) return null;
+  try {
+    const { data: row, error } = await supabase
+      .from('game_usage_daily')
+      .select('total_minutes, logs')
+      .eq('profile_id', profileId)
+      .eq('usage_date', todayISO())
+      .maybeSingle();
+    if (error || !row) return null;
+    const r = row as { total_minutes: number; logs: CloudGameUsage['logs'] | null };
+    return { totalMinutes: r.total_minutes ?? 0, logs: Array.isArray(r.logs) ? r.logs : [] };
+  } catch {
+    return null;
+  }
+}
+
+/** Merge two id-keyed lists; cloud copies win (a guardian's decision lands here), local-only rows stay. */
+function mergeById<T extends { id: string }>(cloud: T[], local: T[]): T[] {
+  const ids = new Set(cloud.map((c) => c.id));
+  return [...local.filter((l) => !ids.has(l.id)), ...cloud];
+}
+
+/**
+ * Child phone: pull only reward rules, reward requests and redemptions from the
+ * cloud, so a guardian's approvals / new rewards show up without reopening the
+ * app. Leaves profile, quests and chapters alone (cheap and race-safe).
+ */
+export async function pullRewardsFromCloud(): Promise<void> {
+  if (!supabase || IS_DEMO_MODE) return;
+  try {
+    const data = await loadAppData();
+    if (!isUuid(data.profile.id)) return;
+    const id = data.profile.id;
+    const [{ data: rewards }, { data: requests }, { data: redemptions }] = await Promise.all([
+      supabase.from('reward_rules').select('*').eq('profile_id', id),
+      supabase.from('reward_requests').select('*').eq('profile_id', id),
+      supabase.from('redemptions').select('*').eq('profile_id', id),
+    ]);
+    const next: AppData = {
+      ...data,
+      rewards: mergeById((rewards ?? []) as RewardRule[], data.rewards),
+      rewardRequests: mergeById((requests ?? []) as RewardRequest[], data.rewardRequests ?? []),
+      redemptions: mergeById((redemptions ?? []) as Redemption[], data.redemptions ?? []),
+    };
+    const same =
+      JSON.stringify([next.rewards, next.rewardRequests, next.redemptions]) ===
+      JSON.stringify([data.rewards, data.rewardRequests ?? [], data.redemptions ?? []]);
+    if (!same) await persistLocal(next);
+  } catch (err) {
+    logSupabaseError('pull:rewards', err);
+  }
+}
+
 /** Legacy direct insert kept for compatibility; prefers the RPC when present. */
 export async function logPlaytime(
   appPackage: string,
@@ -1737,10 +1819,14 @@ export async function syncIsolatedChildFromSupabase(
       { data: profile, error: pErr },
       { data: quests, error: qErr },
       { data: rewards, error: rErr },
+      { data: reqRows },
+      { data: redRows },
     ] = await Promise.all([
       supabase.from('profiles').select('*').eq('id', cloudId).maybeSingle(),
       supabase.from('quests').select('*').eq('profile_id', cloudId),
       supabase.from('reward_rules').select('*').eq('profile_id', cloudId),
+      supabase.from('reward_requests').select('*').eq('profile_id', cloudId),
+      supabase.from('redemptions').select('*').eq('profile_id', cloudId),
     ]);
     if (pErr) logSupabaseError('childSync:profile', pErr);
     if (qErr) logSupabaseError('childSync:quests', qErr);
@@ -1768,6 +1854,8 @@ export async function syncIsolatedChildFromSupabase(
         },
         quests: cloudQuests,
         rewards: cloudRewards.length > 0 ? cloudRewards : local.rewards,
+        rewardRequests: mergeById((reqRows ?? []) as RewardRequest[], local.rewardRequests),
+        redemptions: mergeById((redRows ?? []) as Redemption[], local.redemptions),
         updatedAt: new Date().toISOString(),
       };
       await saveChildData(synced);
@@ -1799,6 +1887,24 @@ export async function initIsolatedChildData(
   return next;
 }
 
+/**
+ * Guardian phone: push a reward change for a paired child to Supabase so the
+ * child's own phone picks it up. Best-effort; local record stays authoritative offline.
+ */
+async function writeChildRewardToCloud(
+  childId: string,
+  table: 'reward_rules' | 'reward_requests',
+  row: RewardRule | RewardRequest,
+): Promise<void> {
+  if (!supabase || IS_DEMO_MODE || !isUuid(childId)) return;
+  try {
+    const { error } = await supabase.from(table).upsert({ ...row, profile_id: childId });
+    if (error) logSupabaseError(`child:${table}`, error);
+  } catch (err) {
+    logSupabaseError(`child:${table}`, err);
+  }
+}
+
 /** Per-child reward rule creation (routes primary child to AppData, others to their isolated record). */
 export async function addRewardRuleForChild(
   childId: string | null,
@@ -1816,6 +1922,7 @@ export async function addRewardRuleForChild(
     created_at: new Date().toISOString(),
   };
   await saveChildData({ ...child, rewards: [created, ...child.rewards] });
+  await writeChildRewardToCloud(childId, 'reward_rules', created);
   return created;
 }
 
@@ -1831,10 +1938,10 @@ export async function updateRewardRuleForChild(
     return;
   }
   const child = await getChildData(childId);
-  await saveChildData({
-    ...child,
-    rewards: child.rewards.map((r) => (r.id === ruleId ? { ...r, ...patch } : r)),
-  });
+  const updatedRules = child.rewards.map((r) => (r.id === ruleId ? { ...r, ...patch } : r));
+  await saveChildData({ ...child, rewards: updatedRules });
+  const updatedRule = updatedRules.find((r) => r.id === ruleId);
+  if (updatedRule) await writeChildRewardToCloud(childId, 'reward_rules', updatedRule);
 }
 
 /** Per-child reward rule deactivation (routes primary child to AppData, others to their isolated record). */
@@ -1848,10 +1955,10 @@ export async function deactivateRewardRuleForChild(
     return;
   }
   const child = await getChildData(childId);
-  await saveChildData({
-    ...child,
-    rewards: child.rewards.map((r) => (r.id === ruleId ? { ...r, is_active: false } : r)),
-  });
+  const updatedRules = child.rewards.map((r) => (r.id === ruleId ? { ...r, is_active: false } : r));
+  await saveChildData({ ...child, rewards: updatedRules });
+  const updatedRule = updatedRules.find((r) => r.id === ruleId);
+  if (updatedRule) await writeChildRewardToCloud(childId, 'reward_rules', updatedRule);
 }
 
 /** Per-child reward request review (routes primary child to AppData, others to their isolated record). */
@@ -1896,6 +2003,8 @@ export async function reviewRewardRequestForChild(
         ]
       : child.rewards;
   await saveChildData({ ...child, rewardRequests: nextRequests, rewards: nextRewards });
+  await writeChildRewardToCloud(childId, 'reward_requests', updated);
+  if (decision === 'approved') await writeChildRewardToCloud(childId, 'reward_rules', nextRewards[0]);
   return updated;
 }
 

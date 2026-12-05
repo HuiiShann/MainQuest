@@ -176,3 +176,28 @@ create policy "story_maps_anon_select" on story_maps for select to anon, authent
 create policy "story_maps_anon_insert" on story_maps for insert to anon, authenticated with check (true);
 create policy "story_maps_anon_update" on story_maps for update to anon, authenticated using (true) with check (true);
 create policy "story_maps_anon_delete" on story_maps for delete to anon, authenticated using (true);
+
+
+-- ============================================================================
+-- 9) game_usage_daily — the child's phone uploads today's native game usage so a
+--    guardian on another phone can see real gaming time per child.
+-- ============================================================================
+create table if not exists game_usage_daily (
+  profile_id uuid not null references profiles(id) on delete cascade,
+  usage_date date not null default current_date,
+  total_minutes integer not null default 0,
+  logs jsonb not null default '[]'::jsonb,
+  updated_at timestamptz not null default now(),
+  primary key (profile_id, usage_date)
+);
+
+alter table game_usage_daily enable row level security;
+
+drop policy if exists "game_usage_daily_anon_select" on game_usage_daily;
+drop policy if exists "game_usage_daily_anon_insert" on game_usage_daily;
+drop policy if exists "game_usage_daily_anon_update" on game_usage_daily;
+drop policy if exists "game_usage_daily_anon_delete" on game_usage_daily;
+create policy "game_usage_daily_anon_select" on game_usage_daily for select to anon, authenticated using (true);
+create policy "game_usage_daily_anon_insert" on game_usage_daily for insert to anon, authenticated with check (true);
+create policy "game_usage_daily_anon_update" on game_usage_daily for update to anon, authenticated using (true) with check (true);
+create policy "game_usage_daily_anon_delete" on game_usage_daily for delete to anon, authenticated using (true);

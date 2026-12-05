@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Image, KeyboardAvoidingView, Platform, Pressable, SafeAreaView as RNSafeAreaView, ScrollView, StyleProp, Text, View, ViewStyle } from 'react-native';
+import { AppState, Image, KeyboardAvoidingView, Platform, Pressable, SafeAreaView as RNSafeAreaView, ScrollView, StyleProp, Text, View, ViewStyle } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   Inter_400Regular,
@@ -45,9 +45,12 @@ import {
   saveAccountRecord,
   saveRememberedUser,
   signOutSupabaseSession,
+  pullRewardsFromCloud,
   syncFromSupabase,
   updateProfile,
+  uploadGameUsageToCloud,
 } from './src/services/storageService';
+import { getTodayGameLogs, getTodayGameMinutes, hasUsagePermission, isNativeMonitorAvailable } from './src/native/androidMonitor';
 import { ChildQuestScreen } from './src/screens/ChildQuestScreen';
 import { StoryNavigator } from './src/components/story/StoryNavigator';
 import { ChildRewardStoreScreen } from './src/screens/ChildRewardStoreScreen';
@@ -351,6 +354,37 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
   useEffect(() => {
     void Promise.resolve().then(init);
   }, [init]);
+
+  // Child phone, signed in: keep in step with the guardian's phone. Pull reward
+  // approvals / new rewards every few seconds, and (Android) publish today's real
+  // game usage once a minute so the guardian sees it live.
+  useEffect(() => {
+    if (!ready || entryStage !== 'mainApp' || role !== 'child' || IS_DEMO_MODE || demoMode) return;
+    const pull = () => void pullRewardsFromCloud();
+    const publish = async () => {
+      if (!isNativeMonitorAvailable() || !(await hasUsagePermission())) return;
+      const [totalMinutes, logs] = await Promise.all([
+        getTodayGameMinutes(dailyLimitMins),
+        getTodayGameLogs(dailyLimitMins),
+      ]);
+      await uploadGameUsageToCloud({ totalMinutes, logs });
+    };
+    pull();
+    void publish();
+    const pullTimer = setInterval(pull, 8000);
+    const publishTimer = setInterval(() => void publish(), 60000);
+    const appSub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        pull();
+        void publish();
+      }
+    });
+    return () => {
+      clearInterval(pullTimer);
+      clearInterval(publishTimer);
+      appSub.remove();
+    };
+  }, [ready, entryStage, role, demoMode, dailyLimitMins]);
 
   /**
    * Persist a freshly set parent PIN: profile.parent_pin + RememberedUser +

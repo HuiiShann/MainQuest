@@ -13,6 +13,7 @@ import {
   deactivateRewardRuleForChild,
   getChildData,
   getOrCreateAccountId,
+  fetchGameUsageFromCloud,
   getPairedChildrenForParent,
   loadAppData,
   profileIdForEmail,
@@ -154,8 +155,18 @@ export function useParentDashboard({
       // Non-primary children have no device-local game monitor — zeros, not guesses
       // (the sample demo shows illustrative minutes scaled to each child's limit).
       const childLimit = child.dailyLimitMins ?? 60;
-      setGameMinutes(isDemoActive() ? await getTodayGameMinutes(childLimit) : 0);
-      setGameLogs(isDemoActive() ? await getTodayGameLogs(childLimit) : []);
+      if (isDemoActive()) {
+        setGameMinutes(await getTodayGameMinutes(childLimit));
+        setGameLogs(await getTodayGameLogs(childLimit));
+      } else {
+        // Real child on another phone: read the usage that phone uploaded today.
+        const cloudUsage = await fetchGameUsageFromCloud(
+          pairedLink?.email ? profileIdForEmail(pairedLink.email) : selectedChildId,
+        );
+        if (seq !== refreshSeqRef.current) return;
+        setGameMinutes(cloudUsage?.totalMinutes ?? 0);
+        setGameLogs(cloudUsage?.logs ?? []);
+      }
       setNeedsUsagePermission(false);
       setAnalytics(buildLocalAnalytics(child.quests, child.redemptions, analyticsRange));
       return;
