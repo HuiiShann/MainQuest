@@ -9,6 +9,7 @@ import { AvatarConfig } from '../constants/avatarSkins';
 import { AvatarCustomizerModal } from '../components/AvatarCustomizerModal';
 import { ThemePickerSlot } from '../components/ThemePickerSlot';
 import { useAppTheme } from '../theme/ThemeContext';
+import { displayName } from '../services/format';
 
 
 interface ChildSettingsScreenProps {
@@ -38,12 +39,12 @@ export function ChildSettingsScreen({ childName, onLogOut, activeThemeId, onThem
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: 'transparent' }} contentContainerStyle={{ padding: theme.spacing.md, paddingBottom: 96 }}>
-      <PixelCard icon="pixel_monster" title="HERO PROFILE" badge="PLAYER" badgeColor={theme.diamond}>
+      <PixelCard icon="pixel_monster" title="HERO PROFILE" badge="PLAYER" badgeColor={theme.primary}>
         <PixelSlot>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
             <Text style={hudLabelText}>HERO NAME</Text>
-            <Text style={[hudValueText, { color: theme.diamond, fontSize: theme.typography.body }]}>
-              {childName}
+            <Text style={[hudValueText, { color: theme.primary, fontSize: theme.typography.body }]}>
+              {displayName(childName)}
             </Text>
           </View>
         </PixelSlot>
@@ -88,7 +89,7 @@ export function ChildSettingsScreen({ childName, onLogOut, activeThemeId, onThem
                           { color: active ? theme.onAccent : theme.textSecondary },
                         ]}
                       >
-                        {active ? `${option.label} ✓` : option.label}
+                        {option.label}
                       </Text>
                     </Pressable>
                   );
@@ -132,7 +133,7 @@ export function ChildSettingsScreen({ childName, onLogOut, activeThemeId, onThem
             Anti-gaming-addiction companion: turn homework into quests, earn game minutes, level up.
           </Text>
         </PixelSlot>
-        <PixelButton label="LOG OUT" onPress={onLogOut} color={theme.redstone} />
+        <PixelButton label="Log out" onPress={onLogOut} color={theme.danger} />
       </PixelCard>
     </ScrollView>
   );

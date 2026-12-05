@@ -15,7 +15,7 @@ import { useAppTheme } from '../theme/ThemeContext';
 import { useNotice } from './PixelNoticeModal';
 import { askHomeworkQuestion } from '../services/ilmuAi';
 
-const BUTTON_SIZE = 52;
+const BUTTON_SIZE = 44;
 
 /**
  * Pixel-art Mentor wizard character badge (hat, face, glowing eyes, beard)
@@ -46,8 +46,8 @@ function MentorAvatarIcon() {
           paddingHorizontal: 3,
         }}
       >
-        <View style={{ width: 3, height: 3, backgroundColor: theme.diamond }} />
-        <View style={{ width: 3, height: 3, backgroundColor: theme.diamond }} />
+        <View style={{ width: 3, height: 3, backgroundColor: theme.primary }} />
+        <View style={{ width: 3, height: 3, backgroundColor: theme.primary }} />
       </View>
       {/* White mentor beard */}
       <View style={{ width: 14, height: 4, backgroundColor: '#EAF0FA' }} />
@@ -268,10 +268,10 @@ export function ChildQuickActions() {
               />
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                 <View style={{ flex: 1, marginRight: theme.spacing.sm }}>
-                  <PixelButton label="✕ CLOSE" onPress={() => setChatVisible(false)} color={theme.redstone} style={{ marginBottom: 0 }} />
+                  <PixelButton icon="cross" label="Close" onPress={() => setChatVisible(false)} color={theme.danger} style={{ marginBottom: 0 }} />
                 </View>
                 <View style={{ flex: 2 }}>
-                  <PixelButton label="SEND" onPress={sendQuestion} color={theme.enchanted} disabled={thinking} style={{ marginBottom: 0 }} />
+                  <PixelButton label="Send" onPress={sendQuestion} color={theme.enchanted} disabled={thinking} style={{ marginBottom: 0 }} />
                 </View>
               </View>
             </PixelCard>

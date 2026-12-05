@@ -169,9 +169,9 @@ export function normalizeSubject(subject: string, title: string): GeneratedQuest
   // A subject named in the title wins over the AI's label ("English summary of
   // chapter 3" tagged Math by the model is still English).
   const titleLower = title.toLowerCase();
-  if (/(english|bahasa inggeris)/.test(titleLower)) return 'English';
-  if (/(science|sains|biology|chemistry|physics)/.test(titleLower)) return 'Science';
-  if (/(math|maths|mathematics|matematik)/.test(titleLower)) return 'Math';
+  if (/\b(english|bahasa inggeris)\b/.test(titleLower)) return 'English';
+  if (/\b(science|sains|biology|chemistry|physics)\b/.test(titleLower)) return 'Science';
+  if (/\b(math|maths|mathematics|matematik)\b/.test(titleLower)) return 'Math';
   const haystack = `${title} ${subject}`.toLowerCase();
   if (/\b(math|maths|mathematics|algebra|equation|equations|geometry|geometric|fraction|fractions|decimal|decimals|multiplication|multiply|division|divide|subtraction|subtract|addition|add\b|arithmetic|calculus|trigonometry|number|numbers|calculate|calculation|counting|integer|integers|percentage|percentages|ratio|word problem|word problems|times table|times tables|long division)\b/.test(haystack)) {
     return 'Math';

@@ -46,6 +46,7 @@ import { RoleSelectionScreen } from './src/screens/RoleSelectionScreen';
 import { QuickReauthScreen } from './src/screens/QuickReauthScreen';
 import { SignInFormScreen } from './src/screens/SignInFormScreen';
 import { useAvatar } from './src/hooks/useAvatar';
+import { displayName } from './src/services/format';
 
 
 type ChildTab = 'dashboard' | 'timer' | 'story' | 'reward' | 'logs' | 'settings';
@@ -270,7 +271,9 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
     async (selectedRole: UserRole) => {
       setPendingRole(selectedRole);
       const saved = rememberedUser ?? (await loadRememberedUser());
-      if (saved) {
+      // Only offer "continue as …" for the same role: choosing Child must
+      // never suggest the parent's saved account (and rename the child).
+      if (saved && saved.role === selectedRole) {
         setRememberedUser(saved);
         setEntryStage('quickConfirm');
       } else {
@@ -328,7 +331,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: theme.canvas, justifyContent: 'center', alignItems: 'center' }}>
         <StatusBar style={theme.statusBar} />
-        <Text style={[hudTitleText, { color: theme.emerald }]}>LOADING MAINQUEST...</Text>
+        <Text style={[hudTitleText, { color: theme.success }]}>LOADING MAINQUEST...</Text>
       </SafeAreaView>
     );
   }
@@ -408,7 +411,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
                 style={[hudTitleText, { flexShrink: 1 }, role === 'child' ? { fontSize: 16, lineHeight: 24 } : null]}
                 numberOfLines={role === 'child' ? 1 : 2}
               >
-                {role === 'child' ? `${greeting}, ${childName}` : 'PARENT COMMAND CENTER'}
+                {role === 'child' ? `${greeting}, ${displayName(childName)}` : 'PARENT COMMAND CENTER'}
               </Text>
             </View>
             {role === 'parent' ? (
@@ -446,7 +449,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
               bottom: 0,
               width: '100%',
               height: '100%',
-              opacity: role === 'parent' ? 0.3 : 0.34,
+              opacity: role === 'parent' ? 0.16 : 0.34,
             }}
           />
         ) : null}

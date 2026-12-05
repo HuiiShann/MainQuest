@@ -157,9 +157,9 @@ export function RolePinModal({
                       width: 18,
                       height: 18,
                       marginHorizontal: 6,
-                      backgroundColor: filled ? (showError ? theme.redstone : theme.gold) : 'transparent',
+                      backgroundColor: filled ? (showError ? theme.danger : theme.gold) : 'transparent',
                       borderWidth: 2,
-                      borderColor: showError ? theme.redstone : filled ? theme.gold : theme.outline,
+                      borderColor: showError ? theme.danger : filled ? theme.gold : theme.outline,
                     }}
                   />
                 );
@@ -168,7 +168,7 @@ export function RolePinModal({
           </PixelSlot>
 
           {error ? (
-            <Text style={[hudLabelText, { color: theme.redstone, textAlign: 'center', marginBottom: theme.spacing.sm }]}>
+            <Text style={[hudLabelText, { color: theme.danger, textAlign: 'center', marginBottom: theme.spacing.sm }]}>
               {error}
             </Text>
           ) : null}
@@ -204,7 +204,7 @@ export function RolePinModal({
                           fontFamily: theme.typography.mono,
                           fontSize: 22,
                           fontWeight: '700',
-                          color: k.key === 'cancel' ? theme.redstone : theme.textPrimary,
+                          color: k.key === 'cancel' ? theme.danger : theme.textPrimary,
                         }}
                       >
                         {k.label}

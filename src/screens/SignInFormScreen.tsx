@@ -136,7 +136,7 @@ export function SignInFormScreen({ role, onBack, onSubmit }: SignInFormScreenPro
         <PixelCard
           icon={isChild ? 'pixel_monster' : 'shield'} title={isChild ? 'CHILD SIGN-IN' : 'PARENT SIGN-IN'}
           badge="PROFILE"
-          badgeColor={isChild ? theme.emerald : theme.enchanted}
+          badgeColor={isChild ? theme.success : theme.enchanted}
         >
           <PixelSlot>
             <Text style={hudLabelText}>
@@ -147,9 +147,9 @@ export function SignInFormScreen({ role, onBack, onSubmit }: SignInFormScreenPro
           </PixelSlot>
 
           <PixelButton
-            label={googleLoading ? 'CONNECTING GOOGLE...' : 'SIGN IN WITH GOOGLE (GMAIL)'}
+            label={googleLoading ? 'Connecting Google…' : 'Sign in with Google'}
             onPress={handleGoogleSignIn}
-            color={theme.diamond}
+            color={theme.primary}
             disabled={googleLoading}
           />
 
@@ -158,7 +158,7 @@ export function SignInFormScreen({ role, onBack, onSubmit }: SignInFormScreenPro
           </Text>
 
           {statusError ? (
-            <Text style={[captionText, { color: theme.redstone, marginBottom: theme.spacing.sm }]}>
+            <Text style={[captionText, { color: theme.danger, marginBottom: theme.spacing.sm }]}>
               {statusError}
             </Text>
           ) : null}
@@ -223,11 +223,11 @@ export function SignInFormScreen({ role, onBack, onSubmit }: SignInFormScreenPro
           )}
 
           <PixelButton
-            icon={isChild ? 'sword' : 'question_mark'} label={isChild ? 'START QUEST' : 'CONTINUE'}
+            icon={isChild ? 'sword' : 'question_mark'} label={isChild ? 'Start quest' : 'Continue'}
             onPress={() => void submit()}
-            color={isChild ? theme.emerald : theme.enchanted}
+            color={isChild ? theme.success : theme.enchanted}
           />
-          <PixelButton label="◀ BACK" onPress={onBack} color={theme.slotSurface} textStyle={{ color: theme.textSecondary }} style={{ marginBottom: 0 }} />
+          <PixelButton label="Back" onPress={onBack} color={theme.slotSurface} textStyle={{ color: theme.textSecondary }} style={{ marginBottom: 0 }} />
         </PixelCard>
 
         <Text style={[hudLabelText, { textAlign: 'center', letterSpacing: 1, color: theme.textMuted }]}>

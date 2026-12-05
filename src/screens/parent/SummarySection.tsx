@@ -2,8 +2,10 @@ import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { PixelBarChart } from '../../components/PixelBarChart';
 import { PixelCoin } from '../../components/PixelCoin';
-import { PixelCard, PixelIcon, PixelProgressBar, PixelSlot } from '../../components/PixelCard';
-import { readableInk } from '../../theme/hudTheme';
+import { PixelIcon, PixelProgressBar, PixelSlot } from '../../components/PixelCard';
+import { Panel } from '../../components/hud';
+import { useAppTheme } from '../../theme/ThemeContext';
+import { makeType, readableInk } from '../../theme/hudTheme';
 import { ParentDashboardCtx } from './useParentDashboard';
 
 export function SummarySection({ ctx }: { ctx: ParentDashboardCtx }) {
@@ -23,6 +25,7 @@ export function SummarySection({ ctx }: { ctx: ParentDashboardCtx }) {
     disciplineScore,
   } = ctx;
   const [showDailyDetail, setShowDailyDetail] = useState(false);
+  const type = makeType(useAppTheme());
 
   const doneCount = analytics ? analytics.quests_verified : verified.length;
   const totalCount = analytics ? analytics.quests_total : quests.length;
@@ -40,17 +43,17 @@ export function SummarySection({ ctx }: { ctx: ParentDashboardCtx }) {
     : `All-time local progress: ${verified.length}/${quests.length} quests verified (${completionPct}%). Connect cloud for daily playtime trends.`;
 
   return (
-    <PixelCard icon="abacus" title="PARENT SUMMARY" badge={`${analyticsRange}D`} badgeColor={theme.diamond}>
-      {/* Range switcher */}
-      <View
-        style={{
-          flexDirection: 'row',
-          borderWidth: 2,
-          borderColor: theme.outline,
-          marginBottom: theme.spacing.sm,
-        }}
-      >
-        {([7, 30] as const).map((range, i) => {
+    <Panel style={{ marginBottom: 12 }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <PixelIcon name="abacus" size={16} />
+          <Text style={type.sectionTitle}>Summary</Text>
+        </View>
+        <Text style={type.muted}>Last {analyticsRange} days</Text>
+      </View>
+      {/* Range switcher — same pill tabs as the Quests filter */}
+      <View style={{ flexDirection: 'row', gap: 8, marginBottom: theme.spacing.sm }} accessibilityRole="tablist">
+        {([7, 30] as const).map((range) => {
           const active = analyticsRange === range;
           return (
             <Pressable
@@ -61,22 +64,17 @@ export function SummarySection({ ctx }: { ctx: ParentDashboardCtx }) {
               accessibilityState={{ selected: active }}
               style={{
                 flex: 1,
-                paddingVertical: theme.spacing.sm,
+                minHeight: 40,
+                justifyContent: 'center',
                 alignItems: 'center',
-                backgroundColor: active ? theme.diamond : theme.slotSurface,
-                borderLeftWidth: i > 0 ? 2 : 0,
-                borderLeftColor: theme.outline,
+                borderRadius: 8,
+                borderWidth: 2,
+                borderColor: active ? theme.primary : theme.border,
+                backgroundColor: active ? theme.primary : 'transparent',
               }}
             >
-              <Text
-                style={{
-                  fontFamily: theme.typography.mono,
-                  fontSize: theme.typography.body,
-                  fontWeight: '700',
-                  color: active ? theme.onAccent : theme.textSecondary,
-                }}
-              >
-                {range === 7 ? '7 DAYS' : '30 DAYS'}
+              <Text style={[type.button, { fontSize: 13, color: active ? readableInk(theme.primary) : theme.textSecondary }]}>
+                {range === 7 ? '7 days' : '30 days'}
               </Text>
             </Pressable>
           );
@@ -84,10 +82,10 @@ export function SummarySection({ ctx }: { ctx: ParentDashboardCtx }) {
       </View>
 
       {/* 1. One-sentence takeaway */}
-      <PixelSlot style={{ borderColor: overtimeAlerts > 0 ? theme.redstone : theme.emerald }}>
+      <PixelSlot style={{ borderColor: overtimeAlerts > 0 ? theme.danger : theme.success }}>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           <PixelIcon name={overtimeAlerts > 0 ? 'cross' : 'check'} size={13} style={{ marginRight: 5 }} />
-          <Text style={[hudLabelText, { color: overtimeAlerts > 0 ? theme.redstone : theme.successText }]}>
+          <Text style={[hudLabelText, { color: overtimeAlerts > 0 ? theme.danger : theme.successText }]}>
             {overtimeAlerts > 0 ? 'NEEDS ATTENTION' : 'ON TRACK'}
           </Text>
         </View>
@@ -116,7 +114,7 @@ export function SummarySection({ ctx }: { ctx: ParentDashboardCtx }) {
               hudValueText,
               {
                 color:
-                  avgGaming !== null && avgGaming > dailyLimitMins ? theme.redstone : theme.diamond,
+                  avgGaming !== null && avgGaming > dailyLimitMins ? theme.danger : theme.primary,
                 marginTop: 2,
               },
             ]}
@@ -136,7 +134,7 @@ export function SummarySection({ ctx }: { ctx: ParentDashboardCtx }) {
           <Text
             style={[
               hudValueText,
-              { color: overtimeAlerts > 0 ? theme.redstone : theme.successText, marginTop: 2 },
+              { color: overtimeAlerts > 0 ? theme.danger : theme.successText, marginTop: 2 },
             ]}
           >
             {analytics ? overtimeAlerts : '—'}
@@ -148,7 +146,7 @@ export function SummarySection({ ctx }: { ctx: ParentDashboardCtx }) {
             <PixelIcon name="shield" size={12} style={{ marginRight: 4 }} />
             <Text style={hudLabelText}>DISCIPLINE</Text>
           </View>
-          <Text style={[hudValueText, { color: theme.diamond, marginTop: 2 }]}>
+          <Text style={[hudValueText, { color: theme.primary, marginTop: 2 }]}>
             {disciplinePct !== null ? `${disciplinePct}/100` : '—'}
           </Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
@@ -164,7 +162,7 @@ export function SummarySection({ ctx }: { ctx: ParentDashboardCtx }) {
           <Text style={hudLabelText}>HOMEWORK COMPLETION</Text>
           <Text style={[hudLabelText, { color: theme.successText }]}>{completionPct}%</Text>
         </View>
-        <PixelProgressBar value={doneCount} max={Math.max(totalCount, 1)} color={theme.emerald} />
+        <PixelProgressBar value={doneCount} max={Math.max(totalCount, 1)} color={theme.success} />
       </PixelSlot>
 
       {/* 3. Daily playtime chart + collapsible daily breakdown */}
@@ -172,13 +170,16 @@ export function SummarySection({ ctx }: { ctx: ParentDashboardCtx }) {
         <PixelSlot style={{ marginBottom: 0 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
             <PixelIcon name="timer" size={12} style={{ marginRight: 4 }} />
-            <Text style={hudLabelText}>DAILY PLAYTIME (LAST {Math.min(analyticsRange, 14)} DAYS)</Text>
+            <Text style={hudLabelText}>DAILY PLAYTIME, MIN (LAST {Math.min(analyticsRange, 14)} DAYS)</Text>
           </View>
           <PixelBarChart
+            color={theme.primary}
+            alertColor={theme.danger}
             items={analytics.days.slice(-Math.min(analyticsRange, 14)).map((d) => ({
               label: d.day.slice(5),
               value: d.playtime_mins,
-              valueLabel: `${d.playtime_mins}m`,
+              // Unit lives in the title so narrow columns never truncate.
+              valueLabel: `${d.playtime_mins}`,
               alert: isDayOvertime(d),
             }))}
           />
@@ -189,7 +190,7 @@ export function SummarySection({ ctx }: { ctx: ParentDashboardCtx }) {
               accessibilityRole="button"
               style={{ paddingVertical: 4, paddingHorizontal: 6 }}
             >
-              <Text style={[hudLabelText, { color: theme.diamond }]}>
+              <Text style={[hudLabelText, { color: theme.primary }]}>
                 {showDailyDetail ? '▴ HIDE LOG' : '▾ DAILY LOG'}
               </Text>
             </Pressable>
@@ -205,7 +206,7 @@ export function SummarySection({ ctx }: { ctx: ParentDashboardCtx }) {
                       flexDirection: 'row',
                       alignItems: 'center',
                       justifyContent: 'space-between',
-                      backgroundColor: isOver ? theme.redstoneDeep : undefined,
+                      backgroundColor: isOver ? theme.dangerEdge : undefined,
                       paddingHorizontal: isOver ? theme.spacing.xs : 0,
                       paddingVertical: isOver ? 3 : 2,
                       marginTop: 2,
@@ -213,9 +214,9 @@ export function SummarySection({ ctx }: { ctx: ParentDashboardCtx }) {
                   >
                     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                       {isOver ? <PixelIcon name="cross" size={11} style={{ marginRight: theme.spacing.xs }} /> : null}
-                      <Text style={[captionText, isOver ? { color: readableInk(theme.redstoneDeep) } : null]}>{d.day.slice(5)}</Text>
+                      <Text style={[captionText, isOver ? { color: readableInk(theme.dangerEdge) } : null]}>{d.day.slice(5)}</Text>
                     </View>
-                    <Text style={[captionText, { color: isOver ? readableInk(theme.redstoneDeep) : theme.textSecondary }]}>
+                    <Text style={[captionText, { color: isOver ? readableInk(theme.dangerEdge) : theme.textSecondary }]}>
                       {d.playtime_mins}m · {d.quests_verified}/{d.quests_total} quests
                     </Text>
                   </View>
@@ -225,6 +226,6 @@ export function SummarySection({ ctx }: { ctx: ParentDashboardCtx }) {
           ) : null}
         </PixelSlot>
       ) : null}
-    </PixelCard>
+    </Panel>
   );
 }

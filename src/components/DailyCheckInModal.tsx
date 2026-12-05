@@ -276,7 +276,8 @@ export function DailyCheckInModal({ visible, onClose, onChanged, onLevelUp }: Da
             {/* Check-in button */}
             <View style={{ marginTop: theme.spacing.sm }}>
               <PixelButton
-                label={checkedToday ? '✓ CHECKED IN TODAY' : '✓ CHECK IN TODAY'}
+                icon="check"
+                label={checkedToday ? 'Checked in today' : 'Check in today'}
                 onPress={() => void checkInToday()}
                 color={checkedToday ? theme.slotSurface : theme.gold}
                 textStyle={{ color: checkedToday ? theme.textMuted : theme.onAccent }}
@@ -286,7 +287,8 @@ export function DailyCheckInModal({ visible, onClose, onChanged, onLevelUp }: Da
           </ScrollView>
 
           <PixelButton
-            label="✕ CLOSE"
+            icon="cross"
+            label="Close"
             onPress={onClose}
             color={theme.slotSurface}
             textStyle={{ color: theme.textPrimary }}

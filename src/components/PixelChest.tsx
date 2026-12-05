@@ -1,7 +1,7 @@
 import React from 'react';
 import { Text, View } from 'react-native';
 import { PixelSprite } from './PixelSprite';
-import { usePixelStyles } from './PixelCard';
+import { PixelIcon, usePixelStyles } from './PixelCard';
 import { useAppTheme } from '../theme/ThemeContext';
 
 /** Visual tier of a milestone chest — each tier renders a bigger sprite. */
@@ -128,7 +128,7 @@ interface PixelChestProps {
 /**
  * Pixel-art milestone chest for daily check-ins. Every chest renders in its
  * full-color sprite; ready-to-claim chests get a gold glow frame and a
- * "CLAIM" tag, claimed chests show a ✓ indicator.
+ * "CLAIM" tag, claimed chests show a check icon.
  */
 export function PixelChest({ tier, status, size = 32 }: PixelChestProps) {
   const theme = useAppTheme();
@@ -152,7 +152,7 @@ export function PixelChest({ tier, status, size = 32 }: PixelChestProps) {
         <PixelSprite rows={rows} palette={TIER_PALETTES[tier]} cellSize={cellSize} />
       </View>
       {claimed ? (
-        <Text style={[hudLabelText, { color: theme.successText, marginTop: 1 }]}>✓</Text>
+        <PixelIcon name="check" size={11} style={{ marginTop: 2 }} />
       ) : null}
       {ready ? (
         <Text style={[hudLabelText, { color: theme.goldText, marginTop: 1 }]}>CLAIM</Text>

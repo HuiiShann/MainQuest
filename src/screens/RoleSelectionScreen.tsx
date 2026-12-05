@@ -57,7 +57,7 @@ export function RoleSelectionScreen({ onSelectRole }: RoleSelectionScreenProps) 
 
     moveUp.start(({ finished }) => {
       if (!finished || cancelled) return;
-      // 2. Type "WHO'S PLAYING TODAY?" one character at a time, wait 1.5s, then float in the card
+      // 2. Type "WHO'S PLAYING TODAY?" one character at a time, then float in the card
       let count = 0;
       typeTimer = setInterval(() => {
         if (cancelled) return;
@@ -68,12 +68,13 @@ export function RoleSelectionScreen({ onSelectRole }: RoleSelectionScreenProps) 
             clearInterval(typeTimer);
             typeTimer = null;
           }
-          // 3. Pause 1.5 seconds before floating in CHOOSE YOUR ROLE
+          // 3. Short beat, then float in CHOOSE YOUR ROLE (a long pause made
+          //    the buttons feel missing after logging out).
           delayTimer = setTimeout(() => {
             if (!cancelled) floatIn.start();
-          }, 1500);
+          }, 250);
         }
-      }, 55);
+      }, 35);
     });
 
     return () => {
@@ -112,13 +113,13 @@ export function RoleSelectionScreen({ onSelectRole }: RoleSelectionScreenProps) 
               <Text style={hudLabelText}>Turn homework into RPG quests, earn game minutes.</Text>
             </PixelSlot>
             <PixelButton
-              icon="pixel_monster" label="CHILD"
+              icon="pixel_monster" label="Child"
               onPress={() => onSelectRole('child')}
-              color={theme.emerald}
+              color={theme.success}
               textStyle={{ fontSize: 16 }}
             />
             <PixelButton
-              icon="shield" label="PARENT"
+              icon="shield" label="Parent"
               onPress={() => onSelectRole('parent')}
               color={theme.enchanted}
               textStyle={{ fontSize: 16 }}

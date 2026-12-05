@@ -33,7 +33,7 @@ export function QuickReauthScreen({
   const theme = useAppTheme();
   const { hudLabelText, hudTitleText, hudValueText, captionText } = usePixelStyles();
   const isChild = role === 'child';
-  const accent = isChild ? theme.emerald : theme.enchanted;
+  const accent = isChild ? theme.success : theme.enchanted;
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.canvas }}>
@@ -72,19 +72,19 @@ export function QuickReauthScreen({
 
           <PixelButton
             icon="check"
-            label="YES, IT'S ME"
+            label="Yes, it's me"
             onPress={onConfirm}
             color={accent}
           />
           <PixelButton
             icon="question_mark"
-            label="NOT ME / CHANGE ACCOUNT"
+            label="Not me / change account"
             onPress={onSwitchAccount}
             color={theme.slotSurface}
             textStyle={{ color: theme.textPrimary }}
           />
           <PixelButton
-            label="BACK"
+            label="Back"
             onPress={onBack}
             color={theme.cardSurface}
             textStyle={{ color: theme.textSecondary }}

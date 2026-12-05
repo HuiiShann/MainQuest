@@ -11,9 +11,10 @@ import { PixelCoin } from '../components/PixelCoin';
 import { PixelConfirmModal } from '../components/PixelConfirmModal';
 import { useNotice } from '../components/PixelNoticeModal';
 import { useAppTheme } from '../theme/ThemeContext';
-import { readableInk } from '../theme/hudTheme';
+import { makeType, readableInk } from '../theme/hudTheme';
 import { RewardRequest, RewardRule, RewardType } from '../types/database';
-import { loadAppData, redeemReward, submitRewardRequest, subscribeAppData } from '../services/storageService';
+import { activeRewardRules, loadAppData, redeemReward, submitRewardRequest, subscribeAppData } from '../services/storageService';
+import { EmptyState } from '../components/EmptyState';
 
 
 export function ChildRewardStoreScreen() {
@@ -31,7 +32,7 @@ export function ChildRewardStoreScreen() {
   const refresh = useCallback(async () => {
     const data = await loadAppData();
     setCoins(data.profile.coins);
-    setRewards(data.rewards.filter((r) => r.is_active));
+    setRewards(activeRewardRules(data.rewards));
     setRequests(data.rewardRequests ?? []);
   }, []);
 
@@ -110,19 +111,13 @@ export function ChildRewardStoreScreen() {
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: 'transparent' }} contentContainerStyle={{ padding: theme.spacing.md, paddingBottom: 96 }}>
-      <PixelCard icon="coins" title="COIN PURSE" badge={`${coins} COINS`} badgeColor={theme.gold}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: theme.spacing.xs }}>
-          <PixelCoin size={24} style={{ marginRight: theme.spacing.sm }} />
-          <Text style={[hudValueText, { color: theme.goldText }]}>{coins} COINS</Text>
-        </View>
-        <Text style={[captionText, { color: theme.textSecondary }]}>
-          Earn coins by completing homework quests and clearing NPC stages, then trade them for rewards here.
+      <PixelCard icon="present" title="REWARD STORE">
+        {/* Coin balance lives in the header bar; one hint line is enough here. */}
+        <Text style={[captionText, { color: theme.textSecondary, marginBottom: theme.spacing.sm }]}>
+          Earn coins from homework quests and Story stages, then trade them for rewards.
         </Text>
-      </PixelCard>
-
-      <PixelCard icon="present" title="REWARD STORE" badge={`${rewards.length} ITEMS`} badgeColor={theme.emerald}>
         {rewards.length === 0 ? (
-          <Text style={captionText}>No rewards stocked yet — ask your parents to add some!</Text>
+          <EmptyState icon="present" text="No rewards yet. Ask your parents to add some." />
         ) : (
           rewards.map((rule) => {
             const affordable = coins >= rule.cost_coins;
@@ -131,7 +126,7 @@ export function ChildRewardStoreScreen() {
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
                     <PixelIcon name={rule.reward_type === 'playtime' ? 'timer' : 'present'} size={14} style={{ marginRight: theme.spacing.xs }} />
-                    <Text style={[hudTitleText, { flex: 1, fontSize: theme.typography.body }]} numberOfLines={2}>
+                    <Text style={[makeType(theme).questTitle, { flex: 1 }]} numberOfLines={2}>
                       {rule.title}
                     </Text>
                   </View>
@@ -148,7 +143,7 @@ export function ChildRewardStoreScreen() {
                     : 'Real-world reward from parents'}
                 </Text>
                 <HudButton
-                  label={affordable ? 'REDEEM' : `NEED ${rule.cost_coins - coins} MORE`}
+                  label={affordable ? 'Redeem' : `Need ${rule.cost_coins - coins} more`}
                   onPress={() => redeem(rule)}
                   variant={affordable ? 'verify' : 'secondary'}
                   disabled={!affordable}
@@ -232,7 +227,7 @@ export function ChildRewardStoreScreen() {
           ) : null}
         </View>
         <HudButton
-          label="REQUEST APPROVAL"
+          label="Request approval"
           onPress={() => void handleSubmitRequest()}
           variant="verify"
           style={{ marginTop: theme.spacing.xs }}
@@ -246,7 +241,7 @@ export function ChildRewardStoreScreen() {
             {requests.slice(0, 8).map((req) => {
               const statusColor =
                 req.status === 'approved'
-                  ? theme.emerald
+                  ? theme.success
                   : req.status === 'rejected'
                     ? theme.danger
                     : theme.gold;

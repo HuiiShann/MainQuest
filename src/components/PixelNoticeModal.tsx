@@ -20,7 +20,7 @@ interface PixelNoticeModalProps {
 export function PixelNoticeModal({ visible, title, message, tone = 'info', onClose }: PixelNoticeModalProps) {
   const theme = useAppTheme();
   const { bodyText } = usePixelStyles();
-  const color = tone === 'success' ? theme.emerald : tone === 'error' ? theme.redstone : theme.diamond;
+  const color = tone === 'success' ? theme.success : tone === 'error' ? theme.danger : theme.primary;
   const icon = tone === 'success' ? 'check' : tone === 'error' ? 'cross' : 'question_mark';
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>

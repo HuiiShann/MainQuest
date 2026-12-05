@@ -632,9 +632,25 @@ export async function addRewardRule(rule: Omit<RewardRule, 'id' | 'profile_id' |
   return created;
 }
 
+/**
+ * Active reward rules, with exact duplicates (same title, cost, type and
+ * bonus minutes) collapsed to one. Seeding locally and in the cloud can leave the
+ * same default rule twice under different ids.
+ */
+export function activeRewardRules(rules: RewardRule[]): RewardRule[] {
+  const seen = new Set<string>();
+  return rules.filter((r) => {
+    if (!r.is_active) return false;
+    const key = `${r.title.trim().toLowerCase()}|${r.cost_coins}|${r.reward_type}|${r.playtime_mins ?? 0}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 export async function getRewardRules(): Promise<RewardRule[]> {
   const data = await loadAppData();
-  return data.rewards.filter((r) => r.is_active);
+  return activeRewardRules(data.rewards);
 }
 
 /** Update fields (e.g. coin cost) on an existing reward rule. */

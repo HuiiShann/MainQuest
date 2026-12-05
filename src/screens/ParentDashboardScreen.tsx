@@ -11,6 +11,7 @@ import { RewardsSection } from './parent/RewardsSection';
 import { GuidesSection } from './parent/GuidesSection';
 import { DailyLimitControl } from './parent/DailyLimitControl';
 import { ThemePickerSlot } from '../components/ThemePickerSlot';
+import { displayName } from '../services/format';
 
 export type { ParentSection };
 
@@ -36,7 +37,7 @@ export function ParentDashboardScreen(props: {
       }}
       style={{ flex: 1, backgroundColor: 'transparent' }}
       contentContainerStyle={{ padding: theme.spacing.md }}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={pullToRefresh} tintColor={theme.diamond} />}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={pullToRefresh} tintColor={theme.primary} />}
     >
       {/* Today's monitor */}
       {activeSection === 'dashboard' ? <MonitorSection ctx={ctx} /> : null}
@@ -55,7 +56,7 @@ export function ParentDashboardScreen(props: {
       {/* Settings */}
       {activeSection === 'settings' ? (
         showChangePinView ? (
-          <PixelCard title="CHANGE PARENT PIN" badge="SECURITY" badgeColor={theme.diamond}>
+          <PixelCard title="CHANGE PARENT PIN" badge="SECURITY" badgeColor={theme.primary}>
             <Pressable
               onPress={() => {
                 setCurrentPinInput('');
@@ -65,7 +66,7 @@ export function ParentDashboardScreen(props: {
               accessibilityRole="button"
               style={{ marginBottom: theme.spacing.sm, alignSelf: 'flex-start', paddingVertical: 4 }}
             >
-              <Text style={[hudLabelText, { color: theme.diamond }]}>◂ BACK TO SETTINGS</Text>
+              <Text style={[hudLabelText, { color: theme.primary }]}>◂ BACK TO SETTINGS</Text>
             </Pressable>
             <PixelSlot>
               <Text style={hudLabelText}>ENTER CURRENT PIN</Text>
@@ -93,13 +94,13 @@ export function ParentDashboardScreen(props: {
             </PixelSlot>
             <PixelButton
               icon="shield"
-              label="UPDATE PIN"
+              label="Update PIN"
               onPress={() => {
                 void saveParentPin().then((ok) => {
                   if (ok) setShowChangePinView(false);
                 });
               }}
-              color={theme.diamond}
+              color={theme.primary}
               style={{ marginBottom: 0 }}
             />
           </PixelCard>
@@ -107,7 +108,7 @@ export function ParentDashboardScreen(props: {
           <PixelCard title="PARENT SETTINGS" badge="APP" badgeColor={theme.enchanted}>
             <PixelSlot>
               <Text style={hudLabelText}>MANAGED CHILD PROFILE</Text>
-              <Text style={bodyText}>{childName}</Text>
+              <Text style={bodyText}>{displayName(childName)}</Text>
             </PixelSlot>
             <DailyLimitControl dailyLimitMins={dailyLimitMins} onChange={props.onDailyLimitChange} />
             <PixelSlot>
@@ -117,16 +118,16 @@ export function ParentDashboardScreen(props: {
               </Text>
               <PixelButton
                 icon="shield"
-                label="CHANGE NEW PIN"
+                label="Change PIN"
                 onPress={() => setShowChangePinView(true)}
-                color={theme.diamond}
+                color={theme.primary}
                 style={{ marginBottom: 0 }}
               />
             </PixelSlot>
             {props.activeThemeId && props.onThemeChange ? (
               <ThemePickerSlot activeThemeId={props.activeThemeId} onThemeChange={props.onThemeChange} />
             ) : null}
-            {onLogOut ? <PixelButton label="LOG OUT" onPress={onLogOut} color={theme.redstone} style={{ marginBottom: 0 }} /> : null}
+            {onLogOut ? <PixelButton label="Log out" onPress={onLogOut} color={theme.danger} style={{ marginBottom: 0 }} /> : null}
           </PixelCard>
         )
       ) : null}
@@ -147,9 +148,9 @@ export function ParentDashboardScreen(props: {
               badge={selectedQuest.status.toUpperCase()}
               badgeColor={
                 selectedQuest.status === 'verified'
-                  ? theme.emerald
+                  ? theme.success
                   : selectedQuest.status === 'rejected'
-                    ? theme.redstone
+                    ? theme.danger
                     : theme.gold
               }
               style={{ marginBottom: 0, maxHeight: '88%' }}
@@ -225,7 +226,8 @@ export function ParentDashboardScreen(props: {
               </ScrollView>
 
               <PixelButton
-                label="✕ CLOSE"
+                icon="cross"
+                label="Close"
                 onPress={() => setSelectedQuest(null)}
                 color={theme.slotSurface}
                 textStyle={{ color: theme.textPrimary }}
@@ -274,7 +276,7 @@ export function ParentDashboardScreen(props: {
                           style={[
                             captionText,
                             {
-                              color: theme.diamond,
+                              color: theme.primary,
                               marginTop: theme.spacing.xs,
                             },
                           ]}
@@ -366,16 +368,18 @@ export function ParentDashboardScreen(props: {
                       {detail?.sourceUrl ? (
                         <View style={{ flex: 1, marginRight: theme.spacing.sm }}>
                           <PixelButton
-                            label="🔗 SOURCE"
+                            icon="old_script"
+                            label="Read source"
                             onPress={() => void openArticleUrl(detail.sourceUrl)}
-                            color={theme.diamond}
+                            color={theme.primary}
                             style={{ marginBottom: 0 }}
                           />
                         </View>
                       ) : null}
                       <View style={{ flex: 1 }}>
                         <PixelButton
-                          label="✕ CLOSE"
+                          icon="cross"
+                          label="Close"
                           onPress={() => setSelectedArticle(null)}
                           color={theme.slotSurface}
                           textStyle={{ color: theme.textPrimary }}

@@ -50,9 +50,9 @@ export function WoodenHeaderBoard({
         style,
       ]}
     >
-      <Image
-        source={WOODEN_BOARD_IMG}
-        resizeMode="stretch"
+      {/* On web an Image with no explicit size renders at the PNG's full
+          pixel size, so the frame View sets the box and the image fills it. */}
+      <View
         pointerEvents="none"
         style={{
           position: 'absolute',
@@ -60,10 +60,10 @@ export function WoodenHeaderBoard({
           bottom: '-28%',
           left: '-5%',
           right: '-5%',
-          width: undefined,
-          height: undefined,
         }}
-      />
+      >
+        <Image source={WOODEN_BOARD_IMG} resizeMode="stretch" style={{ width: '100%', height: '100%' }} />
+      </View>
       <Text
         style={{
           fontFamily: fonts.px,
@@ -121,9 +121,9 @@ export function CheckpointWoodenSign({
         justifyContent: 'center',
       }}
     >
-      <Image
-        source={WOODEN_BOARD_IMG}
-        resizeMode="stretch"
+      {/* On web an Image with no explicit size renders at the PNG's full
+          pixel size, so the frame View sets the box and the image fills it. */}
+      <View
         pointerEvents="none"
         style={{
           position: 'absolute',
@@ -131,10 +131,10 @@ export function CheckpointWoodenSign({
           bottom: '-28%',
           left: '-5%',
           right: '-5%',
-          width: undefined,
-          height: undefined,
         }}
-      />
+      >
+        <Image source={WOODEN_BOARD_IMG} resizeMode="stretch" style={{ width: '100%', height: '100%' }} />
+      </View>
       <Text
         style={{
           fontFamily: fonts.px,
@@ -197,9 +197,9 @@ export function CheckpointSpeechBubble({
         justifyContent: 'center',
       }}
     >
-      <Image
-        source={bubbleImg}
-        resizeMode="stretch"
+      {/* On web an Image with no explicit size renders at the PNG's full
+          pixel size, so the frame View sets the box and the image fills it. */}
+      <View
         pointerEvents="none"
         style={{
           position: 'absolute',
@@ -207,10 +207,10 @@ export function CheckpointSpeechBubble({
           bottom: 0,
           left: 0,
           right: 0,
-          width: undefined,
-          height: undefined,
         }}
-      />
+      >
+        <Image source={bubbleImg} resizeMode="stretch" style={{ width: '100%', height: '100%' }} />
+      </View>
       <Text
         style={{
           fontFamily: fonts.px,

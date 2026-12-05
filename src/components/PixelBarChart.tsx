@@ -35,8 +35,8 @@ export function PixelBarChart({
   alertColor,
 }: PixelBarChartProps) {
   const theme = useAppTheme();
-  const barColor = color ?? theme.diamond;
-  const alertBarColor = alertColor ?? theme.redstone;
+  const barColor = color ?? theme.primary;
+  const alertBarColor = alertColor ?? theme.danger;
   const max = Math.max(1, ...items.map((i) => i.value));
   const min = Math.min(...items.map((i) => i.value));
   // With many bars a value on every column collides; keep the max and min
