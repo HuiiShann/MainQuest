@@ -81,7 +81,7 @@ export function WoodenHeaderBoard({
         <Text
           style={{
             fontFamily: fonts.px,
-            fontSize: 10,
+            fontSize: 11,
             color: C.umberOutline,
             textAlign: 'center',
             marginTop: 2,
@@ -228,7 +228,7 @@ export function CheckpointSpeechBubble({
       <Text
         style={{
           fontFamily: fonts.px,
-          fontSize: 10,
+          fontSize: 11,
           fontWeight: '700',
           color: C.signText,
           textAlign: 'center',

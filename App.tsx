@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { Image, Platform, Pressable, SafeAreaView, ScrollView, Text, View } from 'react-native';
+import { Image, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, ScrollView, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   Inter_400Regular,
@@ -539,6 +539,8 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.bgTop }}>
       <StatusBar style={theme.statusBar} />
       <HudScreen>
+      {/* iOS has no window resize on keyboard open; Android's adjustResize already handles it. */}
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       {/* Top HUD header — slim single-line bar */}
       <View
         style={{
@@ -740,6 +742,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
           }}
         />
       ) : null}
+      </KeyboardAvoidingView>
       </HudScreen>
     </SafeAreaView>
   );

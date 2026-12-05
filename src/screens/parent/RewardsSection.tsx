@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Modal, Pressable, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, Text, TextInput, View } from 'react-native';
 import { HudButton } from '../../components/hud';
 import { readableInk } from '../../theme/hudTheme';
 import { PixelCoin } from '../../components/PixelCoin';
@@ -63,7 +63,7 @@ export function RewardsSection({ ctx }: { ctx: ParentDashboardCtx }) {
                         : 'Real-world reward'}
                     </Text>
                     <View style={{ backgroundColor: statusColor, paddingHorizontal: 6, paddingVertical: 2 }}>
-                      <Text style={[hudLabelText, { color: readableInk(statusColor), fontSize: 10 }]}>
+                      <Text style={[hudLabelText, { color: readableInk(statusColor), fontSize: 11 }]}>
                         {req.status.toUpperCase()}
                       </Text>
                     </View>
@@ -175,7 +175,7 @@ export function RewardsSection({ ctx }: { ctx: ParentDashboardCtx }) {
                     borderColor: theme.primaryEdge,
                   }}
                 >
-                  <Text style={[hudLabelText, { color: readableInk(theme.primary), fontSize: 10 }]}>
+                  <Text style={[hudLabelText, { color: readableInk(theme.primary), fontSize: 11 }]}>
                     EDIT / REMOVE
                   </Text>
                 </Pressable>
@@ -303,7 +303,7 @@ export function RewardsSection({ ctx }: { ctx: ParentDashboardCtx }) {
             setManagingRule(null);
           }}
         >
-          <View style={{ flex: 1, backgroundColor: theme.overlayScrim, justifyContent: 'center', padding: theme.spacing.lg }}>
+          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, backgroundColor: theme.overlayScrim, justifyContent: 'center', padding: theme.spacing.lg }}>
             <PixelCard title={confirmingRemove ? 'REMOVE REWARD?' : 'MANAGE REWARD RULE'} style={{ marginBottom: 0 }}>
               {managingRule ? (
                 confirmingRemove ? (
@@ -376,7 +376,7 @@ export function RewardsSection({ ctx }: { ctx: ParentDashboardCtx }) {
                 )
               ) : null}
             </PixelCard>
-          </View>
+          </KeyboardAvoidingView>
         </Modal>
     </>
   );

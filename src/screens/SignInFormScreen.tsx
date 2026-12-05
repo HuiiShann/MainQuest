@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Platform, Pressable, SafeAreaView, ScrollView, Text, TextInput, TextInputInstance, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, ScrollView, Text, TextInput, TextInputInstance, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import {
   PixelButton,
@@ -341,7 +341,8 @@ export function SignInFormScreen({
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: theme.canvas }}>
         <StatusBar style={theme.statusBar} />
-        <ScrollView contentContainerStyle={{ padding: theme.spacing.md, flexGrow: 1, justifyContent: 'center' }}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: theme.spacing.md, flexGrow: 1, justifyContent: 'center' }}>
           <PixelCard
             icon="shield"
             title="GMAIL VERIFICATION"
@@ -445,6 +446,7 @@ export function SignInFormScreen({
             />
           </PixelCard>
         </ScrollView>
+      </KeyboardAvoidingView>
       </SafeAreaView>
     );
   }
@@ -452,7 +454,8 @@ export function SignInFormScreen({
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.canvas }}>
       <StatusBar style={theme.statusBar} />
-      <ScrollView contentContainerStyle={{ padding: theme.spacing.md, flexGrow: 1, justifyContent: 'center' }}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: theme.spacing.md, flexGrow: 1, justifyContent: 'center' }}>
         <PixelCard
           icon={isChild ? 'pixel_monster' : 'shield'}
           title={isChild ? 'CHILD SIGN-IN' : 'PARENT SIGN-IN'}
@@ -609,6 +612,7 @@ export function SignInFormScreen({
           />
         </PixelCard>
       </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
