@@ -38,6 +38,14 @@ export interface PaletteColors {
   successInk: string;
   /** Green for TEXT on panels; `success` is a fill color and too light for text on Light Pink. */
   successText: string;
+  /** Semantic status surfaces: warn = watch this, danger = over limit / problem. */
+  warn: string;
+  warnBg: string;
+  warnBorder: string;
+  dangerBg: string;
+  dangerBorder: string;
+  successBg: string;
+  successBorder: string;
   gold: string;
   goldText: string;
   goldBg: string;
@@ -120,6 +128,13 @@ const blueSpec: Omit<PaletteColors, 'canvas' | 'cardSurface' | 'slotSurface' | '
   successEdge: '#0B7A52',
   successInk: '#052313',
   successText: '#34D399',
+  warn: '#FBBF24',
+  warnBg: 'rgba(251,191,36,0.12)',
+  warnBorder: '#B8860B',
+  dangerBg: 'rgba(248,113,113,0.12)',
+  dangerBorder: '#B84B4B',
+  successBg: 'rgba(52,211,153,0.12)',
+  successBorder: '#1B6B52',
   gold: '#FBBF24',
   goldText: '#FCD34D',
   goldBg: 'rgba(251,191,36,0.12)',
@@ -175,16 +190,23 @@ const pinkSpec: Omit<PaletteColors, 'canvas' | 'cardSurface' | 'slotSurface' | '
   barQuests: '#EC4899',
   barTime: '#A78BFA',
   barStreak: '#F59E0B',
-  success: '#34D399',
+  success: '#059669',
   successEdge: '#1F9D70',
   successInk: '#052313',
   successText: '#065F46',
+  warn: '#B45309',
+  warnBg: '#FFF1D6',
+  warnBorder: '#E0A82E',
+  danger: '#DC2626',
+  dangerBg: '#FEE2E2',
+  dangerBorder: '#F87171',
+  successBg: '#DCFCE7',
+  successBorder: '#86D8B8',
   gold: '#F59E0B',
   goldText: '#92400E',
   goldBg: 'rgba(251,191,36,0.18)',
   goldBorder: '#D99A06',
   goldEdge: '#E0A82E',
-  danger: '#BE123C',
   dangerEdge: '#9F1239',
   dangerInk: '#FFFFFF',
   enchantedInk: '#FFFFFF',

@@ -1074,6 +1074,11 @@ export interface ChildDataRecord {
   /** Data last synced for this child — falls back to today. */
   updatedAt: string;
   dailyLimitMins?: number;
+  /** Nickname shown for this child (never the raw childId). */
+  nickname?: string;
+  /** Avatar look — synced from the profile snapshot at pairing time. */
+  avatarGender?: 'boy' | 'girl';
+  equippedOutfit?: string;
   stats: ChildProfileStats;
   quests: Quest[];
   rewards: RewardRule[];
@@ -1093,6 +1098,9 @@ async function loadChildDataMap(): Promise<Record<string, ChildDataRecord>> {
             childId: item.childId,
             updatedAt: typeof item.updatedAt === 'string' ? item.updatedAt : new Date().toISOString(),
             dailyLimitMins: typeof item.dailyLimitMins === 'number' ? item.dailyLimitMins : 60,
+            nickname: typeof item.nickname === 'string' && item.nickname.trim() ? item.nickname : undefined,
+            avatarGender: item.avatarGender === 'girl' ? 'girl' : 'boy',
+            equippedOutfit: typeof item.equippedOutfit === 'string' && item.equippedOutfit ? item.equippedOutfit : 'default',
             stats: {
               level: Math.max(1, Math.floor(item.stats?.level ?? 1)),
               coins: Math.max(0, Math.floor(item.stats?.coins ?? 0)),
@@ -1134,6 +1142,9 @@ export async function getChildData(childId: string): Promise<ChildDataRecord> {
       childId,
       updatedAt: new Date().toISOString(),
       dailyLimitMins: data.profile.daily_game_limit_mins,
+      nickname: data.profile.child_name,
+      avatarGender: data.profile.avatar_gender ?? 'boy',
+      equippedOutfit: data.profile.equipped_outfit ?? 'default',
       stats: {
         level: getLevel(totalXpFromQuests(data.quests, data.profile.xp_bonus)).level,
         coins: data.profile.coins,
@@ -1152,6 +1163,7 @@ export async function getChildData(childId: string): Promise<ChildDataRecord> {
       childId,
       updatedAt: new Date().toISOString(),
       dailyLimitMins: 60,
+      nickname: undefined,
       stats: { level: 1, coins: 0, streakDays: 0, xpBonus: 0 },
       quests: [],
       rewards: [],
@@ -1159,6 +1171,37 @@ export async function getChildData(childId: string): Promise<ChildDataRecord> {
       redemptions: [],
     }
   );
+}
+
+/**
+ * Seed (or refresh) a paired child's isolated record from the live AppData
+ * snapshot on this device. Called when QR pairing succeeds — the QR account
+ * id differs from profile.id, but the child's real quests/coins/streak live
+ * in this snapshot, so the parent dashboard starts with actual numbers
+ * instead of empty ones.
+ */
+export async function seedChildDataFromAppData(childId: string, nickname: string): Promise<void> {
+  const data = await loadAppData();
+  if (childId === data.profile.id) return; // primary child = live AppData, nothing to seed
+  const existing = await getChildData(childId);
+  await saveChildData({
+    ...existing,
+    childId,
+    nickname,
+    avatarGender: data.profile.avatar_gender ?? 'boy',
+    equippedOutfit: data.profile.equipped_outfit ?? 'default',
+    dailyLimitMins: existing.dailyLimitMins ?? data.profile.daily_game_limit_mins,
+    stats: {
+      level: getLevel(totalXpFromQuests(data.quests, data.profile.xp_bonus)).level,
+      coins: data.profile.coins,
+      streakDays: data.profile.streak_days,
+      xpBonus: data.profile.xp_bonus,
+    },
+    quests: data.quests,
+    rewards: data.rewards,
+    rewardRequests: data.rewardRequests ?? [],
+    redemptions: data.redemptions ?? [],
+  });
 }
 
 /** Overwrite one child's isolated record (non-primary children only). */

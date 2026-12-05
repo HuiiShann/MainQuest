@@ -3,7 +3,7 @@ import { Pressable, Text, TextInput, View } from 'react-native';
 import { Chip, HudBar, HudButton, Slot } from '../hud';
 import { PixelIcon, PixelSlot, usePixelStyles, useSubjectTone } from '../PixelCard';
 import { AnimatedPixelCoin } from '../PixelStatIcons';
-import { IconFlask, IconMath, IconScroll } from '../pixelIcons';
+import { IconFlask, IconMath, IconScroll, IconSubjectAll, IconSubjectGeneral } from '../pixelIcons';
 import { useAppTheme } from '../../theme/ThemeContext';
 import { makeType } from '../../theme/hudTheme';
 import { Quest } from '../../types/database';
@@ -49,7 +49,8 @@ function SubjectIcon({ subject }: { subject: string }) {
   if (subject === 'Math') return <IconMath size={26} />;
   if (subject === 'Science') return <IconFlask size={26} />;
   if (subject === 'English') return <IconScroll size={26} />;
-  return <PixelIcon name="sword" size={26} />;
+  if (subject === 'General') return <IconSubjectGeneral size={26} />;
+  return <IconSubjectAll size={26} />;
 }
 
 /** One quest in the dashboard log: collapsed summary, or proof controls when expanded. */

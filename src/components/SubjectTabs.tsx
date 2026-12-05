@@ -1,8 +1,8 @@
 import React from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 import { withAlpha } from './hud';
-import { PixelIcon, useSubjectTone } from './PixelCard';
-import { IconFlask, IconMath, IconScroll } from './pixelIcons';
+import { useSubjectTone } from './PixelCard';
+import { IconFlask, IconMath, IconScroll, IconSubjectAll, IconSubjectGeneral } from './pixelIcons';
 import { useAppTheme } from '../theme/ThemeContext';
 import { makeType, readableInk } from '../theme/hudTheme';
 
@@ -16,8 +16,8 @@ export function SubjectGlyph({ subject, size = 22 }: { subject: SubjectTab; size
   if (subject === 'Math') return <IconMath size={size} />;
   if (subject === 'Science') return <IconFlask size={size} />;
   if (subject === 'English') return <IconScroll size={size} />;
-  if (subject === 'General') return <PixelIcon name="sword" size={size} />;
-  return <PixelIcon name="old_script" size={size} />;
+  if (subject === 'General') return <IconSubjectGeneral size={size} />;
+  return <IconSubjectAll size={size} />;
 }
 
 export interface FilterPill<T extends string> {
