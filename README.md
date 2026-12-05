@@ -31,14 +31,11 @@ Give guardians stress-free visibility into each child's homework progress and da
 
 ## <img src="assets/readme/fire.gif" width="22" alt="" /> Live Demo & Downloads
 
-Both variants are built from this single repository using `EXPO_PUBLIC_APP_VARIANT` (`demo` vs `clean`) and can be installed side-by-side on the same Android device (`com.mainquest.app.demo` & `com.mainquest.app`).
+MainQuest (`com.mainquest.app`) connects to live Supabase Auth & Database for new-user onboarding, and includes an in-app **Try Demo** option on the role screen for instant exploration with pre-populated sample data.
 
-The **Demo** build opens directly into an isolated sample sandbox (Demo Hero + Demo Guardian with Mei and Amir, 14 days of history; no sign-in, nothing is written to Supabase) — use **Settings → Reset demo data** to restore it and **Switch to guardian/child view** to change role. The **Clean** build (and the web link) starts blank, with a **Try Demo** card on the role screen for the same sample data.
-
-| Variant | Purpose | Android APK (GitHub Release) | Expo Go Preview | QR Code |
+| Build | Purpose | Android APK | Expo Go Update | QR Code |
 | :--- | :--- | :--- | :--- | :--- |
-| **Demo (`MainQuest (Demo)`)** | Pre-populated sandbox with ≥3 realistic samples per feature/status & instant auto-login for reviewers | `TODO: Add GitHub Release APK direct link` | `TODO: Add Expo Go preview link (branch: demo)` | ![Demo QR](./docs/qr-demo.png) |
-| **Clean (`MainQuest`)** | Blank Day-1 new-user onboarding connected to live Supabase Auth & Database | `TODO: Add GitHub Release APK direct link` | `TODO: Add Expo Go preview link (branch: clean)` | ![Clean QR](./docs/qr-clean.png) |
+| **MainQuest (`apk-clean`)** | Production-ready Android APK with live Supabase Auth & Database + in-app Try Demo | [Download Latest APK (`apk-clean`)](https://expo.dev/artifacts/eas/EgmrJg-Tvx47SCkL7-gQi1XnL2GXmyWy58SBIbX4Ed0.apk) | [EAS Update (`clean`)](https://expo.dev/accounts/muxii/projects/mainQuest-app/updates/10a3d584-2196-423e-bc6c-ab4d3fab3b29) | ![Clean QR](./docs/qr-clean.png) |
 
 ---
 

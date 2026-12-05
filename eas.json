@@ -14,17 +14,6 @@
         "buildType": "apk"
       }
     },
-    "apk-demo": {
-      "distribution": "internal",
-      "channel": "demo",
-      "environment": "preview",
-      "android": {
-        "buildType": "apk"
-      },
-      "env": {
-        "EXPO_PUBLIC_APP_VARIANT": "demo"
-      }
-    },
     "apk-clean": {
       "distribution": "internal",
       "channel": "clean",

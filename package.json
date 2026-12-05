@@ -48,9 +48,7 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "check:contrast": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/checkContrast.mjs",
-    "build:apk:demo": "npx eas-cli build -p android --profile apk-demo",
     "build:apk:clean": "npx eas-cli build -p android --profile apk-clean",
-    "update:expo:demo": "npx cross-env EXPO_PUBLIC_APP_VARIANT=demo npx eas-cli update --branch demo --environment preview --message \"Demo version with full sample data\"",
     "update:expo:clean": "npx cross-env EXPO_PUBLIC_APP_VARIANT=clean npx eas-cli update --branch clean --environment preview --message \"Clean version for new user onboarding\""
   },
   "private": true
