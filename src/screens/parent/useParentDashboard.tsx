@@ -7,7 +7,7 @@ import { useNotice } from '../../components/PixelNoticeModal';
 import { AvatarGender } from '../../constants/avatarSkins';
 import { getLevel, totalXpFromQuests } from '../../services/questRules';
 import { ExpertArticle, Quest, Redemption, RewardRequest, RewardRule } from '../../types/database';
-import { addRewardRule, deactivateRewardRule, loadAppData, reviewRewardRequest, syncFromSupabase, updateProfile, updateRewardRule } from '../../services/storageService';
+import { activeRewardRules, addRewardRule, deactivateRewardRule, loadAppData, reviewRewardRequest, syncFromSupabase, updateProfile, updateRewardRule } from '../../services/storageService';
 import { AnalyticsSummary, fetchParentAnalytics } from '../../services/analyticsService';
 import { getTodayGameLogs, getTodayGameMinutes, hasUsagePermission, isNativeMonitorAvailable } from '../../native/androidMonitor';
 
@@ -80,7 +80,7 @@ export function useParentDashboard({
     const data = await syncFromSupabase();
     setQuests(data.quests);
     setArticles(data.articles);
-    setRewards(data.rewards.filter((r) => r.is_active));
+    setRewards(activeRewardRules(data.rewards));
     setRewardRequests(data.rewardRequests ?? []);
     setRedemptions(data.redemptions ?? []);
     setCoins(data.profile.coins);

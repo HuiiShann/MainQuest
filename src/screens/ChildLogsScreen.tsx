@@ -11,6 +11,9 @@ import { PixelCoin } from '../components/PixelCoin';
 import { useAppTheme } from '../theme/ThemeContext';
 import { NpcChapter, Quest } from '../types/database';
 import { loadAppData } from '../services/storageService';
+import { cleanQuestTitle } from '../services/questRules';
+import { makeType } from '../theme/hudTheme';
+import { EmptyState } from '../components/EmptyState';
 
 
 function dayLabel(iso: string): string {
@@ -73,7 +76,7 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: (questId?: str
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: 'transparent' }} contentContainerStyle={{ padding: theme.spacing.md, paddingBottom: 96 }}>
-      <PixelCard icon="old_script" title="ADVENTURE LOG" badge={`${verified.length} QUESTS DONE`} badgeColor={theme.emerald}>
+      <PixelCard icon="old_script" title="ADVENTURE LOG" badge={`${verified.length} QUESTS DONE`} badgeColor={theme.success}>
         {/* Two summary blocks mirroring the DASH stat grid */}
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: theme.spacing.sm }}>
           <PixelSlot style={{ flex: 1, marginRight: theme.spacing.xs, marginBottom: 0, minHeight: 64, justifyContent: 'center' }}>
@@ -87,8 +90,8 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: (questId?: str
         </View>
         {verified.length === 0 ? (
           <PixelSlot>
-            <Text style={captionText}>No completed quests yet — your legend starts on the Dashboard!</Text>
-            <PixelButton icon="check" label="GO TO QUESTS" onPress={() => onGoToQuests()} color={theme.enchanted} style={{ marginTop: theme.spacing.xs, marginBottom: 0 }} />
+            <EmptyState icon="old_script" text="No completed quests yet. Your legend starts on the Dashboard." />
+            <PixelButton icon="check" label="Go to quests" onPress={() => onGoToQuests()} color={theme.enchanted} style={{ marginTop: theme.spacing.xs, marginBottom: 0 }} />
           </PixelSlot>
         ) : (
           visibleGroups.map(([label, dayQuests]) => (
@@ -101,8 +104,9 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: (questId?: str
                   {/* Row 1: title (two lines) */}
                   <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                     <PixelIcon name="check" size={14} style={{ marginRight: theme.spacing.xs }} />
-                    <Text style={[hudTitleText, { flex: 1, fontSize: theme.typography.body }]} numberOfLines={2}>
-                      {q.title}
+                    {/* Quest names keep their own case, like on the dashboard. */}
+                    <Text style={[makeType(theme).questTitle, { flex: 1 }]} numberOfLines={2}>
+                      {cleanQuestTitle(q.title)}
                     </Text>
                   </View>
                   {/* Row 2: rewards */}
@@ -128,7 +132,7 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: (questId?: str
                       >
                         {q.ai_feedback}
                       </Text>
-                      <Text style={[hudLabelText, { color: theme.diamond, marginTop: 2 }]}>
+                      <Text style={[hudLabelText, { color: theme.primary, marginTop: 2 }]}>
                         {expandedFeedback[q.id] ? '▾ LESS' : '▸ MORE'}
                       </Text>
                     </Pressable>
@@ -143,7 +147,7 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: (questId?: str
         )}
         {!showOlder && groups.length > 7 ? (
           <PixelButton
-            label={`SHOW OLDER (${groups.length - 7} DAYS)`}
+            label={`Show older (${groups.length - 7} DAYS)`}
             onPress={() => setShowOlder(true)}
             color={theme.slotSurface}
             textStyle={{ color: theme.textPrimary }}
@@ -153,7 +157,7 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: (questId?: str
       </PixelCard>
 
       {rejected.length > 0 ? (
-        <PixelCard icon="cross" title="FAILED QUESTS" badge={`${rejected.length}`} badgeColor={theme.redstone}>
+        <PixelCard icon="cross" title="FAILED QUESTS" badge={`${rejected.length}`} badgeColor={theme.danger}>
           {rejected.map((q) => (
             <Pressable
               key={q.id}
@@ -174,7 +178,7 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: (questId?: str
                     {q.ai_feedback}
                   </Text>
                 ) : null}
-                <Text style={[hudLabelText, { color: theme.diamond, marginTop: 4 }]}>
+                <Text style={[hudLabelText, { color: theme.primary, marginTop: 4 }]}>
                   VIEW ON DASHBOARD ▸
                 </Text>
               </PixelSlot>

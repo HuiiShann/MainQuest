@@ -19,7 +19,8 @@ export function MainQuestLogo({ tagline, size = 220 }: { tagline?: string; size?
     <View style={{ alignItems: 'center' }}>
       <Image
         source={source}
-        style={{ width: size, height: size }}
+        // The PNG has its own square backdrop; round it so it reads as an app tile.
+        style={{ width: size, height: size, borderRadius: Math.round(size * 0.2), overflow: 'hidden' }}
         resizeMode="contain"
         accessibilityLabel="MainQuest logo"
       />

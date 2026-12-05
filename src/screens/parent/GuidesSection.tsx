@@ -24,7 +24,7 @@ export function GuidesSection({ ctx }: { ctx: ParentDashboardCtx }) {
             <Image
               source={GUIDES_BANNER}
               resizeMode="cover"
-              style={{ width: '100%', aspectRatio: 1024 / 341 }}
+              style={{ width: '100%', height: 96 }}
               accessibilityLabel="Parent and child reading together"
             />
           </View>
@@ -88,7 +88,7 @@ export function GuidesSection({ ctx }: { ctx: ParentDashboardCtx }) {
                     style={[
                       hudLabelText,
                       {
-                        color: theme.diamond,
+                        color: theme.primary,
                         marginLeft: theme.spacing.sm,
                       },
                     ]}

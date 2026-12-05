@@ -285,7 +285,7 @@ export function AvatarCustomizerModal({ visible, config, onClose, onGoEarnCoins,
                 : ''}
             </Text>
             <HudButton
-              label="DO QUESTS (DASHBOARD)"
+              label="Do quests"
               variant="verify"
               onPress={() => {
                 setPendingSkin(null);
@@ -305,7 +305,7 @@ export function AvatarCustomizerModal({ visible, config, onClose, onGoEarnCoins,
               style={{ marginBottom: theme.spacing.xs }}
             />
             <HudButton
-              label="CANCEL"
+              label="Cancel"
               variant="secondary"
               onPress={() => setPendingSkin(null)}
             />
@@ -388,7 +388,7 @@ function SkinSlot({
             </View>
           ) : (
             <View style={{ backgroundColor: theme.slotSurface, borderWidth: 1, borderColor: theme.outline, paddingHorizontal: 4, paddingVertical: 1 }}>
-              <Text style={[typeStyles.muted, { fontSize: 8 }]}>🔒</Text>
+              <Text style={[typeStyles.muted, { fontSize: 9 }]}>Locked</Text>
             </View>
           )}
           {!owned && skin.price > 0 ? (

@@ -6,6 +6,7 @@ import { PixelCoin } from '../../components/PixelCoin';
 import { PixelButton, PixelCard, PixelIcon, PixelSlot } from '../../components/PixelCard';
 import { RewardRule } from '../../types/database';
 import { ParentDashboardCtx, slotInputStyle } from './useParentDashboard';
+import { EmptyState } from '../../components/EmptyState';
 
 export function RewardsSection({ ctx }: { ctx: ParentDashboardCtx }) {
   const { theme, hudTitleText, hudLabelText, hudValueText, bodyText, captionText, rewards, rewardRequests, redemptions, ruleTitle, setRuleTitle, ruleCost, setRuleCost, ruleMins, setRuleMins, addRule, editRuleCoins, removeRule, handleRewardRequest, notice } = ctx;
@@ -28,12 +29,12 @@ export function RewardsSection({ ctx }: { ctx: ParentDashboardCtx }) {
           badgeColor={pendingCount > 0 ? theme.gold : theme.textMuted}
         >
           {orderedRequests.length === 0 ? (
-            <Text style={captionText}>No custom reward requests from your child yet.</Text>
+            <EmptyState icon="present" text="No reward requests from your child yet." />
           ) : (
             orderedRequests.slice(0, 10).map((req) => {
               const statusColor =
                 req.status === 'approved'
-                  ? theme.emerald
+                  ? theme.success
                   : req.status === 'rejected'
                     ? theme.danger
                     : theme.gold;
@@ -88,7 +89,7 @@ export function RewardsSection({ ctx }: { ctx: ParentDashboardCtx }) {
                       </View>
                       <View style={{ flexDirection: 'row' }}>
                         <HudButton
-                          label="APPROVE"
+                          label="Approve"
                           onPress={() => {
                             const raw = coinDrafts[req.id] ?? String(req.cost_coins);
                             const parsed = parseInt(raw, 10);
@@ -102,7 +103,7 @@ export function RewardsSection({ ctx }: { ctx: ParentDashboardCtx }) {
                           style={{ flex: 1, marginRight: theme.spacing.xs }}
                         />
                         <HudButton
-                          label="REJECT"
+                          label="Reject"
                           onPress={() => void handleRewardRequest(req.id, 'rejected')}
                           variant="danger"
                           style={{ flex: 1 }}
@@ -167,14 +168,14 @@ export function RewardsSection({ ctx }: { ctx: ParentDashboardCtx }) {
                   accessibilityRole="button"
                   accessibilityLabel={`Edit or remove ${rule.title}`}
                   style={{
-                    backgroundColor: theme.diamond,
+                    backgroundColor: theme.primary,
                     paddingHorizontal: 8,
                     paddingVertical: 3,
                     borderWidth: 1,
-                    borderColor: theme.diamondDeep,
+                    borderColor: theme.primaryEdge,
                   }}
                 >
-                  <Text style={[hudLabelText, { color: readableInk(theme.diamond), fontSize: 10 }]}>
+                  <Text style={[hudLabelText, { color: readableInk(theme.primary), fontSize: 10 }]}>
                     EDIT / REMOVE
                   </Text>
                 </Pressable>
@@ -240,11 +241,11 @@ export function RewardsSection({ ctx }: { ctx: ParentDashboardCtx }) {
             keyboardType="number-pad"
             style={[bodyText, slotInputStyle(theme)]}
           />
-          <PixelButton icon="present" label="ADD REWARD RULE" onPress={addRule} color={theme.gold} />
+          <PixelButton icon="present" label="Add reward rule" onPress={addRule} color={theme.gold} />
         </PixelCard>
         <PixelCard icon="coins" title="RECENT REDEMPTIONS" badge={`${redemptions.length} TOTAL`} badgeColor={theme.enchanted}>
           {redemptions.length === 0 ? (
-            <Text style={captionText}>No rewards redeemed yet.</Text>
+            <EmptyState icon="coins" text="No rewards redeemed yet." />
           ) : (
             redemptions.slice(0, 10).map((r) => (
               <PixelSlot key={r.id}>
@@ -311,7 +312,7 @@ export function RewardsSection({ ctx }: { ctx: ParentDashboardCtx }) {
                       Remove &quot;{managingRule.title}&quot; from the Reward Store?
                     </Text>
                     <HudButton
-                      label="CONFIRM REMOVE"
+                      label="Confirm remove"
                       variant="danger"
                       onPress={() => {
                         const target = managingRule;
@@ -322,7 +323,7 @@ export function RewardsSection({ ctx }: { ctx: ParentDashboardCtx }) {
                       style={{ marginBottom: theme.spacing.xs }}
                     />
                     <HudButton
-                      label="CANCEL"
+                      label="Cancel"
                       variant="secondary"
                       onPress={() => setConfirmingRemove(false)}
                     />
@@ -342,7 +343,7 @@ export function RewardsSection({ ctx }: { ctx: ParentDashboardCtx }) {
                       style={[bodyText, slotInputStyle(theme), { marginBottom: theme.spacing.sm }]}
                     />
                     <HudButton
-                      label="SAVE COINS"
+                      label="Save coins"
                       variant="verify"
                       onPress={() => {
                         const parsed = parseInt(manageCoins, 10);
@@ -358,13 +359,13 @@ export function RewardsSection({ ctx }: { ctx: ParentDashboardCtx }) {
                       style={{ marginBottom: theme.spacing.xs }}
                     />
                     <HudButton
-                      label="REMOVE RULE"
+                      label="Remove rule"
                       variant="danger"
                       onPress={() => setConfirmingRemove(true)}
                       style={{ marginBottom: theme.spacing.xs }}
                     />
                     <HudButton
-                      label="CANCEL"
+                      label="Cancel"
                       variant="secondary"
                       onPress={() => {
                         setConfirmingRemove(false);

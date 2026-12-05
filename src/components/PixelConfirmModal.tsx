@@ -43,7 +43,7 @@ export function PixelConfirmModal({
               <PixelButton
                 label={confirmLabel}
                 onPress={onConfirm}
-                color={destructive ? theme.redstone : theme.emerald}
+                color={destructive ? theme.danger : theme.success}
                 style={{ marginTop: theme.spacing.md, marginBottom: 0 }}
               />
               <PixelButton

@@ -11,6 +11,7 @@ import { NextStepCard, pickNextStep } from '../components/childDashboard/NextSte
 import { QuestForgeCard } from '../components/childDashboard/QuestForgeCard';
 import { QuestLog } from '../components/childDashboard/QuestLog';
 import { QuestCard, QuestEditCard, StagedPhoto } from '../components/childDashboard/QuestCard';
+import { ProofSheet } from '../components/childDashboard/ProofSheet';
 import { useAppTheme } from '../theme/ThemeContext';
 import { Quest } from '../types/database';
 import { GeneratedQuest, breakdownHomework, normalizeSubject, verifyHomeworkPhoto } from '../services/ilmuAi';
@@ -405,11 +406,14 @@ export const ChildQuestScreen = function ChildQuestScreen(
   const stagedCounts = Object.fromEntries(Object.entries(stagedProofs).map(([id, list]) => [id, list.length]));
   const nextStep = pickNextStep(activeQuests, stagedCounts, quests.length, gameMinsToday);
   const busy = snappingQuestId !== null || pickingQuestId !== null || verifyingQuestId !== null;
-  const focusQuestId = editingQuestId ?? verifyingQuestId ?? expandedQuestId;
+  // The Add Proof sheet handles the open quest, so the list only needs to keep
+  // a quest in view while it is edited inline or verified.
+  const focusQuestId = editingQuestId ?? verifyingQuestId;
+  /** Quest shown in the Add Proof sheet (closes itself once verified or deleted). */
+  const sheetQuest = expandedQuestId ? activeQuests.find((q) => q.id === expandedQuestId) : undefined;
 
   const openQuest = (quest: Quest) => {
     setExpandedQuestId(quest.id);
-    scrollViewRef.current?.scrollTo({ y: questLogYRef.current, animated: true });
   };
 
   if (view === 'timer') {
@@ -464,7 +468,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
           verifiedCount={verifiedCount}
           totalQuests={quests.length}
           focusQuestId={focusQuestId}
-          renderQuest={(quest, subject) =>
+          renderQuest={(quest, subject, view) =>
             editingQuestId === quest.id ? (
               <QuestEditCard
                 title={editTitle}
@@ -479,20 +483,22 @@ export const ChildQuestScreen = function ChildQuestScreen(
                 quest={quest}
                 subject={subject}
                 staged={stagedProofs[quest.id] ?? []}
-                // The verifying quest always stays expanded so its progress bar is visible.
-                expanded={verifyingQuestId === quest.id || expandedQuestId === quest.id}
+                // Proof controls live in the Add Proof sheet; the list row stays slim.
+                expanded={false}
                 verifying={verifyingQuestId === quest.id}
                 verifyProgress={verifyProgress}
                 snapping={snappingQuestId === quest.id}
                 picking={pickingQuestId === quest.id}
                 busy={busy}
-                onToggleExpanded={() => setExpandedQuestId(expandedQuestId === quest.id ? null : quest.id)}
+                onToggleExpanded={() => setExpandedQuestId(quest.id)}
                 onSnap={() => snapProof(quest)}
                 onPick={() => pickProofFromLibrary(quest)}
                 onRemovePhoto={(i) => removeStagedProof(quest.id, i)}
                 onVerify={() => verifyProof(quest)}
                 onEdit={() => startEditQuest(quest)}
                 onDelete={() => confirmDeleteQuest(quest)}
+                compact={view.compact}
+                hideSubjectChip={view.hideSubjectChip}
               />
             )
           }
@@ -522,7 +528,42 @@ export const ChildQuestScreen = function ChildQuestScreen(
         }}
         onCancel={() => setPendingDeleteQuest(null)}
       />
-      {noticeElement}
+      <ProofSheet
+        visible={sheetQuest !== undefined}
+        busy={busy}
+        onClose={() => setExpandedQuestId(null)}
+        overlay={sheetQuest ? noticeElement : null}
+      >
+        {sheetQuest ? (
+          <QuestCard
+            quest={sheetQuest}
+            subject={normalizeSubject(sheetQuest.subject, sheetQuest.title)}
+            staged={stagedProofs[sheetQuest.id] ?? []}
+            expanded
+            inSheet
+            verifying={verifyingQuestId === sheetQuest.id}
+            verifyProgress={verifyProgress}
+            snapping={snappingQuestId === sheetQuest.id}
+            picking={pickingQuestId === sheetQuest.id}
+            busy={busy}
+            onToggleExpanded={() => setExpandedQuestId(null)}
+            onSnap={() => snapProof(sheetQuest)}
+            onPick={() => pickProofFromLibrary(sheetQuest)}
+            onRemovePhoto={(i) => removeStagedProof(sheetQuest.id, i)}
+            onVerify={() => verifyProof(sheetQuest)}
+            onEdit={() => {
+              setExpandedQuestId(null);
+              startEditQuest(sheetQuest);
+            }}
+            onDelete={() => {
+              setExpandedQuestId(null);
+              confirmDeleteQuest(sheetQuest);
+            }}
+          />
+        ) : null}
+      </ProofSheet>
+      {/* While the sheet is open, notices render inside its Modal instead. */}
+      {sheetQuest ? null : noticeElement}
     </ScrollView>
   );
 };

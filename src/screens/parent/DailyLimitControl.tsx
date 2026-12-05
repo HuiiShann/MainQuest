@@ -82,7 +82,7 @@ export function DailyLimitControl({ dailyLimitMins, onChange }: Props) {
         Maximum time your child can play per day ({DAILY_LIMIT.min}–{DAILY_LIMIT.max} min). Extra earned minutes stay saved for later days.
       </Text>
       <HudButton
-        label={saving ? 'SAVING…' : savedNotice && !hasChanges ? 'SAVED ✓' : 'SAVE'}
+        label={saving ? 'Saving…' : savedNotice && !hasChanges ? 'Saved' : 'Save'}
         variant={hasChanges ? 'verify' : 'secondary'}
         onPress={() => void handleSave()}
         disabled={saving || !hasChanges}

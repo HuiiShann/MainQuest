@@ -35,6 +35,12 @@ interface Props {
   onVerify: () => void;
   onEdit: () => void;
   onDelete: () => void;
+  /** Slim row for the subject board: no big icon; tap the row for proof controls. */
+  compact?: boolean;
+  /** Hide the subject chip when the board already filters to one subject. */
+  hideSubjectChip?: boolean;
+  /** Shown inside the Add Proof sheet: the header is not a toggle. */
+  inSheet?: boolean;
 }
 
 function SubjectIcon({ subject }: { subject: string }) {
@@ -60,23 +66,25 @@ export function QuestCard(props: Props) {
   return (
     <PixelSlot>
       <Pressable
-        onPress={props.onToggleExpanded}
-        accessibilityRole="button"
-        accessibilityLabel={`${quest.title}, ${expanded ? 'collapse' : 'expand'}`}
-        accessibilityState={{ expanded }}
+        onPress={props.inSheet ? undefined : props.onToggleExpanded}
+        disabled={props.inSheet}
+        accessibilityRole={props.inSheet ? 'header' : 'button'}
+        accessibilityLabel={props.inSheet ? quest.title : `${quest.title}, add proof`}
         style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-          <Slot size={46} style={{ marginRight: 8 }}>
-            <SubjectIcon subject={subject} />
-          </Slot>
+          {props.compact ? null : (
+            <Slot size={46} style={{ marginRight: 8 }}>
+              <SubjectIcon subject={subject} />
+            </Slot>
+          )}
           <View style={{ flex: 1 }}>
             <Text style={[typeStyles.questTitle, { flex: 1 }]} numberOfLines={2}>
               {/* Older quests may still carry generator noise like "[QUEST 1]". */}
               {cleanQuestTitle(quest.title)}
             </Text>
             <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 5 }}>
-              <Chip label={subject} tone={tone} />
+              {props.hideSubjectChip ? null : <Chip label={subject} tone={tone} />}
               {overdue ? <Chip label="Overdue · 50%" tone={{ fg: theme.danger, border: theme.danger, bg: 'transparent' }} /> : null}
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                 <AnimatedPixelCoin size={14} />
@@ -88,7 +96,7 @@ export function QuestCard(props: Props) {
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <PixelIcon name={statusIcon} size={14} />
-          <Text style={[hudLabelText, { color: theme.textMuted }]}>{expanded ? '▾' : '▸'}</Text>
+          {props.inSheet ? null : <Text style={[hudLabelText, { color: theme.textMuted }]}>▸</Text>}
         </View>
       </Pressable>
 
@@ -181,7 +189,7 @@ export function QuestCard(props: Props) {
               hitSlop={8}
               style={{ minHeight: 44, minWidth: 44, justifyContent: 'center' }}
             >
-              <Text style={{ fontSize: 18, opacity: busy ? 0.6 : 1 }}>✏</Text>
+              <Text style={[hudLabelText, { color: theme.textSecondary, opacity: busy ? 0.6 : 1 }]}>Edit</Text>
             </Pressable>
             <Pressable
               onPress={busy ? undefined : props.onDelete}
@@ -192,11 +200,12 @@ export function QuestCard(props: Props) {
               hitSlop={8}
               style={{ minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'flex-end' }}
             >
-              <PixelIcon name="cross" size={16} style={{ opacity: busy ? 0.6 : 1 }} />
+              {/* Text, not a cross: the sheet's close button is already a cross. */}
+              <Text style={[hudLabelText, { color: theme.danger, opacity: busy ? 0.6 : 1 }]}>Delete</Text>
             </Pressable>
           </View>
         </>
-      ) : (
+      ) : props.compact && staged.length === 0 ? null : (
         /* Collapsed: one primary action — add proof or verify */
         <View style={{ marginTop: 10 }}>
           {staged.length > 0 ? (
@@ -272,20 +281,21 @@ export function QuestEditCard({ title, subject, onChangeTitle, onChangeSubject, 
                 backgroundColor: selected ? tone.bg : 'transparent',
               }}
             >
-              <Text style={[hudLabelText, { color: tone.fg }]}>
-                {selected ? '✓ ' : ''}
-                {s}
-              </Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                {selected ? <PixelIcon name="check" size={12} /> : null}
+                <Text style={[hudLabelText, { color: tone.fg }]}>{s}</Text>
+              </View>
             </Pressable>
           );
         })}
       </View>
-      <View style={{ flexDirection: 'row', marginTop: 12, gap: 12 }}>
+      {/* Equal halves so "Cancel" never wraps inside the narrow subject board. */}
+      <View style={{ flexDirection: 'row', marginTop: 12, gap: 8 }}>
         <View style={{ flex: 1 }}>
           <HudButton label="Cancel" variant="secondary" onPress={onCancel} />
         </View>
-        <View style={{ flex: 2 }}>
-          <HudButton label="Save quest" variant="verify" onPress={onSave} />
+        <View style={{ flex: 1 }}>
+          <HudButton label="Save" variant="verify" onPress={onSave} />
         </View>
       </View>
     </PixelSlot>

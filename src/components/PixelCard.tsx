@@ -33,7 +33,7 @@ function accentToVariant(color: string | undefined, theme: AppTheme): HudButtonV
     case theme.primary:
       return 'primary';
     case theme.danger:
-    case theme.redstoneDeep:
+    case theme.dangerEdge:
       return 'danger';
     case theme.enchanted:
     case theme.enchantedDeep:

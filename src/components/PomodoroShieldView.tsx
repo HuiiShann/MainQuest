@@ -586,123 +586,79 @@ export function PomodoroShieldView({
   if (scene === 'hub') {
     return (
       <View>
-        <PixelCard icon="shield" title="FOCUS SHIELD" badge="+5 COINS / 30M" badgeColor={theme.diamond}>
-          <PixelSlot>
-            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
-              <PixelCoin size={18} style={{ marginRight: theme.spacing.xs }} />
-              <Text style={[hudLabelText, { color: theme.goldText }]}>
-                EARN +5 COINS EVERY 30 MIN COMPLETED
-              </Text>
-            </View>
-            <Text style={[captionText, { color: theme.textSecondary }]}>
-              Runs in background with light music & soft chime.
-            </Text>
-          </PixelSlot>
+        <PixelCard icon="shield" title="FOCUS SHIELD">
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
+            <PixelCoin size={16} style={{ marginRight: theme.spacing.xs }} />
+            <Text style={[bodyText, { color: theme.goldText, flex: 1 }]}>Earn +5 coins for every 30 min of focus</Text>
+          </View>
+          <Text style={[captionText, { color: theme.textSecondary, marginBottom: theme.spacing.sm }]}>
+            Runs in the background with light music and a soft chime.
+          </Text>
           <View style={{ flexDirection: 'row', alignItems: 'stretch', gap: theme.spacing.sm }}>
             <View style={{ flex: 1 }}>
               <PixelButton
                 icon="sword"
-                label={`START ${effectiveConfig.focusMins}M`}
+                label={`Start ${effectiveConfig.focusMins}m`}
                 onPress={() => void startPomodoro()}
-                color={theme.emerald}
+                color={theme.success}
                 style={{ marginBottom: 0, flex: 1, minHeight: 48 }}
               />
             </View>
             <View style={{ flex: 1 }}>
               <PixelButton
                 icon="timer"
-                label="CONFIGURE"
+                label="Configure"
                 onPress={() => setScene('setup')}
-                color={theme.diamond}
+                color={theme.primary}
                 style={{ marginBottom: 0, flex: 1, minHeight: 48 }}
               />
             </View>
           </View>
         </PixelCard>
 
-        <PixelCard icon="controller" title="GAME TIME BANK" badge="PLAYTIME" badgeColor={theme.gold}>
-          {/* Side-by-side 2-column summary: Earned Bank vs. Phone Game Usage */}
-          <View style={{ flexDirection: 'row', gap: theme.spacing.sm }}>
-            <PixelSlot style={{ flex: 1 }}>
-              <Text style={hudLabelText}>EARNED TODAY</Text>
-              <Text style={[hudValueText, { color: theme.goldText, marginTop: 2 }]}>
-                {formatClock(unlockedSeconds)}
-              </Text>
-              {dailyLimitMins !== undefined ? (
-                <Text style={[captionText, { color: theme.textMuted, marginTop: 2 }]} numberOfLines={1}>
-                  Limit {dailyLimitMins}m{bankMins !== undefined ? ` · ${bankMins}m total` : ''}
-                </Text>
-              ) : null}
-            </PixelSlot>
+        <PixelCard icon="controller" title="GAME TIME">
+          {/* One number that matters: what the child can play today. */}
+          <Text style={hudLabelText}>YOU CAN PLAY TODAY</Text>
+          <Text style={[hudValueText, { color: theme.goldText, fontSize: 32, lineHeight: 38, marginTop: 2 }]}>
+            {formatClock(unlockedSeconds)}
+          </Text>
+          {dailyLimitMins !== undefined ? (
+            <Text style={[captionText, { color: theme.textSecondary, marginBottom: theme.spacing.sm }]}>
+              {bankMins !== undefined ? `${bankMins}m earned · ` : ''}daily limit {dailyLimitMins}m
+            </Text>
+          ) : null}
 
+          {/* Real phone usage only exists in the Android build; never show
+              sample numbers to the child as if they were real. */}
+          {isNativeMonitorAvailable() ? (
             <Pressable
               onPress={() => void handlePhoneGamesPress()}
               accessibilityRole="button"
-              accessibilityLabel="Sync phone game time"
-              style={({ pressed }) => ({
-                flex: 1,
-                opacity: pressed ? 0.85 : 1,
-                ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null),
-              })}
+              accessibilityLabel={usagePermissionGranted ? 'Sync phone game time' : 'Allow usage access'}
+              style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
             >
-              <PixelSlot style={{ flex: 1 }}>
-                <Text style={hudLabelText}>PHONE GAMES</Text>
-                <Text
-                  style={[
-                    hudValueText,
-                    {
-                      color: todayGameMinutes != null && todayGameMinutes > 0 ? theme.diamond : theme.textPrimary,
-                      marginTop: 2,
-                    },
-                  ]}
-                >
-                  {todayGameMinutes != null ? `${todayGameMinutes}m` : '…'}
-                </Text>
-                <Text style={[captionText, { color: theme.diamond, marginTop: 2 }]} numberOfLines={1}>
-                  {isNativeMonitorAvailable() && !usagePermissionGranted ? 'Tap to allow access' : 'Tap to sync'}
-                </Text>
-              </PixelSlot>
-            </Pressable>
-          </View>
-
-          {todayGameLogs.length > 0 ? (
-            <PixelSlot>
-              <View style={{ gap: 2 }}>
+              <PixelSlot>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Text style={hudLabelText}>PHONE GAMES TODAY</Text>
+                  <Text style={[hudLabelText, { color: theme.primary }]}>
+                    {todayGameMinutes != null ? `${todayGameMinutes}m` : '…'}
+                  </Text>
+                </View>
                 {todayGameLogs.map((log) => (
-                  <Text key={log.app_package} style={[captionText, { color: theme.textSecondary }]} numberOfLines={1}>
+                  <Text key={log.app_package} style={[captionText, { color: theme.textSecondary, marginTop: 2 }]} numberOfLines={1}>
                     {log.app_name}: {log.minutes_used} min
                   </Text>
                 ))}
-              </View>
-            </PixelSlot>
-          ) : null}
-
-          {isNativeMonitorAvailable() && !usagePermissionGranted ? (
-            <Pressable
-              onPress={() => void openUsageAccessSettings()}
-              accessibilityRole="button"
-              accessibilityLabel="Grant usage access"
-              style={{
-                marginBottom: theme.spacing.sm,
-                alignSelf: 'flex-start',
-                backgroundColor: theme.redstone,
-                borderWidth: 2,
-                borderColor: theme.outline,
-                paddingHorizontal: theme.spacing.sm,
-                paddingVertical: 4,
-                ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null),
-              }}
-            >
-              <Text style={[hudLabelText, { color: theme.onAccent }]}>GRANT USAGE ACCESS</Text>
+                <Text style={[captionText, { color: theme.primary, marginTop: 4 }]}>
+                  {usagePermissionGranted ? 'Tap to sync' : 'Tap to allow usage access'}
+                </Text>
+              </PixelSlot>
             </Pressable>
           ) : null}
 
-          <Text style={[captionText, { color: theme.textMuted, marginBottom: theme.spacing.sm }]}>
-            Phone usage tracks installed games; tap below to run your earned countdown.
-          </Text>
           <PixelButton
             icon="controller"
-            label={`USE GAME TIME (${formatClock(unlockedSeconds)})`}
+            label={`Use game time (${formatClock(unlockedSeconds)})`}
             onPress={enterGameTime}
             color={theme.gold}
             style={{ marginBottom: 0 }}
@@ -717,7 +673,7 @@ export function PomodoroShieldView({
   if (scene === 'setup') {
     return (
       <View>
-        <PixelCard icon="timer" title="FOCUS SETUP" badge={`${totalConfiguredMins}M TOTAL`} badgeColor={theme.diamond}>
+        <PixelCard icon="timer" title="FOCUS SETUP" badge={`${totalConfiguredMins}M TOTAL`} badgeColor={theme.primary}>
           <Text style={[hudLabelText, { marginBottom: theme.spacing.xs }]}>PICK A FOCUS CYCLE</Text>
           <View style={{ flexDirection: 'row', marginBottom: theme.spacing.sm }}>
             {(
@@ -735,7 +691,7 @@ export function PomodoroShieldView({
                   style={{
                     flex: 1,
                     marginRight: idx < 2 ? theme.spacing.xs : 0,
-                    backgroundColor: selected ? theme.diamond : theme.slotSurface,
+                    backgroundColor: selected ? theme.primary : theme.slotSurface,
                     borderWidth: 2,
                     borderColor: selected ? theme.gold : theme.outline,
                     paddingVertical: theme.spacing.sm,
@@ -761,7 +717,7 @@ export function PomodoroShieldView({
 
           {preset === 'custom' ? (
             <PixelSlot>
-              <Text style={[hudLabelText, { color: theme.diamond, marginBottom: theme.spacing.xs }]}>
+              <Text style={[hudLabelText, { color: theme.primary, marginBottom: theme.spacing.xs }]}>
                 CUSTOM CYCLE SETTINGS
               </Text>
               {[
@@ -865,7 +821,7 @@ export function PomodoroShieldView({
                 <Text style={[hudLabelText, { color: selectedQuestTitle ? theme.textPrimary : theme.textMuted }]} numberOfLines={1} ellipsizeMode="tail">
                   {selectedQuestTitle ?? 'NONE'}
                 </Text>
-                <Text style={[hudLabelText, { color: theme.diamond, marginLeft: theme.spacing.xs }]}>
+                <Text style={[hudLabelText, { color: theme.primary, marginLeft: theme.spacing.xs }]}>
                   {questDropdownOpen ? '▲' : '▼'}
                 </Text>
               </Pressable>
@@ -933,7 +889,7 @@ export function PomodoroShieldView({
                   style={{
                     flex: 1,
                     marginRight: idx < AMBIENT_SOUND_OPTIONS.length - 1 ? theme.spacing.xs : 0,
-                    backgroundColor: active ? theme.emerald : theme.slotSurface,
+                    backgroundColor: active ? theme.success : theme.slotSurface,
                     borderWidth: 2,
                     borderColor: active && previewingSound ? theme.gold : theme.outline,
                     paddingVertical: theme.spacing.sm,
@@ -982,9 +938,9 @@ export function PomodoroShieldView({
               style={{
                 width: 36,
                 height: 20,
-                backgroundColor: keepScreenOn ? theme.emerald : theme.slotSurface,
+                backgroundColor: keepScreenOn ? theme.success : theme.slotSurface,
                 borderWidth: 2,
-                borderColor: keepScreenOn ? theme.emerald : theme.outline,
+                borderColor: keepScreenOn ? theme.success : theme.outline,
                 justifyContent: 'center',
                 paddingHorizontal: 2,
                 alignItems: keepScreenOn ? 'flex-end' : 'flex-start',
@@ -1002,12 +958,12 @@ export function PomodoroShieldView({
 
           <PixelButton
             icon="shield"
-            label="ACTIVATE FOCUS SHIELD"
+            label="Start focus shield"
             onPress={() => void startPomodoro()}
-            color={theme.diamond}
+            color={theme.primary}
           />
           <PixelButton
-            label="BACK"
+            label="Back"
             onPress={() => {
               setPreviewingSound(false);
               void stopAmbientSound();
@@ -1025,7 +981,7 @@ export function PomodoroShieldView({
   // ==================== SCENE 3: ACTIVE FOCUS / BREAK STAGE ====================
   if (scene === 'active') {
     const isFocus = phase === 'focus';
-    const accent = isFocus ? theme.diamond : theme.emerald;
+    const accent = isFocus ? theme.primary : theme.success;
     const elapsed = Math.max(0, phaseTotalSeconds - remainingSeconds);
 
     return (
@@ -1072,8 +1028,8 @@ export function PomodoroShieldView({
                     paddingVertical: 2,
                     marginHorizontal: 3,
                     borderWidth: 2,
-                    borderColor: current ? theme.gold : done ? theme.emerald : theme.outline,
-                    backgroundColor: done ? theme.emeraldDeep : theme.slotSurface,
+                    borderColor: current ? theme.gold : done ? theme.success : theme.outline,
+                    backgroundColor: done ? theme.successEdge : theme.slotSurface,
                   }}
                 >
                   <Text style={[hudLabelText, { color: done ? theme.successText : current ? theme.goldText : theme.textMuted }]}>
@@ -1134,20 +1090,20 @@ export function PomodoroShieldView({
 
           {confirmAbandon ? (
             <PixelSlot>
-              <Text style={[captionText, { color: theme.redstone, marginBottom: theme.spacing.xs }]}>
+              <Text style={[captionText, { color: theme.danger, marginBottom: theme.spacing.xs }]}>
                 Abandoning now forfeits your +5 coin reward. Confirm?
               </Text>
               <View style={{ flexDirection: 'row' }}>
                 <View style={{ flex: 1, marginRight: theme.spacing.xs }}>
-                  <PixelButton label="KEEP GOING" onPress={() => setConfirmAbandon(false)} color={theme.emerald} style={{ marginBottom: 0 }} />
+                  <PixelButton label="Keep going" onPress={() => setConfirmAbandon(false)} color={theme.success} style={{ marginBottom: 0 }} />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <PixelButton label="YES, QUIT" onPress={() => void abandonPomodoro()} color={theme.redstone} style={{ marginBottom: 0 }} />
+                  <PixelButton label="Yes, quit" onPress={() => void abandonPomodoro()} color={theme.danger} style={{ marginBottom: 0 }} />
                 </View>
               </View>
             </PixelSlot>
           ) : (
-            <PixelButton label="ABANDON SHIELD" onPress={promptAbandon} color={theme.redstone} style={{ marginBottom: 0 }} />
+            <PixelButton label="Abandon shield" onPress={promptAbandon} color={theme.danger} style={{ marginBottom: 0 }} />
           )}
         </PixelCard>
       </View>
@@ -1158,7 +1114,7 @@ export function PomodoroShieldView({
   if (scene === 'complete') {
     return (
       <View>
-        <PixelCard icon="check" title="SHIELD COMPLETE!" badge="VICTORY" badgeColor={theme.emerald}>
+        <PixelCard icon="check" title="SHIELD COMPLETE!" badge="VICTORY" badgeColor={theme.success}>
           <PixelSlot>
             <View style={{ alignItems: 'center', paddingVertical: theme.spacing.md }}>
               <PixelCoin size={36} style={{ marginBottom: theme.spacing.sm }} />
@@ -1169,15 +1125,15 @@ export function PomodoroShieldView({
                 {completedRounds} Pomodoro {completedRounds === 1 ? 'round' : 'rounds'} · {completedTotalMins} total minutes completed.
               </Text>
               {selectedQuestTitle ? (
-                <Text style={[captionText, { color: theme.diamond, marginTop: theme.spacing.xs, textAlign: 'center' }]}>
+                <Text style={[captionText, { color: theme.primary, marginTop: theme.spacing.xs, textAlign: 'center' }]}>
                   Focused on: {selectedQuestTitle}
                 </Text>
               ) : null}
             </View>
           </PixelSlot>
-          <PixelButton icon="timer" label="START ANOTHER SESSION" onPress={() => setScene('setup')} color={theme.diamond} />
+          <PixelButton icon="timer" label="Start another session" onPress={() => setScene('setup')} color={theme.primary} />
           <PixelButton
-            label="BACK TO SHIELD HUB"
+            label="Back to Focus Shield"
             onPress={() => setScene('hub')}
             color={theme.slotSurface}
             textStyle={{ color: theme.textPrimary }}
@@ -1195,7 +1151,7 @@ export function PomodoroShieldView({
         <PixelSlot>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
             <Text style={[hudLabelText, { color: theme.textMuted }]}>TODAY&apos;S PHONE GAME TIME</Text>
-            <Text style={[hudLabelText, { color: theme.diamond }]}>
+            <Text style={[hudLabelText, { color: theme.primary }]}>
               {todayGameMinutes != null ? `${todayGameMinutes} MIN` : '…'}
             </Text>
           </View>
@@ -1214,9 +1170,9 @@ export function PomodoroShieldView({
           color={theme.gold}
         />
         <PixelButton
-          label="STOP PLAYING"
+          label="Stop playing"
           onPress={stopGameTimeEarly}
-          color={theme.emerald}
+          color={theme.success}
           style={{ marginTop: theme.spacing.md, marginBottom: 0 }}
         />
       </PixelCard>
