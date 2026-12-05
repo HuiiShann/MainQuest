@@ -122,6 +122,11 @@ export async function cancelPhaseAlarmNotification(notificationId: string | null
   }
 }
 
+export async function cancelPhaseAlarmNotifications(ids: readonly (string | null | undefined)[]): Promise<void> {
+  if (Platform.OS === 'web') return;
+  await Promise.all(ids.filter((id): id is string => Boolean(id)).map((id) => cancelPhaseAlarmNotification(id)));
+}
+
 async function ensureBackgroundAudioMode(): Promise<void> {
   try {
     await setAudioModeAsync({
@@ -206,6 +211,8 @@ export interface PersistedPomodoroState {
   soundId: AmbientSoundId;
   boundQuestTitle: string | null;
   notificationId: string | null;
+  /** All scheduled alarm notification IDs across remaining phases (so phone-locked/closed-app alarms fire on time). */
+  notificationIds?: string[];
 }
 
 export async function saveActivePomodoro(state: PersistedPomodoroState | null): Promise<void> {

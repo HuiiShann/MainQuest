@@ -28,6 +28,7 @@ import { fonts } from './src/theme/hudTheme';
 import { DEFAULT_THEME_ID, THEMES, ThemeProvider, useAppTheme } from './src/theme/ThemeContext';
 import { IS_DEMO_MODE, scopedKey } from './src/config/appVariant';
 import { UserRole } from './src/types/database';
+import { initTimerManager } from './src/services/timerManager';
 import {
   PairedChildLink,
   RememberedUser,
@@ -158,6 +159,7 @@ function AppContent() {
 
   useEffect(() => {
     void loadThemeId().then(setThemeId);
+    void initTimerManager();
   }, []);
 
   const setTheme = useCallback((id: string) => {

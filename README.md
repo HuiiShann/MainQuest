@@ -14,7 +14,7 @@ Motivate students to build consistent, self-directed study habits by turning sch
 - <img src="assets/readme/camera.gif" width="18" alt="" /> **AI Quest Forge & Proof Verification:** Type homework or snap/upload a photo of a task list to generate a main quest with AI checkpoint subtasks, then submit photo proof for AI verification (with offline queuing that auto-verifies when Wi-Fi returns) to earn coins and game minutes.
 - <img src="assets/readme/map.gif" width="18" alt="" /> **Interactive Story Board:** Upload textbook PDFs or snap/select multiple textbook photos to build subject roadmaps with chapters, subchapters, clean study scrolls, and dynamic Boss Quizzes.
 - <img src="assets/readme/monster.gif" width="18" alt="" /> **AI Homework Mentor:** In-app study companion chatbot that guides students with hints and step-by-step explanations instead of giving away answers.
-- <img src="assets/readme/timer.gif" width="18" alt="" /> **Pomodoro Focus & Playtime Shield:** Built-in focus timer with ambient audio and countdown tracking for earned game minutes.
+- <img src="assets/readme/timer.gif" width="18" alt="" /> **Pomodoro Focus & Playtime Shield:** Built-in focus timer with ambient audio and countdown tracking for earned game minutes (keeps counting down across tabs, app close, and lock screen).
 - <img src="assets/readme/present.gif" width="18" alt="" /> **Daily Check-In, Logs & Reward Store:** Monthly check-in calendar with milestone treasure chests, Adventure Log of verified quests and cleared boss stages, and a reward store to request or redeem rewards.
 - <img src="assets/readme/fire.gif" width="18" alt="" /> **Customizable Pixel Hero:** Male/female pixel avatars with unlockable outfits and switchable themes (Deep Blue & Light Pink).
 
@@ -77,13 +77,16 @@ The **Demo** build opens directly into an isolated sample sandbox (Demo Hero + D
 
 ### How to Start Using MainQuest (Two Phones via APK)
 
-> **Important Note on Gaming Time Tracking:**
-> **Only an Android phone** with the MainQuest APK installed (and Android **Usage Access** permission granted) can track and update real gaming time via `UsageStatsManager`. Non-Android devices cannot read installed game usage stats.
+> <img src="assets/readme/fire.gif" width="20" alt="" /> **IMPORTANT REMARK 1 — Untrusted File Download Warning:** <img src="assets/readme/fire.gif" width="20" alt="" />
+> Because the app is distributed directly as an `.apk` outside the Google Play Store, your Android phone/browser will display a warning saying the file may be **untrusted or harmful**. This is normal for direct APK installs — tap **"Download anyway"** to continue downloading, and if prompted during installation, allow **"Install unknown apps"** for your browser/files app.
+
+> <img src="assets/readme/shield.gif" width="20" alt="" /> **IMPORTANT REMARK 2 — Granting Permissions & Android-Only Gaming Time Tracking:** <img src="assets/readme/shield.gif" width="20" alt="" />
+> **Only an Android phone** with the MainQuest APK installed — and with **Usage Access** (plus **Camera** / **Notifications**) permission granted — can track and update real gaming time via Android `UsageStatsManager`. Non-Android devices cannot read installed game usage stats.
 
 1. **Download & Install the APK on Both Phones:**
-   - Open the app download link from the **Live Link** section above on both **Phone 1 (Child's Android phone)** and **Phone 2 (Guardian's Android phone)** to download the MainQuest `.apk` file.
-   - Tap the downloaded `.apk` file to install MainQuest on each phone *(if prompted by Android, allow installing unknown apps from your browser/files app)*.
-2. **Sign In to Each Role:**
+   - Open the app download link from the **Live Demo & Downloads** section above on both **Phone 1 (Child's Android phone)** and **Phone 2 (Guardian's Android phone)** to download the MainQuest `.apk` file.
+   - When your phone warns that the APK is an untrusted file, tap **"Download anyway"**, then tap the downloaded `.apk` to install MainQuest on each phone *(enable "Install unknown apps" if prompted)*.
+2. **Sign In & Grant Permissions:**
    - **Phone 1 (Child View):** Launch MainQuest, select **Child**, and sign in using the child's Gmail account. Grant **Camera** permission (for homework & QR scanning) and **Usage Access** permission when prompted so the app can track and update real gaming time.
    - **Phone 2 (Guardian View):** Launch MainQuest, select **Guardian**, sign in, and set or enter your 4-digit Guardian PIN.
 3. **Pair the Child and Guardian Phones via QR Code:**

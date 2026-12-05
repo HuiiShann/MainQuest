@@ -1,8 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { scopedKey } from '../config/appVariant';
 import {
   PixelButton,
   PixelCard,
@@ -21,26 +19,29 @@ import {
   hasUsagePermission,
   isNativeMonitorAvailable,
   openUsageAccessSettings,
-  setFocusDoNotDisturb,
-  startLiveCountdownNotification,
-  stopLiveCountdownNotification,
 } from '../native/androidMonitor';
 import { isDemoActive } from '../services/demoMode';
-import { awardCoinsAndMinutes } from '../services/storageService';
-import { cleanQuestTitle } from '../services/questRules';
+import { loadAppData, subscribeAppData } from '../services/storageService';
+import { cleanQuestTitle, compareQuestPriority } from '../services/questRules';
+import { normalizeSubject } from '../services/ilmuAi';
 import {
   AMBIENT_SOUND_OPTIONS,
   AmbientSoundId,
-  PersistedPomodoroState,
-  cancelPhaseAlarmNotification,
-  initPomodoroNotifications,
-  loadActivePomodoro,
-  playSoftAlarmChime,
-  saveActivePomodoro,
-  schedulePhaseAlarmNotification,
   startAmbientSound,
   stopAmbientSound,
 } from '../services/pomodoroAudio';
+import {
+  abandonPomodoroSession,
+  clearCompletedPomodoro,
+  clearGameTimeEndedNotice,
+  hasActivePomodoroSession,
+  initTimerManager,
+  startGameTimeSession,
+  startPomodoroSession,
+  stopGameTimeSessionEarly,
+  switchPomodoroSound,
+  useTimerSnapshot,
+} from '../services/timerManager';
 
 type TimerScene = 'hub' | 'setup' | 'active' | 'complete' | 'gametime';
 type PresetMode = '30m' | '60m' | 'custom';
@@ -54,42 +55,10 @@ interface PomodoroShieldViewProps {
   dailyLimitMins?: number;
   activeQuests: Quest[];
   onRefreshParent: () => Promise<void>;
-  onFinishGameSession: (minutesSpent: number) => Promise<void>;
+  onFinishGameSession?: (minutesSpent: number) => Promise<void>;
 }
 
 const KEEP_AWAKE_TAG = 'mainquest-pomodoro-shield';
-const ACTIVE_GAME_TIME_KEY = scopedKey('mainquest_active_gametime_v1');
-
-interface PersistedGameTimeState {
-  startSeconds: number;
-  endTimeMs: number;
-}
-
-async function saveActiveGameTime(state: PersistedGameTimeState | null): Promise<void> {
-  try {
-    if (!state) {
-      await AsyncStorage.removeItem(ACTIVE_GAME_TIME_KEY);
-    } else {
-      await AsyncStorage.setItem(ACTIVE_GAME_TIME_KEY, JSON.stringify(state));
-    }
-  } catch {
-    // storage unavailable — non-fatal
-  }
-}
-
-async function loadActiveGameTime(): Promise<PersistedGameTimeState | null> {
-  try {
-    const raw = await AsyncStorage.getItem(ACTIVE_GAME_TIME_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<PersistedGameTimeState>;
-    if (typeof parsed.startSeconds === 'number' && typeof parsed.endTimeMs === 'number') {
-      return { startSeconds: parsed.startSeconds, endTimeMs: parsed.endTimeMs };
-    }
-  } catch {
-    // ignore corrupted data
-  }
-  return null;
-}
 
 function formatClock(totalSeconds: number): string {
   const safe = Math.max(0, Math.floor(totalSeconds));
@@ -108,50 +77,82 @@ export function PomodoroShieldView({
   dailyLimitMins,
   activeQuests,
   onRefreshParent,
-  onFinishGameSession,
+  onFinishGameSession: _onFinishGameSession,
 }: PomodoroShieldViewProps) {
   const theme = useAppTheme();
   const { notice, noticeElement } = useNotice();
   const { hudTitleText, hudLabelText, hudValueText, bodyText, captionText } = usePixelStyles();
 
-  // Multi-scene navigation
-  const [scene, setScene] = useState<TimerScene>('hub');
+  // Persistent app-wide countdown snapshot (survives tab switches, app close, and lock screen).
+  const timer = useTimerSnapshot();
+
+  // Local setup navigation (only used when no active/completed timer overrides the view).
+  const [inSetup, setInSetup] = useState(false);
+
+  const scene: TimerScene = timer.pomodoro
+    ? 'active'
+    : timer.gameTime
+      ? 'gametime'
+      : timer.completedPomodoro
+        ? 'complete'
+        : inSetup
+          ? 'setup'
+          : 'hub';
 
   // Setup state
   const [preset, setPreset] = useState<PresetMode>('30m');
   const [customFocusMins, setCustomFocusMins] = useState(25);
   const [customBreakMins, setCustomBreakMins] = useState(5);
   const [customRounds, setCustomRounds] = useState(1);
-  const [selectedQuestTitle, setSelectedQuestTitle] = useState<string | null>(null);
+  /** Live unfinished quests loaded from storage + parent prop (always excludes verified quests). */
+  const [liveQuests, setLiveQuests] = useState<Quest[] | null>(null);
+  const [selectedQuestId, setSelectedQuestId] = useState<string | null>(null);
   const [soundId, setSoundId] = useState<AmbientSoundId>('rain');
   const [previewingSound, setPreviewingSound] = useState(false);
+  const previewingSoundRef = useRef(false);
   const [keepScreenOn, setKeepScreenOn] = useState(false);
   /** Quest dropdown: collapsed shows the selected quest, expanded lists all. */
   const [questDropdownOpen, setQuestDropdownOpen] = useState(false);
+  const [confirmAbandon, setConfirmAbandon] = useState(false);
 
   // Today's Android phone-game usage (mock on web / Expo Go).
   const [todayGameMinutes, setTodayGameMinutes] = useState<number | null>(null);
   const [todayGameLogs, setTodayGameLogs] = useState<MockGameUsage[]>([]);
   const [usagePermissionGranted, setUsagePermissionGranted] = useState(true);
 
-  // Active Pomodoro state (timestamp-driven so lock screen never breaks timer)
-  const [phase, setPhase] = useState<'focus' | 'break'>('focus');
-  const [round, setRound] = useState(1);
-  const [totalRounds, setTotalRounds] = useState(1);
-  const [activeFocusMins, setActiveFocusMins] = useState(25);
-  const [activeBreakMins, setActiveBreakMins] = useState(5);
-  const [phaseTotalSeconds, setPhaseTotalSeconds] = useState(25 * 60);
-  const [remainingSeconds, setRemainingSeconds] = useState(25 * 60);
-  const [confirmAbandon, setConfirmAbandon] = useState(false);
+  useEffect(() => {
+    previewingSoundRef.current = previewingSound;
+  }, [previewingSound]);
 
-  // Completion reward summary
-  const [completedCoins, setCompletedCoins] = useState(0);
-  const [completedTotalMins, setCompletedTotalMins] = useState(0);
-  const [completedRounds, setCompletedRounds] = useState(0);
+  // Ensure global timer engine is hydrated; on tab unmount ONLY stop setup preview audio
+  // (never stop an active Focus Shield session when switching to Story or other tabs).
+  useEffect(() => {
+    void initTimerManager();
+    return () => {
+      if (previewingSoundRef.current && !hasActivePomodoroSession()) {
+        void stopAmbientSound();
+      }
+    };
+  }, []);
 
-  // Game-time spending state (timestamp-driven)
-  const [gameTotalSeconds, setGameTotalSeconds] = useState(unlockedSeconds);
-  const [gameRemainingSeconds, setGameRemainingSeconds] = useState(unlockedSeconds);
+  // Refresh parent coin/playtime balance whenever a background session finishes.
+  useEffect(() => {
+    if (timer.completedPomodoro) {
+      void onRefreshParent();
+    }
+  }, [timer.completedPomodoro, onRefreshParent]);
+
+  useEffect(() => {
+    if (timer.gameTimeEndedNotice) {
+      clearGameTimeEndedNotice();
+      void onRefreshParent();
+      notice(
+        "TIME'S UP",
+        "You've used your game time. Finish more quests to earn more — your parent can see today's usage.",
+        'info',
+      );
+    }
+  }, [timer.gameTimeEndedNotice, onRefreshParent, notice]);
 
   const refreshPhoneGameUsage = useCallback(async () => {
     try {
@@ -168,6 +169,54 @@ export function PomodoroShieldView({
       return null;
     }
   }, []);
+
+  // Keep Bind Quest synced with Dashboard's unfinished quests (pending/rejected only).
+  const refreshUnfinishedQuests = useCallback(async () => {
+    try {
+      const data = await loadAppData();
+      setLiveQuests(data.quests.filter((q) => q.status !== 'verified'));
+    } catch {
+      // Fall back to activeQuests prop
+    }
+  }, []);
+
+  useEffect(() => {
+    void Promise.resolve().then(refreshUnfinishedQuests);
+    const unsub = subscribeAppData(() => {
+      void refreshUnfinishedQuests();
+    });
+    const appSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') void refreshUnfinishedQuests();
+    });
+    return () => {
+      unsub();
+      appSub.remove();
+    };
+  }, [refreshUnfinishedQuests]);
+
+  useEffect(() => {
+    if (scene === 'setup') {
+      void Promise.resolve().then(refreshUnfinishedQuests);
+    }
+  }, [scene, refreshUnfinishedQuests]);
+
+  const unfinishedQuests = (liveQuests ?? activeQuests)
+    .filter((q) => q.status !== 'verified')
+    .slice()
+    .sort(compareQuestPriority);
+  const selectedQuest = selectedQuestId
+    ? unfinishedQuests.find((q) => q.id === selectedQuestId) ?? null
+    : null;
+  const selectedQuestTitle = selectedQuest ? cleanQuestTitle(selectedQuest.title) : null;
+  const activePomodoro = timer.pomodoro;
+  const completedSummary = timer.completedPomodoro;
+  const activeGame = timer.gameTime;
+  const sessionBoundTitle =
+    scene === 'active'
+      ? activePomodoro?.boundQuestTitle ?? null
+      : scene === 'complete'
+        ? completedSummary?.boundQuestTitle ?? null
+        : selectedQuestTitle;
 
   // Today's phone game time from the Android usage monitor (mock fallback
   // on web / Expo Go). Refreshed on hub/gametime entry, balance changes,
@@ -213,12 +262,6 @@ export function PomodoroShieldView({
     );
   };
 
-  const phaseEndTimeRef = useRef<number>(0);
-  const notificationIdRef = useRef<string | null>(null);
-  const gameEndTimeRef = useRef<number>(0);
-  const gameStartSecondsRef = useRef<number>(0);
-  const transitioningRef = useRef(false);
-
   const effectiveConfig = (() => {
     if (preset === '30m') return { focusMins: 25, breakMins: 5, rounds: 1 };
     if (preset === '60m') return { focusMins: 25, breakMins: 5, rounds: 2 };
@@ -239,239 +282,6 @@ export function PomodoroShieldView({
     void deactivateKeepAwake(KEEP_AWAKE_TAG).catch(() => { });
   }, [scene, keepScreenOn]);
 
-  // Restore any in-progress Pomodoro or Game Time session if the app/tab remounts
-  useEffect(() => {
-    initPomodoroNotifications();
-    let cancelled = false;
-    (async () => {
-      const saved = await loadActivePomodoro();
-      if (cancelled) return;
-      if (saved) {
-        const secsLeft = Math.max(0, Math.ceil((saved.phaseEndTimeMs - Date.now()) / 1000));
-        phaseEndTimeRef.current = saved.phaseEndTimeMs;
-        notificationIdRef.current = saved.notificationId;
-        setPhase(saved.phase);
-        setRound(saved.round);
-        setTotalRounds(saved.totalRounds);
-        setActiveFocusMins(saved.focusMins);
-        setActiveBreakMins(saved.breakMins);
-        setPhaseTotalSeconds(saved.phaseTotalSeconds);
-        setRemainingSeconds(secsLeft);
-        setSoundId(saved.soundId);
-        setSelectedQuestTitle(saved.boundQuestTitle);
-        setScene('active');
-        void startAmbientSound(saved.soundId);
-        void startLiveCountdownNotification(
-          saved.phase === 'focus'
-            ? `Focus Shield · Round ${saved.round}/${saved.totalRounds}`
-            : `Break Time · Round ${saved.round}/${saved.totalRounds}`,
-          saved.boundQuestTitle ? `Quest: ${saved.boundQuestTitle}` : 'Counting down in background',
-          saved.phaseEndTimeMs,
-        );
-        return;
-      }
-
-      const savedGame = await loadActiveGameTime();
-      if (cancelled || !savedGame) return;
-      const gameSecsLeft = Math.max(0, Math.ceil((savedGame.endTimeMs - Date.now()) / 1000));
-      if (gameSecsLeft > 0) {
-        gameStartSecondsRef.current = savedGame.startSeconds;
-        gameEndTimeRef.current = savedGame.endTimeMs;
-        setGameTotalSeconds(savedGame.startSeconds);
-        setGameRemainingSeconds(gameSecsLeft);
-        setScene('gametime');
-        void startLiveCountdownNotification(
-          'Game Time Active',
-          'Earned playtime counting down',
-          savedGame.endTimeMs,
-        );
-      } else {
-        await saveActiveGameTime(null);
-        void stopLiveCountdownNotification();
-        const spentMins = Math.max(1, Math.ceil(savedGame.startSeconds / 60));
-        void onFinishGameSession(spentMins);
-      }
-    })();
-    return () => {
-      cancelled = true;
-      void stopAmbientSound();
-    };
-  }, [onFinishGameSession]);
-
-  const scheduleNotificationForPhase = useCallback(
-    async (nextPhase: 'focus' | 'break', r: number, maxRounds: number, endTimeMs: number) => {
-      await cancelPhaseAlarmNotification(notificationIdRef.current);
-      const title =
-        nextPhase === 'focus'
-          ? `Focus Round ${r}/${maxRounds} Complete!`
-          : r >= maxRounds
-            ? 'Focus Shield Victory!'
-            : 'Break Complete — Back to Focus!';
-      const body =
-        nextPhase === 'focus'
-          ? 'Great focus, hero! Time for your soft break.'
-          : r >= maxRounds
-            ? 'You completed your Pomodoro Focus Shield!'
-            : `Round ${r + 1} is ready to begin.`;
-      notificationIdRef.current = await schedulePhaseAlarmNotification(title, body, endTimeMs);
-    },
-    [],
-  );
-
-  const completePomodoroSession = useCallback(
-    async (fMins: number, bMins: number, roundsDone: number) => {
-      await cancelPhaseAlarmNotification(notificationIdRef.current);
-      notificationIdRef.current = null;
-      await saveActivePomodoro(null);
-      await stopAmbientSound();
-      void stopLiveCountdownNotification();
-      setFocusDoNotDisturb(false);
-      await playSoftAlarmChime();
-
-      const totalMins = roundsDone * (fMins + bMins);
-      const earnedCoins = Math.floor(totalMins / 30) * 5;
-      if (earnedCoins > 0) {
-        await awardCoinsAndMinutes(earnedCoins, 0);
-        await onRefreshParent();
-      }
-      setCompletedCoins(earnedCoins);
-      setCompletedTotalMins(totalMins);
-      setCompletedRounds(roundsDone);
-      setConfirmAbandon(false);
-      setScene('complete');
-    },
-    [onRefreshParent],
-  );
-
-  const advancePhaseOrFinish = useCallback(async () => {
-    if (transitioningRef.current) return;
-    transitioningRef.current = true;
-    try {
-      if (phase === 'focus') {
-        if (activeBreakMins > 0) {
-          await playSoftAlarmChime();
-          const breakSecs = activeBreakMins * 60;
-          const endMs = Date.now() + breakSecs * 1000;
-          phaseEndTimeRef.current = endMs;
-          setPhase('break');
-          setPhaseTotalSeconds(breakSecs);
-          setRemainingSeconds(breakSecs);
-          await scheduleNotificationForPhase('break', round, totalRounds, endMs);
-          void startLiveCountdownNotification(
-            `Break Time · Round ${round}/${totalRounds}`,
-            'Rest your eyes!',
-            endMs,
-          );
-          const nextState: PersistedPomodoroState = {
-            phase: 'break',
-            round,
-            totalRounds,
-            focusMins: activeFocusMins,
-            breakMins: activeBreakMins,
-            phaseEndTimeMs: endMs,
-            phaseTotalSeconds: breakSecs,
-            soundId,
-            boundQuestTitle: selectedQuestTitle,
-            notificationId: notificationIdRef.current,
-          };
-          await saveActivePomodoro(nextState);
-          return;
-        }
-      }
-
-      // Break finished (or 0-min break): start next round or finish session
-      if (round < totalRounds) {
-        await playSoftAlarmChime();
-        const nextRound = round + 1;
-        const focusSecs = activeFocusMins * 60;
-        const endMs = Date.now() + focusSecs * 1000;
-        phaseEndTimeRef.current = endMs;
-        setPhase('focus');
-        setRound(nextRound);
-        setPhaseTotalSeconds(focusSecs);
-        setRemainingSeconds(focusSecs);
-        await scheduleNotificationForPhase('focus', nextRound, totalRounds, endMs);
-        void startLiveCountdownNotification(
-          `Focus Shield · Round ${nextRound}/${totalRounds}`,
-          selectedQuestTitle ? `Quest: ${selectedQuestTitle}` : 'Stay focused!',
-          endMs,
-        );
-        const nextState: PersistedPomodoroState = {
-          phase: 'focus',
-          round: nextRound,
-          totalRounds,
-          focusMins: activeFocusMins,
-          breakMins: activeBreakMins,
-          phaseEndTimeMs: endMs,
-          phaseTotalSeconds: focusSecs,
-          soundId,
-          boundQuestTitle: selectedQuestTitle,
-          notificationId: notificationIdRef.current,
-        };
-        await saveActivePomodoro(nextState);
-      } else {
-        await completePomodoroSession(activeFocusMins, activeBreakMins, totalRounds);
-      }
-    } finally {
-      transitioningRef.current = false;
-    }
-  }, [
-    phase,
-    round,
-    totalRounds,
-    activeFocusMins,
-    activeBreakMins,
-    soundId,
-    selectedQuestTitle,
-    scheduleNotificationForPhase,
-    completePomodoroSession,
-  ]);
-
-  // Active Pomodoro ticker + AppState foreground sync
-  useEffect(() => {
-    if (scene !== 'active') return;
-    const syncClock = () => {
-      const secs = Math.max(0, Math.ceil((phaseEndTimeRef.current - Date.now()) / 1000));
-      setRemainingSeconds(secs);
-      if (secs <= 0) {
-        void advancePhaseOrFinish();
-      }
-    };
-    const timer = setInterval(syncClock, 500);
-    const sub = AppState.addEventListener('change', (nextState) => {
-      if (nextState === 'active') syncClock();
-    });
-    return () => {
-      clearInterval(timer);
-      sub.remove();
-    };
-  }, [scene, advancePhaseOrFinish]);
-
-  // Active Game-time ticker + AppState foreground sync
-  useEffect(() => {
-    if (scene !== 'gametime') return;
-    const syncGameClock = () => {
-      const secs = Math.max(0, Math.ceil((gameEndTimeRef.current - Date.now()) / 1000));
-      setGameRemainingSeconds(secs);
-      if (secs <= 0) {
-        const spentMins = Math.max(1, Math.ceil(gameStartSecondsRef.current / 60));
-        void saveActiveGameTime(null);
-        void stopLiveCountdownNotification();
-        void playSoftAlarmChime();
-        setScene('hub');
-        void onFinishGameSession(spentMins);
-      }
-    };
-    const timer = setInterval(syncGameClock, 500);
-    const sub = AppState.addEventListener('change', (nextState) => {
-      if (nextState === 'active') syncGameClock();
-    });
-    return () => {
-      clearInterval(timer);
-      sub.remove();
-    };
-  }, [scene, onFinishGameSession]);
-
   const toggleSoundPreview = async (id: AmbientSoundId) => {
     setSoundId(id);
     if (id === 'none') {
@@ -490,61 +300,27 @@ export function PomodoroShieldView({
 
   const switchLiveSound = async (id: AmbientSoundId) => {
     setSoundId(id);
-    await startAmbientSound(id);
-    const saved = await loadActivePomodoro();
-    if (saved) {
-      await saveActivePomodoro({ ...saved, soundId: id });
-    }
+    await switchPomodoroSound(id);
   };
 
   const startPomodoro = async () => {
     setPreviewingSound(false);
-    const { focusMins, breakMins, rounds } = effectiveConfig;
-    const focusSecs = focusMins * 60;
-    const endMs = Date.now() + focusSecs * 1000;
-    phaseEndTimeRef.current = endMs;
-
-    setPhase('focus');
-    setRound(1);
-    setTotalRounds(rounds);
-    setActiveFocusMins(focusMins);
-    setActiveBreakMins(breakMins);
-    setPhaseTotalSeconds(focusSecs);
-    setRemainingSeconds(focusSecs);
     setConfirmAbandon(false);
-    setScene('active');
-
-    setFocusDoNotDisturb(true);
-    await startAmbientSound(soundId);
-    await scheduleNotificationForPhase('focus', 1, rounds, endMs);
-    void startLiveCountdownNotification(
-      `Focus Shield · Round 1/${rounds}`,
-      selectedQuestTitle ? `Quest: ${selectedQuestTitle}` : 'Stay focused!',
-      endMs,
-    );
-    await saveActivePomodoro({
-      phase: 'focus',
-      round: 1,
-      totalRounds: rounds,
+    setInSetup(false);
+    const { focusMins, breakMins, rounds } = effectiveConfig;
+    await startPomodoroSession({
       focusMins,
       breakMins,
-      phaseEndTimeMs: endMs,
-      phaseTotalSeconds: focusSecs,
+      rounds,
       soundId,
       boundQuestTitle: selectedQuestTitle,
-      notificationId: notificationIdRef.current,
     });
   };
 
   const abandonPomodoro = async () => {
-    await cancelPhaseAlarmNotification(notificationIdRef.current);
-    notificationIdRef.current = null;
-    await saveActivePomodoro(null);
-    await stopAmbientSound();
-    void stopLiveCountdownNotification();
-    setFocusDoNotDisturb(false);
     setConfirmAbandon(false);
-    setScene('hub');
+    setInSetup(false);
+    await abandonPomodoroSession();
   };
 
   // In-app abandon confirm on every platform (web Alert is a no-op).
@@ -565,27 +341,15 @@ export function PomodoroShieldView({
       }
       return;
     }
-    const endMs = Date.now() + unlockedSeconds * 1000;
-    gameStartSecondsRef.current = unlockedSeconds;
-    gameEndTimeRef.current = endMs;
-    setGameTotalSeconds(unlockedSeconds);
-    setGameRemainingSeconds(unlockedSeconds);
-    setScene('gametime');
-    void saveActiveGameTime({ startSeconds: unlockedSeconds, endTimeMs: endMs });
-    void startLiveCountdownNotification(
-      'Game Time Active',
-      'Earned playtime counting down',
-      endMs,
-    );
+    setInSetup(false);
+    void startGameTimeSession(unlockedSeconds);
   };
 
   const stopGameTimeEarly = () => {
-    const elapsedSecs = Math.max(0, gameStartSecondsRef.current - gameRemainingSeconds);
-    const spentMins = Math.max(1, Math.round(elapsedSecs / 60));
-    void saveActiveGameTime(null);
-    void stopLiveCountdownNotification();
-    setScene('hub');
-    void onFinishGameSession(spentMins);
+    void (async () => {
+      await stopGameTimeSessionEarly();
+      await onRefreshParent();
+    })();
   };
 
   // ==================== SCENE 1: SHIELD HUB ====================
@@ -614,7 +378,12 @@ export function PomodoroShieldView({
               <PixelButton
                 icon="timer"
                 label="Configure"
-                onPress={() => setScene('setup')}
+                onPress={() => {
+                  void onRefreshParent();
+                  void refreshUnfinishedQuests();
+                  setQuestDropdownOpen(false);
+                  setInSetup(true);
+                }}
                 color={theme.primary}
                 style={{ marginBottom: 0, flex: 1, minHeight: 48 }}
               />
@@ -829,83 +598,115 @@ export function PomodoroShieldView({
             </View>
           </PixelSlot>
 
-          {activeQuests.length > 0 ? (
-            <View style={{ marginBottom: theme.spacing.sm }}>
-              <Text style={[hudLabelText, { marginBottom: theme.spacing.xs }]}>BIND QUEST (OPTIONAL)</Text>
-              <Pressable
-                onPress={() => setQuestDropdownOpen((v) => !v)}
-                accessibilityRole="combobox"
-                accessibilityLabel="Bind homework quest"
-                accessibilityState={{ expanded: questDropdownOpen }}
-                style={{
-                  flexDirection: 'row',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  backgroundColor: theme.slotSurface,
-                  borderWidth: 2,
-                  borderColor: questDropdownOpen ? theme.gold : theme.outline,
-                  paddingHorizontal: theme.spacing.sm,
-                  paddingVertical: 8,
-                  ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null),
-                }}
-              >
-                <Text style={[hudLabelText, { color: selectedQuestTitle ? theme.textPrimary : theme.textMuted }]} numberOfLines={1} ellipsizeMode="tail">
-                  {selectedQuestTitle ?? 'NONE'}
+          <View style={{ marginBottom: theme.spacing.sm }}>
+            <Text style={[hudLabelText, { marginBottom: theme.spacing.xs }]}>
+              {unfinishedQuests.length > 0
+                ? `BIND QUEST (OPTIONAL) · ${unfinishedQuests.length}`
+                : 'BIND QUEST (OPTIONAL)'}
+            </Text>
+            {unfinishedQuests.length === 0 ? (
+              <PixelSlot style={{ marginBottom: 0 }}>
+                <Text style={[captionText, { color: theme.textMuted }]}>
+                  No unfinished quests in Dashboard yet. Create a quest in Dashboard to bind it here.
                 </Text>
-                <Text style={[hudLabelText, { color: theme.primary, marginLeft: theme.spacing.xs }]}>
-                  {questDropdownOpen ? '▲' : '▼'}
-                </Text>
-              </Pressable>
-              {questDropdownOpen ? (
-                <View style={{ borderWidth: 2, borderColor: theme.outline, backgroundColor: theme.slotSurface, marginTop: -2 }}>
-                  <ScrollView nestedScrollEnabled style={{ maxHeight: 180 }}>
-                    <Pressable
-                      onPress={() => {
-                        setSelectedQuestTitle(null);
-                        setQuestDropdownOpen(false);
-                      }}
-                      accessibilityRole="radio"
-                      accessibilityLabel="None"
-                      accessibilityState={{ selected: selectedQuestTitle === null }}
-                      style={{
-                        paddingHorizontal: theme.spacing.sm,
-                        paddingVertical: 8,
-                        backgroundColor: selectedQuestTitle === null ? theme.enchanted : 'transparent',
-                      }}
-                    >
-                      <Text style={[hudLabelText, { color: selectedQuestTitle === null ? theme.onAccent : theme.textSecondary }]}>
-                        NONE
-                      </Text>
-                    </Pressable>
-                    {activeQuests.map((q) => {
-                      const chosen = selectedQuestTitle === cleanQuestTitle(q.title);
-                      return (
-                        <Pressable
-                          key={q.id}
-                          onPress={() => {
-                            setSelectedQuestTitle(cleanQuestTitle(q.title));
-                            setQuestDropdownOpen(false);
-                          }}
-                          accessibilityRole="radio"
-                          accessibilityLabel={cleanQuestTitle(q.title)}
-                          accessibilityState={{ selected: chosen }}
-                          style={{
-                            paddingHorizontal: theme.spacing.sm,
-                            paddingVertical: 8,
-                            backgroundColor: chosen ? theme.enchanted : 'transparent',
-                          }}
-                        >
-                          <Text style={[hudLabelText, { color: chosen ? theme.onAccent : theme.textPrimary }]} numberOfLines={1} ellipsizeMode="tail">
-                            {cleanQuestTitle(q.title)}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
-                  </ScrollView>
-                </View>
-              ) : null}
-            </View>
-          ) : null}
+              </PixelSlot>
+            ) : (
+              <>
+                <Pressable
+                  onPress={() => {
+                    void refreshUnfinishedQuests();
+                    setQuestDropdownOpen((v) => !v);
+                  }}
+                  accessibilityRole="combobox"
+                  accessibilityLabel="Bind homework quest"
+                  accessibilityState={{ expanded: questDropdownOpen }}
+                  style={{
+                    flexDirection: 'row',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    backgroundColor: theme.slotSurface,
+                    borderWidth: 2,
+                    borderColor: questDropdownOpen ? theme.gold : theme.outline,
+                    paddingHorizontal: theme.spacing.sm,
+                    paddingVertical: 8,
+                    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null),
+                  }}
+                >
+                  <Text
+                    style={[hudLabelText, { flex: 1, color: selectedQuestTitle ? theme.textPrimary : theme.textMuted }]}
+                    numberOfLines={1}
+                    ellipsizeMode="tail"
+                  >
+                    {selectedQuestTitle ?? 'NONE'}
+                  </Text>
+                  <Text style={[hudLabelText, { color: theme.primary, marginLeft: theme.spacing.xs }]}>
+                    {questDropdownOpen ? '▲' : '▼'}
+                  </Text>
+                </Pressable>
+                {questDropdownOpen ? (
+                  <View style={{ borderWidth: 2, borderColor: theme.outline, backgroundColor: theme.slotSurface, marginTop: -2 }}>
+                    <ScrollView nestedScrollEnabled style={{ maxHeight: 180 }}>
+                      <Pressable
+                        onPress={() => {
+                          setSelectedQuestId(null);
+                          setQuestDropdownOpen(false);
+                        }}
+                        accessibilityRole="radio"
+                        accessibilityLabel="None"
+                        accessibilityState={{ selected: selectedQuest === null }}
+                        style={{
+                          paddingHorizontal: theme.spacing.sm,
+                          paddingVertical: 8,
+                          backgroundColor: selectedQuest === null ? theme.enchanted : 'transparent',
+                        }}
+                      >
+                        <Text style={[hudLabelText, { color: selectedQuest === null ? theme.onAccent : theme.textSecondary }]}>
+                          NONE
+                        </Text>
+                      </Pressable>
+                      {unfinishedQuests.map((q) => {
+                        const chosen = selectedQuest?.id === q.id;
+                        const title = cleanQuestTitle(q.title);
+                        const subject = normalizeSubject(q.subject, q.title);
+                        return (
+                          <Pressable
+                            key={q.id}
+                            onPress={() => {
+                              setSelectedQuestId(q.id);
+                              setQuestDropdownOpen(false);
+                            }}
+                            accessibilityRole="radio"
+                            accessibilityLabel={`${title} (${subject})`}
+                            accessibilityState={{ selected: chosen }}
+                            style={{
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: theme.spacing.xs,
+                              paddingHorizontal: theme.spacing.sm,
+                              paddingVertical: 8,
+                              backgroundColor: chosen ? theme.enchanted : 'transparent',
+                            }}
+                          >
+                            <Text
+                              style={[hudLabelText, { flex: 1, color: chosen ? theme.onAccent : theme.textPrimary }]}
+                              numberOfLines={1}
+                              ellipsizeMode="tail"
+                            >
+                              {title}
+                            </Text>
+                            <Text style={[captionText, { color: chosen ? theme.onAccent : theme.textMuted }]}>
+                              {subject}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </ScrollView>
+                  </View>
+                ) : null}
+              </>
+            )}
+          </View>
 
           <Text style={[hudLabelText, { marginBottom: theme.spacing.xs }]}>
             LIGHT MUSIC (TAP TO PREVIEW)
@@ -998,7 +799,7 @@ export function PomodoroShieldView({
             onPress={() => {
               setPreviewingSound(false);
               void stopAmbientSound();
-              setScene('hub');
+              setInSetup(false);
             }}
             color={theme.slotSurface}
             textStyle={{ color: theme.textSecondary }}
@@ -1010,8 +811,13 @@ export function PomodoroShieldView({
   }
 
   // ==================== SCENE 3: ACTIVE FOCUS / BREAK STAGE ====================
-  if (scene === 'active') {
-    const isFocus = phase === 'focus';
+  if (scene === 'active' && activePomodoro) {
+    const isFocus = activePomodoro.phase === 'focus';
+    const round = activePomodoro.round;
+    const totalRounds = activePomodoro.totalRounds;
+    const phaseTotalSeconds = activePomodoro.phaseTotalSeconds;
+    const remainingSeconds = timer.pomodoroRemainingSeconds;
+    const activeSoundId = activePomodoro.soundId;
     const accent = isFocus ? theme.primary : theme.success;
     const elapsed = Math.max(0, phaseTotalSeconds - remainingSeconds);
 
@@ -1023,11 +829,11 @@ export function PomodoroShieldView({
           badge={isFocus ? 'DND ON' : 'REST EYES'}
           badgeColor={accent}
         >
-          {selectedQuestTitle ? (
+          {sessionBoundTitle ? (
             <PixelSlot>
               <Text style={[hudLabelText, { color: theme.enchanted }]}>NOW QUESTING</Text>
               <Text style={[bodyText, { color: theme.textPrimary }]} numberOfLines={2}>
-                {selectedQuestTitle}
+                {sessionBoundTitle}
               </Text>
             </PixelSlot>
           ) : null}
@@ -1038,7 +844,7 @@ export function PomodoroShieldView({
             </Text>
             <Text style={[captionText, { color: theme.textSecondary, marginTop: theme.spacing.xs, textAlign: 'center' }]}>
               {isFocus
-                ? 'Stay focused, hero. You can lock your phone — timer & soft chime stay active.'
+                ? 'Stay focused, hero. Timer & soft chime keep running across tabs, app close, or lock screen.'
                 : 'Stretch, drink water, and rest your eyes before the next round.'}
             </Text>
           </View>
@@ -1075,7 +881,7 @@ export function PomodoroShieldView({
           <Text style={[hudLabelText, { marginBottom: theme.spacing.xs }]}>AMBIENT SOUND</Text>
           <View style={{ flexDirection: 'row', marginBottom: theme.spacing.sm }}>
             {AMBIENT_SOUND_OPTIONS.map((opt, idx) => {
-              const active = soundId === opt.id;
+              const active = activeSoundId === opt.id;
               return (
                 <Pressable
                   key={opt.id}
@@ -1137,12 +943,13 @@ export function PomodoroShieldView({
             <PixelButton label="Abandon shield" onPress={promptAbandon} color={theme.danger} style={{ marginBottom: 0 }} />
           )}
         </PixelCard>
+        {noticeElement}
       </View>
     );
   }
 
   // ==================== SCENE 4: VICTORY CELEBRATION ====================
-  if (scene === 'complete') {
+  if (scene === 'complete' && completedSummary) {
     return (
       <View>
         <PixelCard icon="check" title="SHIELD COMPLETE!" badge="VICTORY" badgeColor={theme.success}>
@@ -1150,32 +957,49 @@ export function PomodoroShieldView({
             <View style={{ alignItems: 'center', paddingVertical: theme.spacing.md }}>
               <PixelCoin size={36} style={{ marginBottom: theme.spacing.sm }} />
               <Text style={[hudValueText, { color: theme.goldText, textAlign: 'center' }]}>
-                {completedCoins > 0 ? `+${completedCoins} GOLD COINS EARNED!` : 'SESSION COMPLETE!'}
+                {completedSummary.coins > 0 ? `+${completedSummary.coins} GOLD COINS EARNED!` : 'SESSION COMPLETE!'}
               </Text>
               <Text style={[captionText, { color: theme.textSecondary, marginTop: theme.spacing.xs, textAlign: 'center' }]}>
-                {completedRounds} Pomodoro {completedRounds === 1 ? 'round' : 'rounds'} · {completedTotalMins} total minutes completed.
+                {completedSummary.rounds} Pomodoro {completedSummary.rounds === 1 ? 'round' : 'rounds'} · {completedSummary.totalMins} total minutes completed.
               </Text>
-              {selectedQuestTitle ? (
+              {sessionBoundTitle ? (
                 <Text style={[captionText, { color: theme.primary, marginTop: theme.spacing.xs, textAlign: 'center' }]}>
-                  Focused on: {selectedQuestTitle}
+                  Focused on: {sessionBoundTitle}
                 </Text>
               ) : null}
             </View>
           </PixelSlot>
-          <PixelButton icon="timer" label="Start another session" onPress={() => setScene('setup')} color={theme.primary} />
+          <PixelButton
+            icon="timer"
+            label="Start another session"
+            onPress={() => {
+              clearCompletedPomodoro();
+              void onRefreshParent();
+              void refreshUnfinishedQuests();
+              setQuestDropdownOpen(false);
+              setInSetup(true);
+            }}
+            color={theme.primary}
+          />
           <PixelButton
             label="Back to Focus Shield"
-            onPress={() => setScene('hub')}
+            onPress={() => {
+              clearCompletedPomodoro();
+              setInSetup(false);
+            }}
             color={theme.slotSurface}
             textStyle={{ color: theme.textPrimary }}
             style={{ marginBottom: 0 }}
           />
         </PixelCard>
+        {noticeElement}
       </View>
     );
   }
 
   // ==================== SCENE 5: GAME TIME SPENDING ====================
+  const gameTotalSeconds = activeGame?.startSeconds ?? unlockedSeconds;
+  const gameRemainingSeconds = timer.gameRemainingSeconds;
   return (
     <View>
       <PixelCard icon="controller" title="GAME TIME ACTIVE" badge="PLAYING" badgeColor={theme.gold}>
@@ -1192,7 +1016,7 @@ export function PomodoroShieldView({
             {formatClock(gameRemainingSeconds)}
           </Text>
           <Text style={[captionText, { color: theme.textSecondary, marginTop: theme.spacing.xs, textAlign: 'center' }]}>
-            Earned minutes drain in real time. At 00:00 you get a time&apos;s-up reminder.
+            Earned minutes drain in real time — even across tabs, app close, or lock screen.
           </Text>
         </View>
         <PixelProgressBar
@@ -1207,6 +1031,7 @@ export function PomodoroShieldView({
           style={{ marginTop: theme.spacing.md, marginBottom: 0 }}
         />
       </PixelCard>
+      {noticeElement}
     </View>
   );
 }
