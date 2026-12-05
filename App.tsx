@@ -697,11 +697,11 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
             ) : null}
           </View>
         </View>
-        {/* Per-child switcher: on Guardian Dash and Summary — the two screens
-            whose data re-scopes by child. REWARD / GUIDES / SETTINGS stay
-            independent of the switcher. Chips match the Child Mode resource
+        {/* Per-child switcher: on Guardian Dash, Summary and Reward — the screens
+            whose data re-scopes by child. GUIDES / SETTINGS stay independent
+            of the switcher. Chips match the Child Mode resource
             bar (same size, colors, theme). */}
-        {role === 'parent' && ['dashboard', 'summary'].includes(parentTab) && pairedChildren.length > 0 ? (
+        {role === 'parent' && ['dashboard', 'summary', 'reward'].includes(parentTab) && pairedChildren.length > 0 ? (
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}

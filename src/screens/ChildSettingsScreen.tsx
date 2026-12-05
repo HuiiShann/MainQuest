@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { AppState, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { usePixelStyles, PixelButton,
   PixelCard,
   PixelSlot,
@@ -63,8 +63,18 @@ export function ChildSettingsScreen({ childName, onLogOut, onResetDemo, activeTh
     setPairedParents(await getPairedParentsForChild(id));
   }, []);
 
+  // Pick up a guardian pairing made on the other phone without reopening the app:
+  // refresh on mount, every few seconds while this tab is open, and on app resume.
   useEffect(() => {
     void Promise.resolve().then(refreshPairing);
+    const timer = setInterval(() => void refreshPairing(), 5000);
+    const appSub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void refreshPairing();
+    });
+    return () => {
+      clearInterval(timer);
+      appSub.remove();
+    };
   }, [refreshPairing]);
 
   const avatarOptions: { variant: AvatarVariant; label: string }[] = [
