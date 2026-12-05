@@ -422,8 +422,16 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
           setEntryStage('mainApp');
         }
       } else {
-        // Returning parent session: require PIN gate before entering Parent Mode.
-        if (remembered.parentPin) setParentPin(remembered.parentPin);
+        // Returning guardian session: require PIN gate before entering Guardian Mode.
+        // A brand-new guardian has no PIN yet, so ask them to set one instead of
+        // verifying against a PIN that doesn't exist (which always read as wrong).
+        setPinFlowUser(remembered);
+        if (remembered.parentPin) {
+          setParentPin(remembered.parentPin);
+          setPinModalMode('verify');
+        } else {
+          setPinModalMode('set_pin');
+        }
         setRole('child');
         setEntryStage('mainApp');
         setPinModalVisible(true);
