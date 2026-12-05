@@ -276,7 +276,7 @@ export function TextbookNpcScreen() {
         {photoBase64 ? (
           <View style={attachmentChipStyle(theme)}>
             <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-              <PixelIcon name="camera" size={14} style={{ marginRight: theme.spacing.xs }} />
+              <PixelIcon name="camera" size={14} style={{ marginRight: theme.spacing.sm }} />
               <Text style={[captionText, { flex: 1 }]} numberOfLines={1}>
                 Textbook page captured — AI will read it when forging.
               </Text>

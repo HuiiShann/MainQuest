@@ -1,5 +1,5 @@
 import React from 'react';
-import { Image, ImageRequireSource, ImageStyle, Platform } from 'react-native';
+import { Image, ImageRequireSource, ImageStyle, Platform, StyleProp, View, ViewStyle } from 'react-native';
 import {
   PixelCameraIcon,
   PixelQuestionMarkIcon,
@@ -88,7 +88,17 @@ interface PixelIconProps {
 export function PixelIcon({ name, size = 14, style }: PixelIconProps) {
   const AnimatedIcon = ANIMATED[name];
   if (AnimatedIcon) {
-    return <AnimatedIcon size={size} style={style} />;
+    // Fire / coins / hourglass apply `style` themselves; the other animated
+    // sprites ignore it, which silently dropped margins (icons touching text).
+    // Wrap those in a View that carries the layout style instead.
+    if (name === 'fire' || name === 'coins' || name === 'hourglass') {
+      return <AnimatedIcon size={size} style={style} />;
+    }
+    return (
+      <View style={style as StyleProp<ViewStyle>}>
+        <AnimatedIcon size={size} />
+      </View>
+    );
   }
   const source: ImageRequireSource = SPRITES[name];
   return (

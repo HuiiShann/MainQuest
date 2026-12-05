@@ -124,7 +124,7 @@ export function MonitorSection({
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: theme.spacing.sm }}>
               <View style={{ flex: 1 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                  <PixelIcon name="controller" size={13} style={{ marginRight: 5 }} />
+                  <PixelIcon name="controller" size={13} style={{ marginRight: 8 }} />
                   <Text style={[hudLabelText, { flexShrink: 1 }]} numberOfLines={1}>
                     {isSampleUsage ? 'GAMING (SAMPLE)' : 'GAMING TODAY'}
                   </Text>
@@ -142,7 +142,7 @@ export function MonitorSection({
               </View>
               <View style={{ alignItems: 'flex-end' }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                  <PixelIcon name="hourglass" size={13} style={{ marginRight: 5 }} />
+                  <PixelIcon name="hourglass" size={13} style={{ marginRight: 8 }} />
                   {/* This is the parent's daily cap, not minutes the child earned. */}
                   <Text style={hudLabelText}>DAILY LIMIT</Text>
                 </View>
@@ -209,7 +209,7 @@ export function MonitorSection({
           {needsUsagePermission ? (
             <PixelSlot>
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <PixelIcon name="shield" size={16} style={{ marginRight: theme.spacing.xs }} />
+                <PixelIcon name="shield" size={16} style={{ marginRight: theme.spacing.sm }} />
                 <Text style={[hudLabelText, { color: theme.goldText, flex: 1 }]}>
                   USAGE ACCESS NEEDED
                 </Text>
@@ -243,7 +243,7 @@ export function MonitorSection({
                   }}
                 >
                   <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                    <PixelIcon name="controller" size={14} style={{ marginRight: theme.spacing.xs }} />
+                    <PixelIcon name="controller" size={14} style={{ marginRight: theme.spacing.sm }} />
                     <Text style={bodyText}>{log.app_name}</Text>
                   </View>
                   <Text style={[bodyText, { color: theme.goldText }]}>{log.minutes_used}m</Text>

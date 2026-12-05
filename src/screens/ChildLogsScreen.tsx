@@ -47,12 +47,51 @@ function dayLabel(iso: string): string {
 }
 
 /**
+ * AI feedback under a log entry: one line, with a MORE toggle only when the
+ * text really needs more than one line (measured, not guessed from length).
+ */
+function FeedbackLine({ text, label, expanded, onToggle }: { text: string; label: string; expanded: boolean; onToggle: () => void }) {
+  const theme = useAppTheme();
+  const { hudLabelText, captionText } = usePixelStyles();
+  const [overflows, setOverflows] = useState(false);
+  const textStyle = [captionText, { color: theme.textSecondary }];
+  return (
+    <View style={{ marginTop: 2 }}>
+      {/* Invisible full-width copy used only to count how many lines the text needs. */}
+      <Text
+        style={[textStyle, { position: 'absolute', left: 0, right: 0, opacity: 0 }]}
+        pointerEvents="none"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        onTextLayout={(e) => setOverflows(e.nativeEvent.lines.length > 1)}
+      >
+        {text}
+      </Text>
+      {overflows ? (
+        <Pressable
+          onPress={onToggle}
+          accessibilityRole="button"
+          accessibilityLabel={label}
+          accessibilityState={{ expanded }}
+          hitSlop={8}
+          style={{ minHeight: 44, justifyContent: 'center' }}
+        >
+          <Text style={textStyle} numberOfLines={expanded ? undefined : 1}>{text}</Text>
+          <Text style={[hudLabelText, { color: theme.primary, marginTop: 2 }]}>{expanded ? '▾ LESS' : '▸ MORE'}</Text>
+        </Pressable>
+      ) : (
+        <Text style={textStyle}>{text}</Text>
+      )}
+    </View>
+  );
+}
+
+/**
  * Roughly how many mono caption characters fit on one line of a log slot at
  * phone width. Longer feedback is truncated to one line with a MORE toggle;
  * shorter feedback renders as plain text. (A length check instead of
  * onTextLayout, which is unreliable on react-native-web.)
  */
-const FEEDBACK_ONE_LINE_CHARS = 40;
 
 export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: (questId?: string) => void }) {
   const theme = useAppTheme();
@@ -160,7 +199,7 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: (questId?: str
                 <PixelSlot key={q.id}>
                   {/* Row 1: title (two lines) */}
                   <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                    <PixelIcon name="check" size={14} style={{ marginRight: theme.spacing.xs }} />
+                    <PixelIcon name="check" size={14} style={{ marginRight: theme.spacing.sm }} />
                     {/* Quest names keep their own case, like on the dashboard. */}
                     <Text style={[makeType(theme).questTitle, { flex: 1 }]} numberOfLines={2}>
                       {cleanQuestTitle(q.title)}
@@ -184,28 +223,13 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: (questId?: str
                     ) : null}
                   </View>
                   {/* Row 3: AI feedback, one line, tap to expand (▸ MORE / ▾ LESS hints) */}
-                  {q.ai_feedback && q.ai_feedback.length > FEEDBACK_ONE_LINE_CHARS ? (
-                    <Pressable
-                      onPress={() => setExpandedFeedback((prev) => ({ ...prev, [q.id]: !prev[q.id] }))}
-                      accessibilityRole="button"
-                      accessibilityLabel={`AI feedback for ${q.title}`}
-                      accessibilityState={{ expanded: Boolean(expandedFeedback[q.id]) }}
-                      hitSlop={8}
-                      style={{ minHeight: 44, justifyContent: 'center', marginTop: 2 }}
-                    >
-                      <Text
-                        style={[captionText, { color: theme.textSecondary }]}
-                        numberOfLines={expandedFeedback[q.id] ? undefined : 1}
-                      >
-                        {q.ai_feedback}
-                      </Text>
-                      <Text style={[hudLabelText, { color: theme.primary, marginTop: 2 }]}>
-                        {expandedFeedback[q.id] ? '▾ LESS' : '▸ MORE'}
-                      </Text>
-                    </Pressable>
-                  ) : q.ai_feedback ? (
-                    // Short feedback fits on one line: plain text, nothing to expand.
-                    <Text style={[captionText, { color: theme.textSecondary, marginTop: 2 }]}>{q.ai_feedback}</Text>
+                  {q.ai_feedback ? (
+                    <FeedbackLine
+                      text={q.ai_feedback}
+                      label={`AI feedback for ${q.title}`}
+                      expanded={Boolean(expandedFeedback[q.id])}
+                      onToggle={() => setExpandedFeedback((prev) => ({ ...prev, [q.id]: !prev[q.id] }))}
+                    />
                   ) : null}
                 </PixelSlot>
               ))}
@@ -235,7 +259,7 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: (questId?: str
             >
               <PixelSlot>
                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                  <PixelIcon name="cross" size={14} style={{ marginRight: theme.spacing.xs }} />
+                  <PixelIcon name="cross" size={14} style={{ marginRight: theme.spacing.sm }} />
                   <Text style={[bodyText, { flex: 1, color: theme.textPrimary }]} numberOfLines={2}>
                     {cleanQuestTitle(q.title)}
                   </Text>

@@ -30,46 +30,58 @@ function did(kind: string, n: number): string {
   return `00000000-0000-4000-8000-${kind}${String(n).padStart(12 - kind.length, '0')}`;
 }
 
-type VerifiedSeed = [daysAgo: number, subject: string, title: string, coins: number, mins: number, feedback: string];
-
-const VERIFIED: VerifiedSeed[] = [
-  [13, 'Math', 'Times tables 6 to 9 practice', 30, 15, 'Neat working and all answers correct. Great focus!'],
-  [12, 'English', 'Read two pages and write a summary', 30, 15, 'Clear summary in your own words. Nice vocabulary.'],
-  [11, 'Science', 'Label the parts of a plant', 30, 15, 'All parts labelled correctly. Lovely diagram.'],
-  [10, 'Math', 'Fractions worksheet A', 35, 20, 'Fractions simplified correctly. Check question 7 next time.'],
-  [9, 'General', 'Tidy desk and pack school bag', 20, 10, 'Desk looks organised. Good habit!'],
-  [8, 'English', 'Spelling list week 3', 30, 15, 'Only one spelling slip. Well done.'],
-  [7, 'Science', 'Water cycle mini poster', 40, 20, 'Creative poster that shows every stage clearly.'],
-  [6, 'Math', 'Word problems set 2', 35, 20, 'Good method. Units written correctly.'],
-  [5, 'English', 'Write five sentences with new words', 30, 15, 'Sentences are grammatical and make sense.'],
-  [5, 'General', '15 minutes of reading before bed', 20, 10, 'Consistent reading routine. Keep it up!'],
-  [4, 'Math', 'Geometry shapes review', 35, 20, 'Shapes and angles identified correctly.'],
-  [4, 'Science', 'Magnet experiment write-up', 40, 20, 'Clear observations and a sensible conclusion.'],
-  [3, 'English', 'Comprehension passage: The Lost Kite', 35, 20, 'Answers use evidence from the text. Excellent.'],
-  [3, 'General', 'Help prepare dinner and wash up', 20, 10, 'Thanks for helping the family!'],
-  [2, 'Math', 'Long division practice', 40, 20, 'Steps are neat and answers are correct.'],
-  [2, 'Science', 'Observe and sketch the Moon phases', 30, 15, 'Accurate sketches with dates noted.'],
-  [1, 'English', 'Handwriting page 12', 25, 10, 'Tidy, even handwriting.'],
-  [1, 'Math', 'Mental maths speed round', 30, 15, 'Quick and accurate. Great improvement!'],
+const FEEDBACK = [
+  'Neat working and the answers are correct. Great focus!',
+  'Clear and complete. Nice effort on this one.',
+  'Good job, the photo shows all the work. Keep it up!',
+  'Well done. Only a tiny slip, but the method is right.',
 ];
 
+/**
+ * 14 days of verified quests, following the pattern of the team's existing
+ * `supabase/seed_demo_history.sql` (2-4 quests a day, lighter weekends, same
+ * title styles and coin/minute ranges). Titles are made unique so the demo
+ * never shows duplicate quests.
+ */
+function buildVerifiedHistory(): Quest[] {
+  const out: Quest[] = [];
+  const counts = [0, 0, 0, 0];
+  for (let offset = 13; offset >= 0; offset--) {
+    const day = daysAgo(offset, 16);
+    const count = 2 + ((13 - offset) % 3);
+    const isoDow = day.getDay() === 0 ? 7 : day.getDay();
+    const verified =
+      isoDow >= 6 ? Math.max(1, count - 2) : count - ((13 - offset) % 4 === 0 && count > 1 ? 1 : 0);
+    for (let i = 1; i <= verified; i++) {
+      const kind = (offset + i) % 4;
+      counts[kind] += 1;
+      const n = counts[kind];
+      const title = [
+        `Math worksheet page ${10 + n}`,
+        `English essay draft (part ${n})`,
+        `Science vocab list ${n}`,
+        `Reading log chapter ${n}`,
+      ][kind];
+      out.push({
+        id: did('a', out.length + 1),
+        profile_id: DEMO_HERO_ID,
+        title,
+        subject: ['Math', 'English', 'Science', 'General'][kind],
+        xp_coins: 10 + ((offset * 3 + i * 7) % 4) * 5,
+        reward_mins: 5 + ((offset * 5 + i * 3) % 4) * 5,
+        status: 'verified',
+        proof_image_url: PROOF,
+        ai_feedback: FEEDBACK[(offset + i) % FEEDBACK.length],
+        due_date: isoDay(day),
+        created_at: day.toISOString(),
+      });
+    }
+  }
+  return out;
+}
+
 function buildQuests(): Quest[] {
-  const quests: Quest[] = VERIFIED.map(([ago, subject, title, coins, mins, feedback], i) => {
-    const created = daysAgo(ago, 16);
-    return {
-      id: did('a', i + 1),
-      profile_id: DEMO_HERO_ID,
-      title,
-      subject,
-      xp_coins: coins,
-      reward_mins: mins,
-      status: 'verified',
-      proof_image_url: PROOF,
-      ai_feedback: feedback,
-      due_date: isoDay(created),
-      created_at: created.toISOString(),
-    };
-  });
+  const quests: Quest[] = buildVerifiedHistory();
 
   const today = isoDay(new Date());
   const tomorrow = isoDay(daysAgo(-1));

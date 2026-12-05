@@ -27,6 +27,8 @@ import { displayName } from '../services/format';
 interface ChildSettingsScreenProps {
   childName: string;
   onLogOut: () => void;
+  /** Demo only: rebuild the sample data. Hidden when omitted. */
+  onResetDemo?: () => void;
   /** Currently active theme id ('pixel_dark' | 'pixel_pink'). */
   activeThemeId: string;
   onThemeChange: (id: string) => void;
@@ -39,7 +41,7 @@ interface ChildSettingsScreenProps {
   onChildNameChange?: (nextName: string) => void;
 }
 
-export function ChildSettingsScreen({ childName, onLogOut, activeThemeId, onThemeChange, avatarConfig, onSelectAvatar, onGoToDashboard, onGoToStory, onChildNameChange }: ChildSettingsScreenProps) {
+export function ChildSettingsScreen({ childName, onLogOut, onResetDemo, activeThemeId, onThemeChange, avatarConfig, onSelectAvatar, onGoToDashboard, onGoToStory, onChildNameChange }: ChildSettingsScreenProps) {
   const theme = useAppTheme();
   const { hudLabelText, hudValueText, bodyText, captionText } = usePixelStyles();
   const { notice, noticeElement } = useNotice();
@@ -279,7 +281,8 @@ export function ChildSettingsScreen({ childName, onLogOut, activeThemeId, onThem
             Anti-gaming-addiction companion: turn homework into quests, earn game minutes, level up.
           </Text>
         </PixelSlot>
-        <PixelButton label="Log out" onPress={onLogOut} color={theme.danger} />
+        {onResetDemo ? <PixelButton label="Reset demo data" onPress={onResetDemo} color={theme.diamond} /> : null}
+        <PixelButton label={onResetDemo ? 'Exit demo' : 'Log out'} onPress={onLogOut} color={theme.danger} />
       </PixelCard>
       <QrPairingModal
         visible={qrVisible}

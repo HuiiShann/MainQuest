@@ -455,12 +455,6 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
     setDemoEpoch((n) => n + 1);
   }, []);
 
-  const switchDemoRole = useCallback(() => {
-    setChildTab('dashboard');
-    setParentTab('dashboard');
-    setRole((prev) => (prev === 'child' ? 'parent' : 'child'));
-  }, []);
-
   const logOut = useCallback(() => {
     if (demoMode) {
       // Leaving the sample: restore the real state; the real session and cloud login stay untouched.
@@ -604,7 +598,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
           <View style={{ flexDirection: 'column', flex: 1, marginRight: theme.spacing.sm }}>
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <PixelIcon name={role === 'child' ? 'pixel_monster' : 'sword'} size={18} style={{ marginRight: theme.spacing.xs }} />
+              <PixelIcon name={role === 'child' ? 'pixel_monster' : 'sword'} size={18} style={{ marginRight: theme.spacing.sm }} />
               {/* Child Mode keeps the header to one line: the resource bar sits below it. */}
               <Text
                 style={[hudTitleText, { flexShrink: 1 }, role === 'child' ? { fontSize: 16, lineHeight: 24, textTransform: 'none' } : null]}
@@ -613,7 +607,15 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
                 {role === 'child' ? `${greeting}, ${displayName(childName)}` : 'PARENT COMMAND CENTER'}
               </Text>
             </View>
-            {role === 'parent' ? (
+            {demoMode ? (
+              <Text
+                style={{ fontFamily: fonts.px, fontSize: 11, color: theme.diamond, marginTop: 1, marginLeft: 18 + theme.spacing.xs }}
+                numberOfLines={1}
+              >
+                DEMO · SAMPLE DATA
+              </Text>
+            ) : null}
+            {role === 'parent' && !demoMode ? (
               <Text
                 style={{ fontFamily: fonts.px, fontSize: 11, color: theme.textMuted, marginTop: 1, marginLeft: 18 + theme.spacing.xs }}
                 numberOfLines={1}
@@ -693,49 +695,6 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
         ) : null}
       </View>
 
-      {demoMode ? (
-        <View
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 8,
-            paddingHorizontal: theme.spacing.md,
-            paddingVertical: 6,
-            backgroundColor: theme.slot,
-            borderBottomWidth: 1,
-            borderBottomColor: theme.border,
-          }}
-        >
-          <Text style={{ flex: 1, fontFamily: fonts.px, fontSize: 11, color: theme.diamond }} numberOfLines={1}>
-            DEMO · SAMPLE DATA
-          </Text>
-          {([
-            { label: role === 'child' ? 'VIEW AS PARENT' : 'VIEW AS HERO', onPress: switchDemoRole },
-            { label: 'RESET', onPress: () => void resetDemoSession() },
-            { label: 'EXIT', onPress: logOut },
-          ] as const).map((b) => (
-            <Pressable
-              key={b.label}
-              onPress={b.onPress}
-              accessibilityRole="button"
-              accessibilityLabel={b.label}
-              hitSlop={6}
-              style={({ pressed }) => ({
-                minHeight: 28,
-                justifyContent: 'center',
-                paddingHorizontal: 8,
-                borderRadius: 6,
-                borderWidth: 1,
-                borderColor: theme.diamond,
-                opacity: pressed ? 0.6 : 1,
-              })}
-            >
-              <Text style={{ fontFamily: fonts.px, fontSize: 11, color: theme.diamond }}>{b.label}</Text>
-            </Pressable>
-          ))}
-        </View>
-      ) : null}
-
       {/* Screens */}
       <View key={`screens-${demoEpoch}`} style={{ flex: 1 }}>
         {/* Translucent pixel-art backdrop: village for Child tabs, island castle for Parent tabs */}
@@ -784,7 +743,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
               }}
             />
           ) : (
-            <ChildSettingsScreen childName={childName} onLogOut={logOut} activeThemeId={activeThemeId} onThemeChange={onThemeChange} avatarConfig={avatarConfig} onSelectAvatar={selectAvatar} onGoToDashboard={() => setChildTab('dashboard')} onGoToStory={() => setChildTab('story')} onChildNameChange={(next) => { setChildName(next); setRememberedUser((prev) => (prev ? { ...prev, childNickname: next } : prev)); }} />
+            <ChildSettingsScreen childName={childName} onLogOut={logOut} onResetDemo={demoMode ? () => void resetDemoSession() : undefined} activeThemeId={activeThemeId} onThemeChange={onThemeChange} avatarConfig={avatarConfig} onSelectAvatar={selectAvatar} onGoToDashboard={() => setChildTab('dashboard')} onGoToStory={() => setChildTab('story')} onChildNameChange={(next) => { setChildName(next); setRememberedUser((prev) => (prev ? { ...prev, childNickname: next } : prev)); }} />
           )
         ) : (
           <ParentDashboardScreen
@@ -792,6 +751,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
             childName={childName}
             activeSection={parentTab}
             onLogOut={logOut}
+            onResetDemo={demoMode ? () => void resetDemoSession() : undefined}
             onDailyLimitChange={setDailyLimitMins}
             activeThemeId={activeThemeId}
             onThemeChange={onThemeChange}

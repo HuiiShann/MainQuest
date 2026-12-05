@@ -111,7 +111,10 @@ export function QuestCard(props: Props) {
                 />
               ) : null}
               {overdue ? <Chip label="Overdue · 50%" tone={{ fg: theme.danger, border: theme.danger, bg: 'transparent' }} /> : null}
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            </View>
+            {/* Second line: reward only, so the first line stays category + date. */}
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 5 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 <AnimatedPixelCoin size={14} />
                 <Text style={typeStyles.coins}>+{reward.coins} coins</Text>
               </View>

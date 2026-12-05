@@ -48,7 +48,7 @@ export function ThemePickerSlot({ activeThemeId, onThemeChange }: ThemePickerSlo
                 ))}
               </View>
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: theme.spacing.xs }}>
-                {selected ? <PixelIcon name="check" size={14} style={{ marginRight: theme.spacing.xs }} /> : null}
+                {selected ? <PixelIcon name="check" size={14} style={{ marginRight: theme.spacing.sm }} /> : null}
                 <Text style={[hudLabelText, { color: preview.textPrimary }]}>
                   {id === 'pixel_dark' ? 'DEEP BLUE' : 'PINK'}
                 </Text>

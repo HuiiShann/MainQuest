@@ -125,7 +125,7 @@ export function ChildRewardStoreScreen() {
               <PixelSlot key={rule.id}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-                    <PixelIcon name={rule.reward_type === 'playtime' ? 'timer' : 'present'} size={14} style={{ marginRight: theme.spacing.xs }} />
+                    <PixelIcon name={rule.reward_type === 'playtime' ? 'timer' : 'present'} size={14} style={{ marginRight: theme.spacing.sm }} />
                     <Text style={[makeType(theme).questTitle, { flex: 1 }]} numberOfLines={2}>
                       {rule.title}
                     </Text>

@@ -35,6 +35,8 @@ export function ParentDashboardScreen(props: {
   childName?: string;
   activeSection?: ParentSection;
   onLogOut?: () => void;
+  /** Demo only: rebuild the sample data. Hidden when omitted. */
+  onResetDemo?: () => void;
   /** Parent changed the daily game limit in Settings. */
   onDailyLimitChange?: (mins: number) => void;
   activeThemeId?: string;
@@ -466,7 +468,8 @@ export function ParentDashboardScreen(props: {
             {props.activeThemeId && props.onThemeChange ? (
               <ThemePickerSlot activeThemeId={props.activeThemeId} onThemeChange={props.onThemeChange} />
             ) : null}
-            {onLogOut ? <PixelButton label="Log out" onPress={onLogOut} color={theme.danger} style={{ marginBottom: 0 }} /> : null}
+            {props.onResetDemo ? <PixelButton label="Reset demo data" onPress={props.onResetDemo} color={theme.diamond} /> : null}
+            {onLogOut ? <PixelButton label={props.onResetDemo ? 'Exit demo' : 'Log out'} onPress={onLogOut} color={theme.danger} style={{ marginBottom: 0 }} /> : null}
           </PixelCard>
         )
       ) : null}

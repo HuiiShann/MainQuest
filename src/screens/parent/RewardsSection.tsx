@@ -190,7 +190,7 @@ export function RewardsSection({ ctx }: { ctx: ParentDashboardCtx }) {
               marginBottom: theme.spacing.xs,
             }}
           >
-            <PixelIcon name="present" size={14} style={{ marginRight: theme.spacing.xs }} />
+            <PixelIcon name="present" size={14} style={{ marginRight: theme.spacing.sm }} />
             <Text style={hudLabelText}>ADD NEW RULE</Text>
           </View>
           <Text style={[captionText, { color: theme.textMuted, marginBottom: theme.spacing.xs }]}>REWARD NAME</Text>
