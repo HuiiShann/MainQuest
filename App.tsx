@@ -286,7 +286,11 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
    */
   const applyNewParentPin = useCallback(
     async (pin: string, user: RememberedUser | null) => {
+      // Switch role synchronously before the async persistence so the Child
+      // dashboard never flashes between the PIN gate and Parent Mode.
       setParentPin(pin);
+      setRole('parent');
+      setEntryStage('mainApp');
       await updateProfile({ parent_pin: pin });
       if (user) {
         const updated: RememberedUser = { ...user, parentPin: pin, profileComplete: true };
@@ -294,8 +298,6 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
         await saveRememberedUser(updated);
         await saveAccountRecord(updated);
       }
-      setRole('parent');
-      setEntryStage('mainApp');
     },
     [],
   );

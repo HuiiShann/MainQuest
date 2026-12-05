@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { Platform, Pressable, Text, View } from 'react-native';
-import { Chip, Panel, withAlpha } from '../../components/hud';
-import { PixelButton, PixelIcon, PixelIconName, useSubjectTone } from '../../components/PixelCard';
+import { Pressable, Text, View } from 'react-native';
+import { Chip, Panel } from '../../components/hud';
+import { PixelButton, PixelIcon, PixelIconName, PixelSlot, useSubjectTone } from '../../components/PixelCard';
 import { PixelCoin } from '../../components/PixelCoin';
 import { FilterPills, SubjectBoard, SubjectTab } from '../../components/SubjectTabs';
 import { useAppTheme } from '../../theme/ThemeContext';
@@ -108,61 +108,44 @@ export function ParentQuestBoard({ quests, verifiedCount, questFilter, setQuestF
               const hasProof = Boolean(q.proof_image_url);
               const statusIcon: PixelIconName = q.status === 'verified' ? 'check' : q.status === 'rejected' ? 'cross' : 'hourglass';
               return (
-                <Pressable
-                  key={q.id}
-                  onPress={() => onOpenQuest(q)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${cleanQuestTitle(q.title)}, ${subj}, ${q.status}${due ? `, ${due}` : ''}${hasProof ? ', has proof' : ''}`}
-                  style={({ pressed }) => ({
-                    minHeight: 56,
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: 8,
-                    padding: 8,
-                    borderRadius: 8,
-                    borderWidth: 2,
-                    borderColor: late ? theme.danger : hasProof && q.status !== 'verified' ? theme.primary : theme.border,
-                    backgroundColor: withAlpha(theme.slot, pressed ? 0.9 : 0.68),
-                    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null),
-                  })}
-                >
-                  <PixelIcon name={statusIcon} size={14} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={[type.questTitle, { fontSize: 14 }]} numberOfLines={2}>
-                      {cleanQuestTitle(q.title)}
-                    </Text>
-                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 4 }}>
-                      {subject === 'All' ? <Chip label={subj} tone={tone} /> : null}
-                      {due ? (
-                        <Text style={[type.muted, late ? { color: theme.danger } : q.status === 'verified' ? { color: theme.successText } : null]}>
-                          {due}
+                <PixelSlot key={q.id}>
+                  <Pressable
+                    onPress={() => onOpenQuest(q)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${cleanQuestTitle(q.title)}, ${subj}, ${q.status}${due ? `, ${due}` : ''}${hasProof ? ', has proof' : ''}`}
+                    style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}
+                  >
+                    {/* Same row layout as the Child "Today's Quest Log" compact card. */}
+                    <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[type.questTitle, { fontSize: 14 }]} numberOfLines={2}>
+                          {cleanQuestTitle(q.title)}
                         </Text>
-                      ) : null}
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                        <PixelCoin size={11} />
-                        <Text style={type.muted}>
-                          {q.xp_coins} · +{q.reward_mins}m
-                        </Text>
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 5 }}>
+                          {subject === 'All' ? <Chip label={subj} tone={tone} /> : null}
+                          {due ? (
+                            <Text style={[type.muted, late ? { color: theme.danger } : q.status === 'verified' ? { color: theme.successText } : null]}>
+                              {due}
+                            </Text>
+                          ) : null}
+                          {late ? <Chip label="Overdue · 50%" tone={{ fg: theme.danger, border: theme.danger, bg: 'transparent' }} /> : null}
+                          {hasProof ? <Chip label="Proof ready" tone={{ fg: theme.primary, border: theme.primary, bg: 'transparent' }} /> : null}
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+                            <PixelCoin size={11} />
+                            <Text style={type.muted}>
+                              {q.xp_coins} · +{q.reward_mins}m
+                            </Text>
+                          </View>
+                        </View>
                       </View>
                     </View>
-                  </View>
-                  {hasProof ? (
-                    <View
-                      style={{
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        gap: 4,
-                        paddingHorizontal: 8,
-                        minHeight: 32,
-                        borderRadius: 6,
-                        backgroundColor: theme.primary,
-                      }}
-                    >
-                      <PixelIcon name="photo" size={12} />
-                      <Text style={[type.button, { fontSize: 12, color: readableInk(theme.primary) }]}>View</Text>
+                    {/* Status on the right, same as the Child log row. */}
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <PixelIcon name={statusIcon} size={14} />
+                      <Text style={[type.button, { fontSize: 12, color: readableInk(theme.primary) }]}>▸</Text>
                     </View>
-                  ) : null}
-                </Pressable>
+                  </Pressable>
+                </PixelSlot>
               );
             })
           )}
