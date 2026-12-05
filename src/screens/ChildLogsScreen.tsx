@@ -10,10 +10,21 @@ import {
 import { PixelCoin } from '../components/PixelCoin';
 import { useAppTheme } from '../theme/ThemeContext';
 import { NpcChapter, Quest } from '../types/database';
+import { ClearedBossRecord } from '../types/story';
 import { loadAppData } from '../services/storageService';
+import { getClearedStoryStages, loadStoryData, subscribeStoryData } from '../services/storyService';
 import { cleanQuestTitle } from '../services/questRules';
 import { makeType } from '../theme/hudTheme';
 import { EmptyState } from '../components/EmptyState';
+
+function formatStoryStageTitle(stage: ClearedBossRecord): string {
+  const stripped = stage.chapterTitle
+    .trim()
+    .replace(/^(?:chapter|chap\.?|ch\.?|unit|lesson|module|part|bab)\s*[.-]?\s*\d+\s*[:.\-–—]?\s*/i, '')
+    .trim();
+  const chapterHeading = stripped ? `${stage.chapterLabel}: ${stripped}` : stage.chapterLabel;
+  return stage.subject ? `${stage.subject} · ${chapterHeading}` : chapterHeading;
+}
 
 
 function dayLabel(iso: string): string {
@@ -43,25 +54,47 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: (questId?: str
   const { hudTitleText, hudLabelText, hudValueText, bodyText, captionText } = usePixelStyles();
   const [quests, setQuests] = useState<Quest[]>([]);
   const [chapters, setChapters] = useState<NpcChapter[]>([]);
+  const [storyCleared, setStoryCleared] = useState<ClearedBossRecord[]>([]);
   const [showOlder, setShowOlder] = useState(false);
   /** Per-quest expanded AI feedback (default one line, tap to expand). */
   const [expandedFeedback, setExpandedFeedback] = useState<Record<string, boolean>>({});
 
   const refresh = useCallback(async () => {
-    const data = await loadAppData();
+    const [data, storyData] = await Promise.all([loadAppData(), loadStoryData()]);
     setQuests(data.quests);
     setChapters(data.chapters);
+    setStoryCleared(getClearedStoryStages(storyData));
   }, []);
 
   useEffect(() => {
     void Promise.resolve().then(refresh);
+    return subscribeStoryData(() => {
+      void refresh();
+    });
   }, [refresh]);
 
   const verified = quests.filter((q) => q.status === 'verified');
   const rejected = quests.filter((q) => q.status === 'rejected');
-  const cleared = chapters.filter((c) => c.cleared);
+  const legacyCleared = chapters.filter((c) => c.cleared);
+  const clearedStages = [
+    ...storyCleared.map((s) => ({
+      id: s.id,
+      title: formatStoryStageTitle(s),
+      subtitle: `Wizard Boss defeated · +${s.rewardCoins} coins · +${s.rewardMins} mins`,
+      rewardCoins: s.rewardCoins,
+      clearedAt: s.clearedAt,
+    })),
+    ...legacyCleared.map((c) => ({
+      id: c.id,
+      title: c.chapter_title,
+      subtitle: `Boss ${c.npc_name} defeated · +${c.reward_coins} coins`,
+      rewardCoins: c.reward_coins,
+      clearedAt: c.created_at,
+    })),
+  ].sort((a, b) => (a.clearedAt < b.clearedAt ? 1 : -1));
   const totalCoinsEarned =
-    verified.reduce((sum, q) => sum + q.xp_coins, 0) + cleared.reduce((sum, c) => sum + c.reward_coins, 0);
+    verified.reduce((sum, q) => sum + q.xp_coins, 0) +
+    clearedStages.reduce((sum, c) => sum + c.rewardCoins, 0);
 
   // Group verified quests by local day, newest first.
   const grouped = new Map<string, Quest[]>();
@@ -85,7 +118,7 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: (questId?: str
           </PixelSlot>
           <PixelSlot style={{ flex: 1, marginBottom: 0, minHeight: 64, justifyContent: 'center' }}>
             <Text style={[hudLabelText, { color: theme.enchanted }]}>BOSSES CLEARED</Text>
-            <Text style={[hudValueText, { color: theme.enchanted }]}>{cleared.length}</Text>
+            <Text style={[hudValueText, { color: theme.enchanted }]}>{clearedStages.length}</Text>
           </PixelSlot>
         </View>
         {verified.length === 0 ? (
@@ -187,23 +220,32 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: (questId?: str
         </PixelCard>
       ) : null}
 
-      {cleared.length > 0 ? (
-        <PixelCard icon="pixel_monster" title="CLEARED NPC STAGES" badge={`${cleared.length} CLEARED`} badgeColor={theme.gold}>
-          {cleared.map((c) => (
+      <PixelCard icon="pixel_monster" title="CLEARED NPC STAGES" badge={`${clearedStages.length} CLEARED`} badgeColor={theme.gold}>
+        {clearedStages.length === 0 ? (
+          <PixelSlot style={{ marginBottom: 0 }}>
+            <EmptyState icon="pixel_monster" text="No boss stages cleared yet. Defeat a chapter boss in the Map tab!" />
+          </PixelSlot>
+        ) : (
+          clearedStages.map((c) => (
             <PixelSlot key={c.id}>
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                 <PixelIcon name="pixel_monster" size={14} style={{ marginRight: theme.spacing.xs }} />
                 <Text style={[hudTitleText, { flex: 1, fontSize: theme.typography.body }]} numberOfLines={2}>
-                  {c.chapter_title}
+                  {c.title}
                 </Text>
+                {c.clearedAt ? (
+                  <Text style={[hudLabelText, { color: theme.textMuted, marginLeft: theme.spacing.xs }]}>
+                    {dayLabel(c.clearedAt)}
+                  </Text>
+                ) : null}
               </View>
-              <Text style={[captionText, { color: theme.goldText }]}>
-                Boss {c.npc_name} defeated · +{c.reward_coins} coins
+              <Text style={[captionText, { color: theme.goldText, marginTop: 2 }]}>
+                {c.subtitle}
               </Text>
             </PixelSlot>
-          ))}
-        </PixelCard>
-      ) : null}
+          ))
+        )}
+      </PixelCard>
     </ScrollView>
   );
 }

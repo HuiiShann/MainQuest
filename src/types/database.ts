@@ -22,6 +22,17 @@ export interface Profile {
   created_at: string;
 }
 
+export interface QuestSubtask {
+  id: string;
+  title: string;
+  completed: boolean;
+}
+
+export interface PendingProofPhoto {
+  base64: string;
+  uri: string;
+}
+
 export interface Quest {
   id: string;
   profile_id: string;
@@ -34,6 +45,10 @@ export interface Quest {
   ai_feedback: string | null;
   due_date: string | null;
   created_at: string;
+  /** Optional AI-generated checkpoint subtasks under this main quest (only when online). */
+  subtasks?: QuestSubtask[];
+  /** Proof photos saved while offline, queued for automatic AI verification when Wi-Fi returns. */
+  pending_proofs?: PendingProofPhoto[];
 }
 
 export interface NpcQuestion {

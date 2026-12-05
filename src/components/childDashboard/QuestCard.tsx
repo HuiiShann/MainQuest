@@ -32,6 +32,8 @@ interface Props {
   onSnap: () => void;
   onPick: () => void;
   onRemovePhoto: (index: number) => void;
+  onRemovePendingProof?: (index: number) => void;
+  onToggleSubtask?: (subtaskId: string) => void;
   onVerify: () => void;
   onEdit: () => void;
   onDelete: () => void;
@@ -59,6 +61,10 @@ export function QuestCard(props: Props) {
   const tone = useSubjectTone()(subject);
   const reward = effectiveQuestRewards(quest);
   const overdue = reward.isOverdue;
+  const subtasks = quest.subtasks ?? [];
+  const doneSubtasks = subtasks.filter((s) => s.completed).length;
+  const pendingProofs = quest.pending_proofs ?? [];
+  const totalPhotosReady = staged.length + pendingProofs.length;
   // Pending work shows an hourglass — a check would read as "already done".
   const statusIcon = quest.status === 'rejected' ? 'cross' : quest.status === 'verified' ? 'check' : 'hourglass';
   const photoCount = `${staged.length} photo${staged.length === 1 ? '' : 's'} ready`;
@@ -85,6 +91,16 @@ export function QuestCard(props: Props) {
             </Text>
             <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 5 }}>
               {props.hideSubjectChip ? null : <Chip label={subject} tone={tone} />}
+              {subtasks.length > 0 ? (
+                <Chip
+                  label={`${doneSubtasks}/${subtasks.length} steps`}
+                  tone={{
+                    fg: doneSubtasks === subtasks.length ? theme.successText : theme.primary,
+                    border: doneSubtasks === subtasks.length ? theme.success : theme.border,
+                    bg: 'transparent',
+                  }}
+                />
+              ) : null}
               {overdue ? <Chip label="Overdue · 50%" tone={{ fg: theme.danger, border: theme.danger, bg: 'transparent' }} /> : null}
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                 <AnimatedPixelCoin size={14} />
@@ -114,9 +130,129 @@ export function QuestCard(props: Props) {
       {!expanded && staged.length > 0 ? (
         <Text style={[hudLabelText, { color: theme.successText, marginTop: 8 }]}>{photoCount}</Text>
       ) : null}
+      {!expanded && pendingProofs.length > 0 ? (
+        <Text style={[hudLabelText, { color: theme.goldText, marginTop: 6 }]}>
+          {`${pendingProofs.length} proof${pendingProofs.length === 1 ? '' : 's'} saved · waiting for Wi-Fi`}
+        </Text>
+      ) : null}
 
       {expanded ? (
         <>
+          {/* AI-generated checkpoint subtasks (only shown when subtasks exist; omitted offline) */}
+          {subtasks.length > 0 ? (
+            <View
+              style={{
+                marginTop: 12,
+                backgroundColor: theme.slot,
+                borderWidth: 2,
+                borderColor: theme.border,
+                borderRadius: 8,
+                padding: theme.spacing.sm,
+              }}
+            >
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                <Text style={[hudLabelText, { color: theme.primary }]}>CHECKPOINTS</Text>
+                <Text style={[captionText, { color: doneSubtasks === subtasks.length ? theme.successText : theme.textMuted }]}>
+                  {doneSubtasks}/{subtasks.length} done
+                </Text>
+              </View>
+              {subtasks.map((sub, idx) => (
+                <Pressable
+                  key={sub.id}
+                  onPress={() => props.onToggleSubtask?.(sub.id)}
+                  disabled={busy}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: sub.completed }}
+                  accessibilityLabel={sub.title}
+                  style={({ pressed }) => ({
+                    flexDirection: 'row',
+                    alignItems: 'flex-start',
+                    width: '100%',
+                    paddingVertical: 8,
+                    borderTopWidth: idx === 0 ? 0 : 1,
+                    borderTopColor: theme.border,
+                    opacity: pressed ? 0.75 : 1,
+                  })}
+                >
+                  <View
+                    style={{
+                      width: 24,
+                      height: 24,
+                      borderRadius: 5,
+                      borderWidth: 2,
+                      borderColor: sub.completed ? theme.success : theme.border,
+                      backgroundColor: sub.completed ? theme.success : 'transparent',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      marginRight: 10,
+                      marginTop: 1,
+                      flexShrink: 0,
+                    }}
+                  >
+                    {sub.completed ? <PixelIcon name="check" size={14} /> : null}
+                  </View>
+                  <Text
+                    style={[
+                      captionText,
+                      {
+                        flex: 1,
+                        flexShrink: 1,
+                        flexWrap: 'wrap',
+                        fontSize: 13,
+                        lineHeight: 19,
+                        color: sub.completed ? theme.textMuted : theme.textPrimary,
+                        textDecorationLine: sub.completed ? 'line-through' : 'none',
+                      },
+                    ]}
+                  >
+                    {sub.title}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
+
+          {/* Offline-saved proof photos waiting for Wi-Fi */}
+          {pendingProofs.length > 0 ? (
+            <View style={{ marginTop: 10 }}>
+              <Text style={[hudLabelText, { color: theme.goldText }]}>
+                {`SAVED OFFLINE (${pendingProofs.length}) · WILL VERIFY WHEN WI-FI RETURNS`}
+              </Text>
+              {pendingProofs.map((photo, i) => (
+                <View
+                  key={`pending-${i}-${photo.uri}`}
+                  style={{
+                    flexDirection: 'row',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    backgroundColor: theme.slot,
+                    borderWidth: 2,
+                    borderColor: theme.gold,
+                    borderRadius: 8,
+                    paddingHorizontal: theme.spacing.sm,
+                    paddingVertical: 4,
+                    marginTop: theme.spacing.xs,
+                  }}
+                >
+                  <Text style={[captionText, { flex: 1 }]} numberOfLines={1}>
+                    Saved Proof {i + 1} (unverified)
+                  </Text>
+                  {props.onRemovePendingProof ? (
+                    <Pressable
+                      onPress={() => props.onRemovePendingProof?.(i)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Remove saved offline proof ${i + 1}`}
+                      hitSlop={8}
+                      style={{ minHeight: 44, justifyContent: 'center', marginLeft: theme.spacing.sm }}
+                    >
+                      <Text style={[hudLabelText, { color: theme.danger }]}>REMOVE</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              ))}
+            </View>
+          ) : null}
+
           {staged.length > 0 ? (
             <View style={{ marginTop: 8 }}>
               <Text style={[hudLabelText, { color: theme.successText }]}>{photoCount}</Text>
@@ -153,7 +289,7 @@ export function QuestCard(props: Props) {
             </View>
           ) : null}
 
-          {/* Add/retake photos — available on pending AND rejected quests */}
+          {/* Add/retake photos for the ONE main task — available on pending AND rejected quests */}
           <View style={{ flexDirection: 'row', marginTop: 10, gap: 12 }}>
             <View style={{ flex: 1 }}>
               <HudButton
@@ -175,7 +311,12 @@ export function QuestCard(props: Props) {
             </View>
           </View>
           <View style={{ marginTop: 8 }}>
-            <HudButton label={verifying ? 'Verifying…' : 'Verify'} variant="verify" onPress={props.onVerify} disabled={busy || staged.length === 0} />
+            <HudButton
+              label={verifying ? 'Verifying…' : pendingProofs.length > 0 && staged.length === 0 ? 'Verify Saved Proof' : 'Verify'}
+              variant="verify"
+              onPress={props.onVerify}
+              disabled={busy || totalPhotosReady === 0}
+            />
           </View>
 
           {/* Low-key secondary actions so they don't compete with Verify */}

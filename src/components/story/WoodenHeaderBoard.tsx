@@ -13,9 +13,9 @@ import { Image, ImageSourcePropType, StyleProp, Text, View, ViewStyle } from 're
 import { FantasyMapColors as C } from '../../theme/storyMapTheme';
 import { fonts } from '../../theme/hudTheme';
 
-const WOODEN_BOARD_IMG = require('../../../assets/woodenBoard.png');
-const SHORT_BUBBLE_IMG = require('../../../assets/short_speech_bubble.png');
-const LONG_BUBBLE_IMG = require('../../../assets/long_speech_bubble.png');
+const WOODEN_BOARD_IMG = require('../../../assets/background/woodenBoard.png');
+const SHORT_BUBBLE_IMG = require('../../../assets/background/short_speech_bubble.png');
+const LONG_BUBBLE_IMG = require('../../../assets/background/long_speech_bubble.png');
 
 /** Max character count that fits cleanly on one line inside short_speech_bubble.png. */
 const SHORT_BUBBLE_MAX_CHARS = 13;

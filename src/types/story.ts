@@ -52,6 +52,20 @@ export interface StoryChapter {
   quiz: StoryQuizQuestion[];
   /** True when the boss has been defeated. */
   bossDefeated: boolean;
+  /** ISO timestamp when this chapter's boss was defeated. */
+  bossDefeatedAt?: string;
+}
+
+export interface ClearedBossRecord {
+  id: string;
+  mapId: string;
+  chapterId: string;
+  subject: string;
+  chapterLabel: string;
+  chapterTitle: string;
+  rewardCoins: number;
+  rewardMins: number;
+  clearedAt: string;
 }
 
 export interface SubjectMap {
@@ -64,6 +78,8 @@ export interface SubjectMap {
 
 export interface StoryData {
   maps: SubjectMap[];
+  /** Persisted history of cleared story chapter boss quizzes (for the Log tab). */
+  clearedBosses?: ClearedBossRecord[];
 }
 
 /** Background generation job shown as a "downloading app" card on Choose Map. */

@@ -28,21 +28,21 @@ import {
   subscribeGenerationJobs,
 } from '../../services/storyGeneration';
 
-const CHOOSE_MAP_BG = require('../../../assets/chooseMapBackground.jpeg');
-const PLUS_BUTTON_IMG = require('../../../assets/plus_button.png');
-const SETTING_ICON_IMG = require('../../../assets/settingIcon.png');
-const OLD_SCRIPT_IMG = require('../../../assets/old_script.png');
-const CAMERA_IMG = require('../../../assets/camera.png');
+const CHOOSE_MAP_BG = require('../../../assets/background/chooseMapBackground.jpeg');
+const PLUS_BUTTON_IMG = require('../../../assets/sign_button/plus_button.png');
+const SETTING_ICON_IMG = require('../../../assets/sign_button/settingIcon.png');
+const OLD_SCRIPT_IMG = require('../../../assets/UI_emoji/old_script.png');
+const CAMERA_IMG = require('../../../assets/UI_emoji/camera.png');
 const PICTURE_IMG = require('../../../assets/UI_emoji/picture.png');
 const TREASURE_MAP_IMG = require('../../../assets/UI_emoji/03_treasure_map.png');
 const HAMMER_IMG = require('../../../assets/UI_emoji/02_hammer.png');
 const RED_CLOSE_IMG = require('../../../assets/sign_button/04_red_square_close.png');
 const RED_X_IMG = require('../../../assets/sign_button/05_red_x_transparent.png');
 const SEASONAL_CARD_BGS = [
-  require('../../../assets/autumn.jpeg'),
-  require('../../../assets/spring.jpeg'),
-  require('../../../assets/summer.jpeg'),
-  require('../../../assets/winter.jpeg'),
+  require('../../../assets/background/autumn.jpeg'),
+  require('../../../assets/background/spring.jpeg'),
+  require('../../../assets/background/summer.jpeg'),
+  require('../../../assets/background/winter.jpeg'),
 ];
 
 interface UploadSheetState {

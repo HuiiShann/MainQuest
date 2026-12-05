@@ -56,8 +56,8 @@ import { cleanNoteText } from '../../utils/cleanNoteText';
 const DWELL_MS = 2000;
 const AVATAR_SPEED_PX = 225;
 const CHECKPOINT_RADIUS_PX = 48;
-const BACK_ARROW_IMG = require('../../../assets/back_arrow_button.png');
-const PARCHMENT_SCROLL_IMG = require('../../../assets/parchment_scroll_pixel8.png');
+const BACK_ARROW_IMG = require('../../../assets/sign_button/back_arrow_button.png');
+const PARCHMENT_SCROLL_IMG = require('../../../assets/background/parchment_scroll_pixel8.png');
 const WIZARD_BOSS_IMG = require('../../../assets/sprites/wizard_front_clean.png');
 
 function clamp(v: number, min: number, max: number): number {

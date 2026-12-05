@@ -29,13 +29,13 @@ const EXIT_IMG = require('../../../assets/sign_button/11_red_exit_button.png');
 const REPLAY_IMG = require('../../../assets/sign_button/12_replay_button.png');
 const MAP_IMG = require('../../../assets/UI_emoji/03_treasure_map.png');
 const MAP_BUTTON_IMG = require('../../../assets/sign_button/09_map_button.png');
-const LIBRARY_BATTLE_BG = require('../../../assets/library_battle.png');
-const HEART_FULL_IMG = require('../../../assets/heart_icon.png');
-const HEART_EMPTY_IMG = require('../../../assets/heart_empty.png');
+const LIBRARY_BATTLE_BG = require('../../../assets/background/library_battle.png');
+const HEART_FULL_IMG = require('../../../assets/UI_emoji/heart_icon.png');
+const HEART_EMPTY_IMG = require('../../../assets/UI_emoji/heart_empty.png');
 const MALE_WINS_IMG = require('../../../assets/sprites/male_wins_clean.png');
 const WIZARD_WINS_IMG = require('../../../assets/sprites/wizard_wins_clean.png');
-const COINS_IMG = require('../../../assets/coins.png');
-const CONTROLLER_IMG = require('../../../assets/controller.png');
+const COINS_IMG = require('../../../assets/UI_emoji/coins.png');
+const CONTROLLER_IMG = require('../../../assets/UI_emoji/controller.png');
 
 type BattlePhase = 'fighting' | 'won' | 'lost';
 

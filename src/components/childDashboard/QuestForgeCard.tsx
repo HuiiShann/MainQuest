@@ -31,7 +31,7 @@ export function QuestForgeCard({ homeworkInput, onChangeHomework, hasPhoto, onRe
         onChangeText={onChangeHomework}
         multiline
         accessibilityLabel="Homework list"
-        placeholder="Paste homework here, e.g. 'Math worksheet pg 12, English essay draft, science vocab 20 words'"
+        placeholder="Enter (Subject)(Work) eg: Math workbook 2 pages"
         placeholderTextColor={theme.textMuted}
         style={[
           bodyText,

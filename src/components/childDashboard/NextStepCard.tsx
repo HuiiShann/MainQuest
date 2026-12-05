@@ -2,10 +2,11 @@ import React from 'react';
 import { Text, View } from 'react-native';
 import { HudButton, HudButtonVariant, Panel } from '../hud';
 import { PixelIcon, PixelIconName } from '../PixelIcon';
+import { AnimatedPixelCoin } from '../PixelStatIcons';
 import { useAppTheme } from '../../theme/ThemeContext';
 import { makeType } from '../../theme/hudTheme';
 import { Quest } from '../../types/database';
-import { cleanQuestTitle, compareQuestPriority } from '../../services/questRules';
+import { cleanQuestTitle, compareQuestPriority, effectiveQuestRewards } from '../../services/questRules';
 
 export type NextStep =
   | { kind: 'verify'; quest: Quest; photos: number }
@@ -46,7 +47,7 @@ export function NextStepCard({ step, onOpenQuest, onForge, onPlay }: Props) {
 
   let icon: PixelIconName = 'sword';
   let headline = '';
-  let detail = '';
+  let detail: React.ReactNode = '';
   let action: { label: string; variant: HudButtonVariant; onPress: () => void } | null = null;
 
   switch (step.kind) {
@@ -62,12 +63,22 @@ export function NextStepCard({ step, onOpenQuest, onForge, onPlay }: Props) {
       detail = 'Add clearer photos and submit again.';
       action = { label: 'Open quest', variant: 'primary', onPress: () => onOpenQuest(step.quest) };
       break;
-    case 'do':
+    case 'do': {
+      const reward = effectiveQuestRewards(step.quest);
       icon = 'sword';
       headline = cleanQuestTitle(step.quest.title);
-      detail = `Finish it, snap a photo · +${step.quest.xp_coins} coins, +${step.quest.reward_mins}m game time`;
+      detail = (
+        <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <AnimatedPixelCoin size={14} />
+            <Text style={typeStyles.coins}>+{reward.coins} coins</Text>
+          </View>
+          <Text style={typeStyles.muted}>{reward.mins > 0 ? `+${reward.mins} min` : '0 min (late)'}</Text>
+        </View>
+      );
       action = { label: 'Add proof', variant: 'primary', onPress: () => onOpenQuest(step.quest) };
       break;
+    }
     case 'forge':
       icon = 'wizard';
       headline = 'Turn your homework into quests';
@@ -96,7 +107,11 @@ export function NextStepCard({ step, onOpenQuest, onForge, onPlay }: Props) {
           <Text style={typeStyles.questTitle} numberOfLines={2}>
             {headline}
           </Text>
-          <Text style={[typeStyles.muted, { marginTop: 2 }]}>{detail}</Text>
+          {typeof detail === 'string' ? (
+            <Text style={[typeStyles.muted, { marginTop: 2 }]}>{detail}</Text>
+          ) : (
+            detail
+          )}
         </View>
       </View>
       {action ? (

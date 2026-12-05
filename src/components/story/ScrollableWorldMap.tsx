@@ -7,8 +7,8 @@
 import React from 'react';
 import { Image, View } from 'react-native';
 
-export const ROADMAP_BG_IMAGE = require('../../../assets/RaodMapBackground_autumn.png');
-export const SUBCHAPTER_BG_IMAGE = require('../../../assets/subchapterRoadmap.png');
+export const ROADMAP_BG_IMAGE = require('../../../assets/background/RaodMapBackground_autumn.png');
+export const SUBCHAPTER_BG_IMAGE = require('../../../assets/background/subchapterRoadmap.png');
 
 /** Intrinsic dimensions of RaodMapBackground_autumn.png (844 x 1864). */
 export const MAP_IMAGE_WIDTH = 844;

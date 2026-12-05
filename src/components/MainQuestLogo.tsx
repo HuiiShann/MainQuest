@@ -3,8 +3,8 @@ import { Image, Text, View } from 'react-native';
 import { useAppTheme } from '../theme/ThemeContext';
 import { usePixelStyles } from './PixelCard';
 
-const LOGO_BLUE = require('../../assets/logo-blue.png');
-const LOGO_PINK = require('../../assets/logo-pink.png');
+const LOGO_BLUE = require('../../assets/icon_logo/logo-blue.png');
+const LOGO_PINK = require('../../assets/icon_logo/logo-pink.png');
 
 /**
  * MainQuest logo — the "Study Console" brand mark (handheld console with

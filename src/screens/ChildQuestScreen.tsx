@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { AppState, Platform, ScrollView, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { PixelConfirmModal } from '../components/PixelConfirmModal';
 import { useNotice } from '../components/PixelNoticeModal';
@@ -13,8 +13,8 @@ import { QuestLog } from '../components/childDashboard/QuestLog';
 import { QuestCard, QuestEditCard, StagedPhoto } from '../components/childDashboard/QuestCard';
 import { ProofSheet } from '../components/childDashboard/ProofSheet';
 import { useAppTheme } from '../theme/ThemeContext';
-import { Quest } from '../types/database';
-import { GeneratedQuest, breakdownHomework, normalizeSubject, verifyHomeworkPhoto } from '../services/ilmuAi';
+import { Quest, QuestSubtask } from '../types/database';
+import { GeneratedQuest, breakdownHomework, compressProofPhoto, normalizeSubject, verifyHomeworkPhoto } from '../services/ilmuAi';
 import {
   addQuests,
   awardCoinsAndMinutes,
@@ -98,6 +98,12 @@ export const ChildQuestScreen = function ChildQuestScreen(
   const questLogYRef = useRef(0);
   /** Measured y-offset of the QUEST FORGE card (for the "Next step" shortcut). */
   const forgeYRef = useRef(0);
+  /** Prevents concurrent auto-verification passes for queued offline proofs. */
+  const offlineSyncBusyRef = useRef(false);
+  const verifyingQuestIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    verifyingQuestIdRef.current = verifyingQuestId;
+  }, [verifyingQuestId]);
 
   const refresh = useCallback(async () => {
     const data = await loadAppData();
@@ -183,19 +189,50 @@ export const ChildQuestScreen = function ChildQuestScreen(
         return;
       }
       await addQuests(
-        kept.map((g) => ({
-          title: g.title,
-          subject: g.subject,
-          xp_coins: clampCoins(g.xp_coins),
-          reward_mins: clampMinutes(g.reward_mins),
-          due_date: null,
-        })),
+        kept.map((g) => {
+          const subtasks: QuestSubtask[] | undefined =
+            g.subtasks && g.subtasks.length > 0
+              ? g.subtasks.map((st, idx) => ({
+                  id: `sub-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+                  title: st,
+                  completed: false,
+                }))
+              : undefined;
+          return {
+            title: g.title,
+            subject: g.subject,
+            xp_coins: clampCoins(g.xp_coins),
+            reward_mins: clampMinutes(g.reward_mins),
+            due_date: null,
+            subtasks,
+          };
+        }),
       );
       setHomeworkInput('');
       setHomeworkPhotoBase64(null);
       await refresh();
       const skippedNote = skipped > 0 ? ` ${skipped} duplicate${skipped === 1 ? '' : 's'} skipped.` : '';
-      notice('QUESTS FORGED!', `${kept.length} new homework quest${kept.length === 1 ? '' : 's'} added to your log.${skippedNote}`, 'success');
+      const totalSubtasks = kept.reduce((sum, g) => sum + (g.subtasks?.length ?? 0), 0);
+      const anyUsedAi = kept.some((g) => g.usedAi);
+      if (!anyUsedAi) {
+        notice(
+          'QUEST ADDED OFFLINE',
+          `${kept.length} quest${kept.length === 1 ? '' : 's'} added without AI subtasks (no Wi-Fi). You can still upload proof — it will verify once Wi-Fi returns.${skippedNote}`,
+          'info',
+        );
+      } else if (kept.length === 1 && totalSubtasks > 0) {
+        notice(
+          'QUEST FORGED!',
+          `"${kept[0].title}" added with ${totalSubtasks} checkpoint subtask${totalSubtasks === 1 ? '' : 's'}. Tap it to view checkpoints & add proof.${skippedNote}`,
+          'success',
+        );
+      } else {
+        notice(
+          'QUESTS FORGED!',
+          `${kept.length} new homework quest${kept.length === 1 ? '' : 's'} added to your log.${skippedNote}`,
+          'success',
+        );
+      }
     } catch {
       notice('FORGE FAILED', 'Could not generate quests. Try again.', 'error');
     } finally {
@@ -312,10 +349,132 @@ export const ChildQuestScreen = function ChildQuestScreen(
     setStagedProofs((prev) => ({ ...prev, [questId]: [] }));
   };
 
-  /** Send ALL staged photos for this quest to the AI in one check. */
+  /** Toggle one AI checkpoint subtask on a main quest. */
+  const toggleSubtask = async (quest: Quest, subtaskId: string) => {
+    const current = quest.subtasks ?? [];
+    if (current.length === 0) return;
+    const next = current.map((s) => (s.id === subtaskId ? { ...s, completed: !s.completed } : s));
+    await updateQuest(quest.id, { subtasks: next });
+    await refresh();
+  };
+
+  /** Remove one saved offline proof photo from a quest. */
+  const removePendingProof = async (quest: Quest, index: number) => {
+    const next = (quest.pending_proofs ?? []).filter((_, i) => i !== index);
+    await updateQuest(quest.id, {
+      pending_proofs: next.length > 0 ? next : undefined,
+      ai_feedback: next.length > 0 ? quest.ai_feedback : null,
+    });
+    await refresh();
+  };
+
+  /**
+   * Automatically verify any proofs that were saved offline once Wi-Fi returns.
+   * Silently exits if still offline so the user is never spammed with errors.
+   */
+  const processPendingOfflineProofs = useCallback(async () => {
+    if (offlineSyncBusyRef.current || verifyingQuestIdRef.current !== null) return;
+    const data = await loadAppData();
+    const queued = data.quests.filter(
+      (q) => q.status !== 'verified' && Array.isArray(q.pending_proofs) && q.pending_proofs.length > 0,
+    );
+    if (queued.length === 0) return;
+
+    offlineSyncBusyRef.current = true;
+    const verifiedTitles: string[] = [];
+    const rejectedTitles: string[] = [];
+    let totalCoinsAwarded = 0;
+    let totalMinsAwarded = 0;
+
+    try {
+      for (const quest of queued) {
+        const pending = quest.pending_proofs ?? [];
+        if (pending.length === 0) continue;
+        const outcome = await verifyHomeworkPhoto(
+          quest.title,
+          pending.map((p) => p.base64),
+        );
+        if (outcome.source !== 'ai') {
+          // Still offline — stop and try again later when Wi-Fi returns.
+          break;
+        }
+        const verdict = outcome.result;
+        const lastPhoto = pending[pending.length - 1];
+        const proofUrl = await uploadHomeworkProof(lastPhoto.uri, quest.id, lastPhoto.base64);
+        await updateQuest(quest.id, {
+          status: verdict.verified ? 'verified' : 'rejected',
+          proof_image_url: proofUrl,
+          ai_feedback: verdict.feedback,
+          pending_proofs: undefined,
+        });
+        if (verdict.verified) {
+          const reward = effectiveQuestRewards(quest);
+          await awardCoinsAndMinutes(reward.coins, reward.mins);
+          totalCoinsAwarded += reward.coins;
+          totalMinsAwarded += reward.mins;
+          verifiedTitles.push(cleanQuestTitle(quest.title));
+        } else {
+          rejectedTitles.push(cleanQuestTitle(quest.title));
+        }
+      }
+
+      if (verifiedTitles.length > 0 || rejectedTitles.length > 0) {
+        await refresh();
+        if (verifiedTitles.length > 0) {
+          notice(
+            'OFFLINE PROOF VERIFIED!',
+            `${verifiedTitles.join(', ')} verified now that Wi-Fi is back! +${totalCoinsAwarded} coins, +${totalMinsAwarded} game minutes unlocked!`,
+            'success',
+          );
+        } else if (rejectedTitles.length > 0) {
+          notice(
+            'OFFLINE PROOF CHECKED',
+            `${rejectedTitles.join(', ')} was not verified. Tap the quest to view feedback and retake photos.`,
+            'error',
+          );
+        }
+      }
+    } finally {
+      offlineSyncBusyRef.current = false;
+    }
+  }, [refresh, notice]);
+
+  const hasQueuedOfflineProofs = quests.some(
+    (q) => q.status !== 'verified' && (q.pending_proofs?.length ?? 0) > 0,
+  );
+
+  // Auto-verify queued offline proofs on mount, app resume, online event, or 15s poll while queued.
+  useEffect(() => {
+    if (view !== 'full' || !hasQueuedOfflineProofs) return;
+    void processPendingOfflineProofs();
+
+    const appSub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void processPendingOfflineProofs();
+    });
+    const timer = setInterval(() => {
+      void processPendingOfflineProofs();
+    }, 15000);
+
+    const onOnline = () => void processPendingOfflineProofs();
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.addEventListener('online', onOnline);
+    }
+
+    return () => {
+      appSub.remove();
+      clearInterval(timer);
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        window.removeEventListener('online', onOnline);
+      }
+    };
+  }, [view, hasQueuedOfflineProofs, processPendingOfflineProofs]);
+
+  /** Send ALL staged (and any offline-saved) photos for this main quest to the AI in one check. */
   const verifyProof = async (quest: Quest) => {
     const staged = stagedProofs[quest.id] ?? [];
-    if (staged.length === 0) {
+    const savedOffline = quest.pending_proofs ?? [];
+    const allPhotos = [...savedOffline, ...staged];
+    if (allPhotos.length === 0) {
       notice('NO PROOF YET', 'Snap or pick at least one photo of your work first.', 'error');
       return;
     }
@@ -324,22 +483,39 @@ export const ChildQuestScreen = function ChildQuestScreen(
     try {
       const outcome = await verifyHomeworkPhoto(
         quest.title,
-        staged.map((p) => p.base64),
+        allPhotos.map((p) => p.base64),
       );
       const verdict = outcome.result;
       if (outcome.source !== 'ai') {
-        // Nothing was actually checked (offline, or the model can't see
-        // images): leave the quest as it was, keep the photos, grant nothing.
-        notice('NOT CHECKED YET', verdict.feedback, 'info');
+        // Offline / no Wi-Fi: save proof photos on the quest (unverified) so
+        // they persist and auto-verify as soon as Wi-Fi comes back.
+        const compressedProofs = await Promise.all(
+          allPhotos.map(async (p) => ({
+            uri: p.uri,
+            base64: await compressProofPhoto(p.base64),
+          })),
+        );
+        await updateQuest(quest.id, {
+          pending_proofs: compressedProofs,
+          ai_feedback: 'Proof saved offline — will be verified automatically when Wi-Fi is back.',
+        });
+        clearStagedProofs(quest.id);
+        await refresh();
+        notice(
+          'PROOF SAVED OFFLINE',
+          'Your proof photo is saved, but not verified yet because there is no Wi-Fi. It will be verified automatically when Wi-Fi is back!',
+          'info',
+        );
         return;
       }
       // Upload the last photo for the cloud proof record (local-first storage).
-      const lastPhoto = staged[staged.length - 1];
+      const lastPhoto = allPhotos[allPhotos.length - 1];
       const proofUrl = await uploadHomeworkProof(lastPhoto.uri, quest.id, lastPhoto.base64);
       await updateQuest(quest.id, {
         status: verdict.verified ? 'verified' : 'rejected',
         proof_image_url: proofUrl,
         ai_feedback: verdict.feedback,
+        pending_proofs: undefined,
       });
       if (verdict.verified) {
         const reward = effectiveQuestRewards(quest);
@@ -354,7 +530,10 @@ export const ChildQuestScreen = function ChildQuestScreen(
           'success',
         );
       } else {
-        // Keep the staged photos so the child can add/retry without re-snapping.
+        // Keep the photos staged so the child can add/retry without re-snapping.
+        if (savedOffline.length > 0 && staged.length === 0) {
+          setStagedProofs((prev) => ({ ...prev, [quest.id]: savedOffline }));
+        }
         await refresh();
         notice('NOT VERIFIED', `${verdict.feedback}\n\nYou can add or retake photos and submit again.`, 'error');
       }
@@ -494,6 +673,8 @@ export const ChildQuestScreen = function ChildQuestScreen(
                 onSnap={() => snapProof(quest)}
                 onPick={() => pickProofFromLibrary(quest)}
                 onRemovePhoto={(i) => removeStagedProof(quest.id, i)}
+                onRemovePendingProof={(i) => void removePendingProof(quest, i)}
+                onToggleSubtask={(subId) => void toggleSubtask(quest, subId)}
                 onVerify={() => verifyProof(quest)}
                 onEdit={() => startEditQuest(quest)}
                 onDelete={() => confirmDeleteQuest(quest)}
@@ -550,6 +731,8 @@ export const ChildQuestScreen = function ChildQuestScreen(
             onSnap={() => snapProof(sheetQuest)}
             onPick={() => pickProofFromLibrary(sheetQuest)}
             onRemovePhoto={(i) => removeStagedProof(sheetQuest.id, i)}
+            onRemovePendingProof={(i) => void removePendingProof(sheetQuest, i)}
+            onToggleSubtask={(subId) => void toggleSubtask(sheetQuest, subId)}
             onVerify={() => verifyProof(sheetQuest)}
             onEdit={() => {
               setExpandedQuestId(null);

@@ -65,11 +65,11 @@ const DWELL_MS = 2000;
 const AVATAR_SPEED_PX = 225;
 /** Generous forgiving checkpoint trigger radius in world pixels. */
 const CHECKPOINT_RADIUS_PX = 54;
-const BACK_ARROW_IMG = require('../../../assets/back_arrow_button.png');
-const PLUS_BUTTON_IMG = require('../../../assets/plus_button.png');
+const BACK_ARROW_IMG = require('../../../assets/sign_button/back_arrow_button.png');
+const PLUS_BUTTON_IMG = require('../../../assets/sign_button/plus_button.png');
 const CROWN_IMG = require('../../../assets/UI_emoji/01_crown.png');
-const OLD_SCRIPT_IMG = require('../../../assets/old_script.png');
-const CAMERA_IMG = require('../../../assets/camera.png');
+const OLD_SCRIPT_IMG = require('../../../assets/UI_emoji/old_script.png');
+const CAMERA_IMG = require('../../../assets/UI_emoji/camera.png');
 const PICTURE_IMG = require('../../../assets/UI_emoji/picture.png');
 const HAMMER_IMG = require('../../../assets/UI_emoji/02_hammer.png');
 const RED_CLOSE_IMG = require('../../../assets/sign_button/04_red_square_close.png');

@@ -1,10 +1,10 @@
 /**
  * cleanBattleAssets.mjs — processes two battle assets:
- * 1. Cleans `assets/13_wizard_front_view.png` -> `assets/sprites/wizard_front_clean.png`
+ * 1. Cleans `assets/avatars/13_wizard_front_view.png` -> `assets/sprites/wizard_front_clean.png`
  *    removing all exterior white background AND the trapped white/light-gray
  *    gap between the wooden staff/wand and the wizard's purple robe while
  *    preserving the white beard and glowing blue crystal orb intact.
- * 2. Generates `assets/heart_empty.png` from `assets/heart_icon.png`, keeping
+ * 2. Generates `assets/UI_emoji/heart_empty.png` from `assets/UI_emoji/heart_icon.png`, keeping
  *    ONLY the crisp black pixel outline so lost hearts appear as empty outlines.
  *
  * Run: node scripts/cleanBattleAssets.mjs
@@ -20,7 +20,7 @@ const { PNG } = require('pngjs');
 const ROOT = process.cwd();
 
 function cleanWizardFront() {
-  const srcPath = path.join(ROOT, 'assets', '13_wizard_front_view.png');
+  const srcPath = path.join(ROOT, 'assets', 'avatars', '13_wizard_front_view.png');
   const outDir = path.join(ROOT, 'assets', 'sprites');
   const outPath = path.join(outDir, 'wizard_front_clean.png');
 
@@ -208,8 +208,8 @@ function cleanWizardFront() {
 }
 
 function generateEmptyHeartOutline() {
-  const srcPath = path.join(ROOT, 'assets', 'heart_icon.png');
-  const outPath = path.join(ROOT, 'assets', 'heart_empty.png');
+  const srcPath = path.join(ROOT, 'assets', 'UI_emoji', 'heart_icon.png');
+  const outPath = path.join(ROOT, 'assets', 'UI_emoji', 'heart_empty.png');
 
   const png = PNG.sync.read(fs.readFileSync(srcPath));
   const { width, height, data } = png;
@@ -237,7 +237,7 @@ function generateEmptyHeartOutline() {
 }
 
 function cleanMultiComponentScene(srcFile, outFile, gapBoxes) {
-  const srcPath = path.join(ROOT, 'assets', srcFile);
+  const srcPath = path.join(ROOT, 'assets', 'avatars', srcFile);
   const outDir = path.join(ROOT, 'assets', 'sprites');
   const outPath = path.join(outDir, outFile);
 

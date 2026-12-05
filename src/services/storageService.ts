@@ -200,6 +200,12 @@ function defaultData(): AppData {
   };
 }
 
+/** Strip local-only Quest fields (`subtasks`, `pending_proofs`) before upserting to Supabase. */
+function toCloudQuestRow(q: Quest): Omit<Quest, 'subtasks' | 'pending_proofs'> {
+  const { subtasks: _s, pending_proofs: _p, ...row } = q;
+  return row;
+}
+
 /**
  * Fire-and-forget Supabase mirror; never blocks or throws. Cloud errors are
  * logged (not swallowed) so misconfigurations are visible in the console.
@@ -211,7 +217,7 @@ async function mirrorToSupabase(data: AppData): Promise<void> {
     if (profileError) logSupabaseError('mirror:profiles', profileError);
 
     if (data.quests.length) {
-      const { error } = await supabase.from('quests').upsert(data.quests);
+      const { error } = await supabase.from('quests').upsert(data.quests.map(toCloudQuestRow));
       if (error) logSupabaseError('mirror:quests', error);
     }
     if (data.chapters.length) {
@@ -306,8 +312,17 @@ export async function syncFromSupabase(): Promise<AppData> {
 
     if (profile) {
       // Merge: cloud wins for rows that exist there; keep purely-local rows
-      // whose ids are not UUIDs (they could never have been mirrored).
-      const cloudQuests = (quests ?? []) as Quest[];
+      // whose ids are not UUIDs (they could never have been mirrored), and
+      // preserve local-only fields (`subtasks`, `pending_proofs`) on merged quests.
+      const localQuestById = new Map(data.quests.map((q) => [q.id, q]));
+      const cloudQuests = ((quests ?? []) as Quest[]).map((cq) => {
+        const local = localQuestById.get(cq.id);
+        return {
+          ...cq,
+          subtasks: cq.subtasks ?? local?.subtasks,
+          pending_proofs: cq.pending_proofs ?? local?.pending_proofs,
+        };
+      });
       const cloudQuestIds = new Set(cloudQuests.map((q) => q.id));
       const localOnlyQuests = data.quests.filter((q) => isUuid(q.id) && !cloudQuestIds.has(q.id));
 

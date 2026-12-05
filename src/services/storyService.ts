@@ -6,10 +6,25 @@
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { StoryChapter, StoryData, StoryQuizQuestion, SubjectMap } from '../types/story';
+import {
+  BOSS_REWARD_COINS,
+  BOSS_REWARD_MINS,
+  ClearedBossRecord,
+  StoryChapter,
+  StoryData,
+  StoryQuizQuestion,
+  SubjectMap,
+} from '../types/story';
 import { cleanNoteText } from '../utils/cleanNoteText';
 
 const STORY_KEY = 'mainquest_story_data_v1';
+const storyListeners = new Set<() => void>();
+
+/** Subscribe to Story data changes (e.g. when a chapter boss is defeated). */
+export function subscribeStoryData(listener: () => void): () => void {
+  storyListeners.add(listener);
+  return () => storyListeners.delete(listener);
+}
 
 function uid(): string {
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
@@ -155,6 +170,7 @@ export async function loadStoryData(): Promise<StoryData> {
 
 async function saveStoryData(data: StoryData): Promise<void> {
   await AsyncStorage.setItem(STORY_KEY, JSON.stringify(data));
+  storyListeners.forEach((fn) => fn());
 }
 
 async function mutateMaps(
@@ -340,11 +356,87 @@ export async function markSubChapterStudied(mapId: string, chapterId: string, su
 }
 
 export async function markBossDefeated(mapId: string, chapterId: string): Promise<void> {
-  await mutateMaps(mapId, (map) => {
-    const chapter = map.chapters.find((c) => c.id === chapterId);
-    if (chapter) chapter.bossDefeated = true;
-    return map;
+  const data = await loadStoryData();
+  const now = new Date().toISOString();
+  let clearedEntry: ClearedBossRecord | null = null;
+
+  data.maps = data.maps.map((m) => {
+    if (m.id !== mapId) return m;
+    const copy = structuredClone(m);
+    const chapter = copy.chapters.find((c) => c.id === chapterId);
+    if (chapter) {
+      chapter.bossDefeated = true;
+      chapter.bossDefeatedAt = now;
+      clearedEntry = {
+        id: `boss-${chapter.id}`,
+        mapId: copy.id,
+        chapterId: chapter.id,
+        subject: copy.subject,
+        chapterLabel: chapter.label,
+        chapterTitle: cleanNoteText(chapter.title),
+        rewardCoins: BOSS_REWARD_COINS,
+        rewardMins: BOSS_REWARD_MINS,
+        clearedAt: now,
+      };
+    }
+    return copy;
   });
+
+  if (clearedEntry) {
+    const entry: ClearedBossRecord = clearedEntry;
+    const existing = Array.isArray(data.clearedBosses) ? data.clearedBosses : [];
+    const filtered = existing.filter((r) => r.chapterId !== entry.chapterId);
+    data.clearedBosses = [entry, ...filtered];
+  }
+
+  await saveStoryData(data);
+}
+
+/**
+ * Return every cleared story chapter boss quiz — combining both persisted
+ * `clearedBosses` history and any older chapters already marked `bossDefeated`
+ * inside `data.maps`, deduplicated by `chapterId` and sorted newest first.
+ */
+export function getClearedStoryStages(data: StoryData): ClearedBossRecord[] {
+  const byChapterId = new Map<string, ClearedBossRecord>();
+
+  for (const rec of data.clearedBosses ?? []) {
+    if (!rec?.chapterId) continue;
+    byChapterId.set(rec.chapterId, {
+      ...rec,
+      chapterTitle: cleanNoteText(rec.chapterTitle),
+    });
+  }
+
+  for (const map of data.maps ?? []) {
+    for (const ch of map.chapters ?? []) {
+      if (!ch.bossDefeated) continue;
+      const existing = byChapterId.get(ch.id);
+      if (existing) {
+        byChapterId.set(ch.id, {
+          ...existing,
+          subject: map.subject,
+          chapterLabel: ch.label,
+          chapterTitle: cleanNoteText(ch.title),
+          clearedAt: ch.bossDefeatedAt ?? existing.clearedAt,
+        });
+      } else {
+        byChapterId.set(ch.id, {
+          id: `boss-${ch.id}`,
+          mapId: map.id,
+          chapterId: ch.id,
+          subject: map.subject,
+          chapterLabel: ch.label,
+          chapterTitle: cleanNoteText(ch.title),
+          rewardCoins: BOSS_REWARD_COINS,
+          rewardMins: BOSS_REWARD_MINS,
+          clearedAt: ch.bossDefeatedAt ?? map.createdAt ?? '',
+        });
+      }
+    }
+  }
+
+  return Array.from(byChapterId.values()).sort((a, b) => (a.clearedAt < b.clearedAt ? 1 : -1));
 }
 
 /** True when every sub-chapter in the chapter has been studied. */

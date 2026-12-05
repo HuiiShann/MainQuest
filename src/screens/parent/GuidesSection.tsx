@@ -4,7 +4,7 @@ import { PixelCard, PixelSlot } from '../../components/PixelCard';
 import { readableInk } from '../../theme/hudTheme';
 import { ParentDashboardCtx } from './useParentDashboard';
 
-const GUIDES_BANNER = require('../../../assets/parentGuidesBanner.jpg');
+const GUIDES_BANNER = require('../../../assets/background/parentGuidesBanner.jpg');
 
 export function GuidesSection({ ctx }: { ctx: ParentDashboardCtx }) {
   const { theme, hudTitleText, hudLabelText, captionText, articles, setSelectedArticle } = ctx;

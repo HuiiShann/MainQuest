@@ -54,8 +54,8 @@ type ParentTab = 'dashboard' | 'summary' | 'reward' | 'guides' | 'settings';
 type EntryStage = 'splash' | 'roleSelection' | 'quickConfirm' | 'signInForm' | 'mainApp';
 
 const SESSION_KEY = 'mainquest_session_v1';
-const DASHBOARD_BG = require('./assets/dashboardBackground.jpeg');
-const PARENT_BG = require('./assets/parentBackground.jpeg');
+const DASHBOARD_BG = require('./assets/background/dashboardBackground.jpeg');
+const PARENT_BG = require('./assets/background/parentBackground.jpeg');
 
 interface StoredSession {
   role: UserRole;

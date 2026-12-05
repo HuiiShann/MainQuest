@@ -5,7 +5,7 @@
     "scheme": "mainquest",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
+    "icon": "./assets/icon_logo/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true
@@ -14,9 +14,9 @@
       "package": "com.mainquest.app",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
+        "foregroundImage": "./assets/icon_logo/android-icon-foreground.png",
+        "backgroundImage": "./assets/icon_logo/android-icon-background.png",
+        "monochromeImage": "./assets/icon_logo/android-icon-monochrome.png"
       },
       "permissions": [
         "android.permission.CAMERA",
@@ -29,7 +29,7 @@
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/icon_logo/favicon.png"
     },
     "plugins": [
       "expo-web-browser",
