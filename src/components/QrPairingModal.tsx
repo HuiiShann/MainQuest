@@ -10,9 +10,11 @@ import { readableInk } from '../theme/hudTheme';
 import { UserRole } from '../types/database';
 import {
   MainQuestQrPayload,
+  initIsolatedChildData,
   loadAppData,
   pairChildAndParent,
   parseMainQuestQr,
+  profileIdForEmail,
   seedChildDataFromAppData,
 } from '../services/storageService';
 import { getLevel, totalXpFromQuests } from '../services/questRules';
@@ -22,6 +24,8 @@ interface QrPairingModalProps {
   role: UserRole;
   accountId: string;
   displayName: string;
+  /** Optional Gmail address embedded in child QR codes for cross-device cloud sync. */
+  email?: string;
   onClose: () => void;
   onPaired: (pairedName: string) => void;
   /** Tab the modal opens on — parents pairing their first child start on SCAN. */
@@ -33,6 +37,7 @@ export function QrPairingModal({
   role,
   accountId,
   displayName,
+  email,
   onClose,
   onPaired,
   initialTab = 'my_qr',
@@ -63,8 +68,9 @@ export function QrPairingModal({
   const myPayload: MainQuestQrPayload = {
     app: 'mainquest',
     role,
-    id: accountId,
+    id: role === 'child' && email?.trim() ? profileIdForEmail(email) : accountId,
     nicknameOrName: displayName,
+    ...(role === 'child' && email?.trim() ? { email: email.trim().toLowerCase() } : {}),
   };
   const myQrValue = JSON.stringify(myPayload);
   const expectedTargetRole: UserRole = role === 'child' ? 'parent' : 'child';
@@ -124,32 +130,40 @@ export function QrPairingModal({
       const appData = await loadAppData();
       const childLevel = getLevel(totalXpFromQuests(appData.quests, appData.profile.xp_bonus ?? 0)).level;
       if (role === 'parent') {
+        // Resolve the child's deterministic Gmail profile UUID (when present)
+        // so her cloud profile, quests, coins, and streak sync straight from
+        // Supabase under her own Gmail — never copying or wiping Child 1!
+        const resolvedChildId = scannedTarget.email?.trim()
+          ? profileIdForEmail(scannedTarget.email)
+          : scannedTarget.id;
+        const childRecord = await initIsolatedChildData(
+          resolvedChildId,
+          scannedTarget.nicknameOrName,
+          scannedTarget.email,
+        );
         await pairChildAndParent({
           parentId: accountId,
           parentName: displayName,
-          childId: scannedTarget.id,
+          childId: resolvedChildId,
           childNickname: scannedTarget.nicknameOrName,
-          childLevel,
-          childCoins: appData.profile.coins,
-          childStreak: appData.profile.streak_days,
+          childEmail: scannedTarget.email,
+          childLevel: childRecord.stats.level,
+          childCoins: childRecord.stats.coins,
+          childStreak: childRecord.stats.streakDays,
         });
-        // The QR account id differs from profile.id — seed the paired child's
-        // isolated record with the live snapshot so the parent dashboard shows
-        // real quests/coins/streak instead of zeros.
-        await seedChildDataFromAppData(scannedTarget.id, scannedTarget.nicknameOrName);
       } else {
+        const myChildId = email?.trim() ? profileIdForEmail(email) : accountId;
         await pairChildAndParent({
           parentId: scannedTarget.id,
           parentName: scannedTarget.nicknameOrName,
-          childId: accountId,
+          childId: myChildId,
           childNickname: displayName,
+          childEmail: email,
           childLevel,
           childCoins: appData.profile.coins,
           childStreak: appData.profile.streak_days,
         });
-        // Child side: this device holds the child's real AppData — keep the
-        // per-child record in sync for parent-mode reads on this device too.
-        await seedChildDataFromAppData(accountId, displayName);
+        await seedChildDataFromAppData(myChildId, displayName);
       }
       const pairedName = scannedTarget.nicknameOrName;
       setScannedTarget(null);

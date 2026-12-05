@@ -7,7 +7,24 @@ import { useNotice } from '../../components/PixelNoticeModal';
 import { AvatarGender } from '../../constants/avatarSkins';
 import { getLevel, totalXpFromQuests } from '../../services/questRules';
 import { ExpertArticle, Quest, Redemption, RewardRequest, RewardRule } from '../../types/database';
-import { activeRewardRules, addRewardRule, deactivateRewardRule, getOrCreateAccountId, getPairedChildrenForParent, getChildData, loadAppData, reviewRewardRequest, saveChildData, subscribeAppData, subscribeCloudQuests, syncFromSupabase, updateProfile, updateRewardRule } from '../../services/storageService';
+import {
+  activeRewardRules,
+  addRewardRuleForChild,
+  deactivateRewardRuleForChild,
+  getChildData,
+  getOrCreateAccountId,
+  getPairedChildrenForParent,
+  loadAppData,
+  profileIdForEmail,
+  resolvePrimaryChildId,
+  reviewRewardRequestForChild,
+  subscribeAppData,
+  subscribeCloudQuests,
+  syncFromSupabase,
+  syncIsolatedChildFromSupabase,
+  updateProfile,
+  updateRewardRuleForChild,
+} from '../../services/storageService';
 import { AnalyticsSummary, buildLocalAnalytics, fetchParentAnalytics } from '../../services/analyticsService';
 import { getTodayGameLogs, getTodayGameMinutes, hasUsagePermission, isNativeMonitorAvailable } from '../../native/androidMonitor';
 
@@ -89,56 +106,38 @@ export function useParentDashboard({
   const [proofLoadError, setProofLoadError] = useState(false);
   const [selectedArticle, setSelectedArticle] = useState<ExpertArticle | null>(null);
   const [quests, setQuests] = useState<Quest[]>([]);
+  /** Monotonic sequence guard so stale async loads from Child A never overwrite Child B. */
+  const refreshSeqRef = useRef(0);
+  /** Whether the currently displayed `selectedChildId` is the single primary AppData child. */
+  const isSelectedPrimaryRef = useRef(true);
 
   const refresh = useCallback(async () => {
+    const seq = ++refreshSeqRef.current;
     // Pull live state from Supabase in read-only cloud mode so Parent Mode
     // reflects Child Mode creates/updates/deletes immediately and NEVER
     // revives or re-uploads quests that Child deleted.
     const data = await syncFromSupabase({ readOnlyCloud: true });
+    if (seq !== refreshSeqRef.current) return;
     setArticles(data.articles);
 
-    // Resolve the selected child's paired link — the nickname shown in the UI
-    // always comes from the pairing record / profile, never the raw childId.
+    // Resolve the selected child's paired link and the SINGLE primary child owner.
     const parentId = await getOrCreateAccountId('parent');
     const paired = await getPairedChildrenForParent(parentId);
+    if (seq !== refreshSeqRef.current) return;
     const pairedLink = paired.find((c) => c.childId === selectedChildId) ?? null;
+    const primaryChildId = resolvePrimaryChildId(paired, data.profile);
+    const isPrimary = !selectedChildId || selectedChildId === primaryChildId;
+    isSelectedPrimaryRef.current = isPrimary;
 
-    // A QR-paired child whose nickname matches this device's child profile (or
-    // the only paired child synced via the shared profile) is the SAME child —
-    // read the live cloud-synced snapshot so Dash/Sum tally 100% with Child.
-    const isLocalMirror =
-      selectedChildId !== null &&
-      selectedChildId !== data.profile.id &&
-      (paired.length <= 1 ||
-        pairedLink?.nickname.toLowerCase() === (data.profile.child_name ?? '').toLowerCase() ||
-        pairedLink?.nickname.toLowerCase() === childName.toLowerCase());
-
-    if (isLocalMirror) {
-      // Read the live snapshot so Dash/Sum tally 100% with the child's data.
-      const primaryLimit = data.profile.daily_game_limit_mins ?? dailyLimitMins;
-      setActiveDailyLimitMins(primaryLimit);
-      setQuests(data.quests);
-      setSelectedQuest((prev) => (prev ? data.quests.find((q) => q.id === prev.id) ?? null : null));
-      setRewards(activeRewardRules(data.rewards));
-      setRewardRequests(data.rewardRequests ?? []);
-      setRedemptions(data.redemptions ?? []);
-      setCoins(data.profile.coins);
-      setProfileChildName(pairedLink?.nickname ?? data.profile.child_name ?? childName);
-      setChildStreak(data.profile.streak_days ?? 0);
-      setChildAvatarGender(data.profile.avatar_gender ?? 'boy');
-      setChildEquippedOutfit(data.profile.equipped_outfit ?? 'default');
-      setChildXpBonus(data.profile.xp_bonus ?? 0);
-      setGameMinutes(await getTodayGameMinutes(primaryLimit));
-      setGameLogs(await getTodayGameLogs(primaryLimit));
-      setAnalytics(await fetchParentAnalytics(data.profile.id, 7));
-      setNeedsUsagePermission(isNativeMonitorAvailable() && !(await hasUsagePermission()));
-      return;
-    }
-
-    // Per-child data: the primary child mirrors the live AppData snapshot;
-    // other paired children read their own isolated record.
-    if (selectedChildId && selectedChildId !== data.profile.id) {
-      const child = await getChildData(selectedChildId);
+    // Non-primary paired child: strictly read ONLY their own Gmail-linked cloud
+    // profile / isolated record. Never share or wipe the primary child!
+    if (!isPrimary && selectedChildId) {
+      const child = await syncIsolatedChildFromSupabase(
+        selectedChildId,
+        pairedLink?.nickname,
+        pairedLink?.email,
+      );
+      if (seq !== refreshSeqRef.current) return;
       setActiveDailyLimitMins(child.dailyLimitMins ?? 60);
       setQuests(child.quests);
       setSelectedQuest((prev) => (prev ? child.quests.find((q) => q.id === prev.id) ?? null : null));
@@ -146,7 +145,7 @@ export function useParentDashboard({
       setRewardRequests(child.rewardRequests);
       setRedemptions(child.redemptions);
       setCoins(child.stats.coins);
-      setProfileChildName(child.nickname ?? pairedLink?.nickname ?? childName);
+      setProfileChildName(pairedLink?.nickname ?? child.nickname ?? childName);
       setChildStreak(child.stats.streakDays);
       setChildXpBonus(child.stats.xpBonus);
       setChildAvatarGender(child.avatarGender ?? 'boy');
@@ -167,19 +166,30 @@ export function useParentDashboard({
     setRewardRequests(data.rewardRequests ?? []);
     setRedemptions(data.redemptions ?? []);
     setCoins(data.profile.coins);
-    if (data.profile.child_name) setProfileChildName(pairedLink?.nickname ?? data.profile.child_name);
-    else if (pairedLink) setProfileChildName(pairedLink.nickname);
+    if (pairedLink?.nickname) setProfileChildName(pairedLink.nickname);
+    else if (data.profile.child_name) setProfileChildName(data.profile.child_name);
     setChildStreak(data.profile.streak_days ?? 0);
     setChildAvatarGender(data.profile.avatar_gender ?? 'boy');
     setChildEquippedOutfit(data.profile.equipped_outfit ?? 'default');
     setChildXpBonus(data.profile.xp_bonus ?? 0);
-    setGameMinutes(await getTodayGameMinutes(primaryLimit));
-    setGameLogs(await getTodayGameLogs(primaryLimit));
-    setAnalytics(await fetchParentAnalytics(data.profile.id, 7));
-    // Real Android builds: flag missing Usage Access so the monitor card can
-    // prompt for it (mock platforms always report granted).
-    setNeedsUsagePermission(isNativeMonitorAvailable() && !(await hasUsagePermission()));
+    const todayMins = await getTodayGameMinutes(primaryLimit);
+    const todayLogs = await getTodayGameLogs(primaryLimit);
+    const summary = await fetchParentAnalytics(data.profile.id, analyticsRange);
+    const needsPerm = isNativeMonitorAvailable() && !(await hasUsagePermission());
+    if (seq !== refreshSeqRef.current) return;
+    setGameMinutes(todayMins);
+    setGameLogs(todayLogs);
+    setAnalytics(summary);
+    setNeedsUsagePermission(needsPerm);
   }, [analyticsRange, childName, dailyLimitMins, selectedChildId]);
+
+  // Clear any open quest modal synchronously when switching between children so
+  // Child A's detail modal can never linger on top of Child B's screen.
+  const [lastSelectedChildId, setLastSelectedChildId] = useState(selectedChildId);
+  if (lastSelectedChildId !== selectedChildId) {
+    setLastSelectedChildId(selectedChildId);
+    setSelectedQuest(null);
+  }
 
   // Keep Parent view in live sync: initial pull, local AppData updates,
   // Supabase Realtime push on the `quests` table, AppState resume, and a
@@ -189,11 +199,24 @@ export function useParentDashboard({
 
     let unsubCloud = () => {};
     let active = true;
-    void loadAppData().then((data) => {
+    void loadAppData().then(async (data) => {
       if (!active) return;
-      unsubCloud = subscribeCloudQuests(data.profile.id, () => {
-        void refresh();
-      });
+      const parentId = await getOrCreateAccountId('parent');
+      const paired = await getPairedChildrenForParent(parentId);
+      if (!active) return;
+      const pairedLink = paired.find((c) => c.childId === selectedChildId) ?? null;
+      const primaryChildId = resolvePrimaryChildId(paired, data.profile);
+      const isPrimary = !selectedChildId || selectedChildId === primaryChildId;
+      const cloudTargetId = pairedLink?.email
+        ? profileIdForEmail(pairedLink.email)
+        : isPrimary
+          ? data.profile.id
+          : selectedChildId;
+      if (cloudTargetId) {
+        unsubCloud = subscribeCloudQuests(cloudTargetId, () => {
+          void refresh();
+        });
+      }
     });
 
     const appSub = AppState.addEventListener('change', (state) => {
@@ -207,27 +230,27 @@ export function useParentDashboard({
     const unsubApp = subscribeAppData(() => {
       void loadAppData().then(async (data) => {
         if (!active) return;
-        if (!selectedChildId || selectedChildId === data.profile.id) {
-          setQuests(data.quests);
-          setSelectedQuest((prev) => (prev ? data.quests.find((q) => q.id === prev.id) ?? null : null));
-          setCoins(data.profile.coins);
-          return;
-        }
         const parentId = await getOrCreateAccountId('parent');
         const paired = await getPairedChildrenForParent(parentId);
-        const link = paired.find((c) => c.childId === selectedChildId) ?? null;
-        const mirror =
-          paired.length <= 1 ||
-          link?.nickname.toLowerCase() === (data.profile.child_name ?? '').toLowerCase() ||
-          link?.nickname.toLowerCase() === childName.toLowerCase();
-        if (mirror) {
+        if (!active) return;
+        const primaryChildId = resolvePrimaryChildId(paired, data.profile);
+        const isPrimary = !selectedChildId || selectedChildId === primaryChildId;
+        if (isPrimary) {
           setQuests(data.quests);
           setSelectedQuest((prev) => (prev ? data.quests.find((q) => q.id === prev.id) ?? null : null));
           setCoins(data.profile.coins);
-        } else {
+          setRewards(activeRewardRules(data.rewards));
+          setRewardRequests(data.rewardRequests ?? []);
+          setRedemptions(data.redemptions ?? []);
+        } else if (selectedChildId) {
           const child = await getChildData(selectedChildId);
+          if (!active) return;
           setQuests(child.quests);
           setSelectedQuest((prev) => (prev ? child.quests.find((q) => q.id === prev.id) ?? null : null));
+          setCoins(child.stats.coins);
+          setRewards(activeRewardRules(child.rewards));
+          setRewardRequests(child.rewardRequests);
+          setRedemptions(child.redemptions);
         }
       });
     });
@@ -239,7 +262,7 @@ export function useParentDashboard({
       appSub.remove();
       clearInterval(pollTimer);
     };
-  }, [refresh, selectedChildId, childName]);
+  }, [refresh, selectedChildId]);
 
   // Tab switch should land at the top, not inherit the old scroll offset.
   useEffect(() => {
@@ -250,20 +273,12 @@ export function useParentDashboard({
     // Re-query when the user toggles 7-day / 30-day.
     let cancelled = false;
     loadAppData().then(async (data) => {
-      if (selectedChildId && selectedChildId !== data.profile.id) {
-        // Local-mirror children (QR-paired but same child as this device's
-        // profile) read the real cloud analytics; others use their record.
-        const parentId = await getOrCreateAccountId('parent');
-        const paired = await getPairedChildrenForParent(parentId);
-        const link = paired.find((c) => c.childId === selectedChildId) ?? null;
-        const mirror =
-          link?.nickname.toLowerCase() === (data.profile.child_name ?? '').toLowerCase() ||
-          link?.nickname.toLowerCase() === childName.toLowerCase();
-        if (mirror) {
-          const summary = await fetchParentAnalytics(data.profile.id, analyticsRange);
-          if (!cancelled) setAnalytics(summary);
-          return;
-        }
+      const parentId = await getOrCreateAccountId('parent');
+      const paired = await getPairedChildrenForParent(parentId);
+      if (cancelled) return;
+      const primaryChildId = resolvePrimaryChildId(paired, data.profile);
+      const isPrimary = !selectedChildId || selectedChildId === primaryChildId;
+      if (!isPrimary && selectedChildId) {
         const child = await getChildData(selectedChildId);
         if (!cancelled) setAnalytics(buildLocalAnalytics(child.quests, child.redemptions, analyticsRange));
         return;
@@ -274,7 +289,7 @@ export function useParentDashboard({
     return () => {
       cancelled = true;
     };
-  }, [analyticsRange, childName, selectedChildId]);
+  }, [analyticsRange, selectedChildId]);
 
   const pullToRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -329,7 +344,7 @@ export function useParentDashboard({
       return;
     }
     const mins = parseInt(ruleMins, 10);
-    await addRewardRule({
+    await addRewardRuleForChild(selectedChildId, isSelectedPrimaryRef.current, {
       title: ruleTitle.trim(),
       cost_coins: cost,
       reward_type: Number.isNaN(mins) || mins <= 0 ? 'real_world' : 'playtime',
@@ -344,7 +359,13 @@ export function useParentDashboard({
   };
 
   const handleRewardRequest = async (requestId: string, decision: 'approved' | 'rejected', overrideCoins?: number) => {
-    const updated = await reviewRewardRequest(requestId, decision, overrideCoins);
+    const updated = await reviewRewardRequestForChild(
+      selectedChildId,
+      isSelectedPrimaryRef.current,
+      requestId,
+      decision,
+      overrideCoins,
+    );
     if (!updated) return;
     await refresh();
     if (decision === 'approved') {
@@ -356,12 +377,12 @@ export function useParentDashboard({
 
   const removeRule = async (ruleId: string, _title?: string) => {
     setRewards((prev) => prev.filter((r) => r.id !== ruleId));
-    await deactivateRewardRule(ruleId);
+    await deactivateRewardRuleForChild(selectedChildId, isSelectedPrimaryRef.current, ruleId);
     await refresh();
   };
 
   const editRuleCoins = async (ruleId: string, title: string, costCoins: number) => {
-    await updateRewardRule(ruleId, { cost_coins: costCoins });
+    await updateRewardRuleForChild(selectedChildId, isSelectedPrimaryRef.current, ruleId, { cost_coins: costCoins });
     await refresh();
     notice('RULE UPDATED', `"${title}" is now ${costCoins} coins.`, 'success');
   };
@@ -386,31 +407,6 @@ export function useParentDashboard({
   };
 
   const childLevel = getLevel(totalXpFromQuests(quests, childXpBonus)).level;
-
-  // Keep the paired child's isolated record in step with the live state shown
-  // on screen (merge, so nickname/avatar fields seeded at pairing survive).
-  useEffect(() => {
-    if (!selectedChildId || !isChildPaired) return;
-    let cancelled = false;
-    void loadAppData().then(async (data) => {
-      if (cancelled || selectedChildId === data.profile.id) return;
-      const existing = await getChildData(selectedChildId);
-      if (cancelled) return;
-      void saveChildData({
-        ...existing,
-        childId: selectedChildId,
-        updatedAt: new Date().toISOString(),
-        stats: { level: childLevel, coins, streakDays: childStreak, xpBonus: childXpBonus },
-        quests,
-        rewards,
-        rewardRequests,
-        redemptions,
-      });
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [childLevel, childStreak, childXpBonus, coins, isChildPaired, quests, redemptions, rewardRequests, rewards, selectedChildId]);
 
   return {
     dailyLimitMins: activeDailyLimitMins,

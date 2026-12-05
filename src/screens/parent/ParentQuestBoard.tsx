@@ -52,26 +52,32 @@ function reviewRank(q: Quest): number {
  * Parent quest list in the Child Mode style: subject side tabs (like a
  * category rail) plus status filters on top. Both filters combine.
  */
-export function ParentQuestBoard({ quests, verifiedCount, questFilter, setQuestFilter, showAll, setShowAll, onOpenQuest }: Props) {
+export function ParentQuestBoard({ quests, verifiedCount: _verifiedCount, questFilter, setQuestFilter, showAll, setShowAll, onOpenQuest }: Props) {
   const theme = useAppTheme();
   const type = makeType(theme);
   const subjectTone = useSubjectTone();
   const [subject, setSubject] = useState<SubjectTab>('All');
 
   const overdue = (q: Quest) => q.status !== 'verified' && isOverdue(q.due_date, q.created_at);
+  const isHomework = (q: Quest) => q.status !== 'verified';
+  const isDoneWithProof = (q: Quest) => q.status === 'verified' && Boolean(q.proof_image_url && q.proof_image_url.trim());
+  const matchesFilter = (q: Quest) =>
+    questFilter === 'proof' ? isDoneWithProof(q) : questFilter === 'overdue' ? overdue(q) : isHomework(q);
   const subjectOf = (q: Quest) => normalizeSubject(q.subject, q.title);
   const inSubject = quests.filter((q) => subject === 'All' || subjectOf(q) === subject);
+  const homeworkCount = inSubject.filter(isHomework).length;
+  const doneCount = inSubject.filter(isDoneWithProof).length;
   const overdueCount = inSubject.filter(overdue).length;
-  const proofCount = inSubject.filter((q) => Boolean(q.proof_image_url)).length;
   const filtered = inSubject
-    .filter((q) => (questFilter === 'proof' ? Boolean(q.proof_image_url) : questFilter === 'overdue' ? overdue(q) : true))
+    .filter(matchesFilter)
     .sort((a, b) => reviewRank(a) - reviewRank(b) || (a.due_date ?? '').localeCompare(b.due_date ?? ''));
   const visible = showAll ? filtered : filtered.slice(0, PREVIEW_COUNT);
-  const tabCount = (s: SubjectTab) => (s === 'All' ? quests.length : quests.filter((q) => subjectOf(q) === s).length);
+  const tabCount = (s: SubjectTab) =>
+    quests.filter((q) => matchesFilter(q) && (s === 'All' || subjectOf(q) === s)).length;
 
   const statusTabs: { id: ParentQuestFilter; label: string; danger?: boolean }[] = [
-    { id: 'all', label: `All ${inSubject.length}` },
-    { id: 'proof', label: `Proof ${proofCount}` },
+    { id: 'all', label: `Homework ${homeworkCount}` },
+    { id: 'proof', label: `Done ${doneCount}` },
     { id: 'overdue', label: `Overdue ${overdueCount}`, danger: true },
   ];
 
@@ -82,9 +88,6 @@ export function ParentQuestBoard({ quests, verifiedCount, questFilter, setQuestF
           <PixelIcon name="old_script" size={16} />
           <Text style={type.sectionTitle}>Quests</Text>
         </View>
-        <Text style={type.muted}>
-          {verifiedCount}/{quests.length} done
-        </Text>
       </View>
 
       <FilterPills pills={statusTabs} active={questFilter} onSelect={setQuestFilter} />

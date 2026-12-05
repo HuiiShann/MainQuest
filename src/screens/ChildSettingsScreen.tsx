@@ -14,8 +14,9 @@ import { ThemePickerSlot } from '../components/ThemePickerSlot';
 import { useNotice } from '../components/PixelNoticeModal';
 import {
   PairedParentLink,
-  getOrCreateAccountId,
   getPairedParentsForChild,
+  loadAppData,
+  loadRememberedUser,
   renameChildNickname,
 } from '../services/storageService';
 import { readableInk } from '../theme/hudTheme';
@@ -45,14 +46,17 @@ export function ChildSettingsScreen({ childName, onLogOut, activeThemeId, onThem
   const [customizerVisible, setCustomizerVisible] = useState(false);
   const [qrVisible, setQrVisible] = useState(false);
   const [accountId, setAccountId] = useState('child-local');
+  const [childEmail, setChildEmail] = useState<string | undefined>(undefined);
   const [pairedParents, setPairedParents] = useState<PairedParentLink[]>([]);
   const [editingNick, setEditingNick] = useState(false);
   const [nickDraft, setNickDraft] = useState(childName);
   const avatar = avatarConfig.variant;
 
   const refreshPairing = useCallback(async () => {
-    const id = await getOrCreateAccountId('child');
+    const [data, remembered] = await Promise.all([loadAppData(), loadRememberedUser()]);
+    const id = data.profile.id;
     setAccountId(id);
+    setChildEmail(remembered?.role === 'child' && remembered.email ? remembered.email.trim().toLowerCase() : undefined);
     setPairedParents(await getPairedParentsForChild(id));
   }, []);
 
@@ -282,6 +286,7 @@ export function ChildSettingsScreen({ childName, onLogOut, activeThemeId, onThem
         role="child"
         accountId={accountId}
         displayName={childName}
+        email={childEmail}
         onClose={() => setQrVisible(false)}
         onPaired={(parentName) => {
           void refreshPairing();

@@ -60,9 +60,6 @@ export function QuestLog({ activeQuests, verifiedCount, totalQuests, focusQuestI
     <Panel style={{ marginBottom: 0 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
         <Text style={typeStyles.sectionTitle}>{"Today's Quest Log"}</Text>
-        <Text style={typeStyles.muted}>
-          {verifiedCount}/{totalQuests} done
-        </Text>
       </View>
       <HudBar value={verifiedCount} max={Math.max(totalQuests, 1)} color={theme.success} />
       {verifiedCount > 0 ? (

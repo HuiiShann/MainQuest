@@ -8,10 +8,16 @@ import {
   usePixelStyles,
 } from '../components/PixelCard';
 import { PixelCoin } from '../components/PixelCoin';
+import { PixelConfirmModal } from '../components/PixelConfirmModal';
+import { useNotice } from '../components/PixelNoticeModal';
 import { useAppTheme } from '../theme/ThemeContext';
 import { NpcChapter, Quest } from '../types/database';
 import { ClearedBossRecord } from '../types/story';
-import { loadAppData } from '../services/storageService';
+import {
+  deleteVerifiedQuestsWithoutProof,
+  loadAppData,
+  subscribeAppData,
+} from '../services/storageService';
 import { getClearedStoryStages, loadStoryData, subscribeStoryData } from '../services/storyService';
 import { cleanQuestTitle } from '../services/questRules';
 import { makeType } from '../theme/hudTheme';
@@ -51,6 +57,7 @@ const FEEDBACK_ONE_LINE_CHARS = 40;
 
 export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: (questId?: string) => void }) {
   const theme = useAppTheme();
+  const { notice, noticeElement } = useNotice();
   const { hudTitleText, hudLabelText, hudValueText, bodyText, captionText } = usePixelStyles();
   const [quests, setQuests] = useState<Quest[]>([]);
   const [chapters, setChapters] = useState<NpcChapter[]>([]);
@@ -58,6 +65,7 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: (questId?: str
   const [showOlder, setShowOlder] = useState(false);
   /** Per-quest expanded AI feedback (default one line, tap to expand). */
   const [expandedFeedback, setExpandedFeedback] = useState<Record<string, boolean>>({});
+  const [confirmCleanNoProof, setConfirmCleanNoProof] = useState(false);
 
   const refresh = useCallback(async () => {
     const [data, storyData] = await Promise.all([loadAppData(), loadStoryData()]);
@@ -68,12 +76,20 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: (questId?: str
 
   useEffect(() => {
     void Promise.resolve().then(refresh);
-    return subscribeStoryData(() => {
+    const unsubStory = subscribeStoryData(() => {
       void refresh();
     });
+    const unsubApp = subscribeAppData(() => {
+      void refresh();
+    });
+    return () => {
+      unsubStory();
+      unsubApp();
+    };
   }, [refresh]);
 
   const verified = quests.filter((q) => q.status === 'verified');
+  const photoLessVerified = verified.filter((q) => !q.proof_image_url || !q.proof_image_url.trim());
   const rejected = quests.filter((q) => q.status === 'rejected');
   const legacyCleared = chapters.filter((c) => c.cleared);
   const clearedStages = [
@@ -121,6 +137,15 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: (questId?: str
             <Text style={[hudValueText, { color: theme.enchanted }]}>{clearedStages.length}</Text>
           </PixelSlot>
         </View>
+        {photoLessVerified.length > 0 ? (
+          <PixelButton
+            icon="cross"
+            label={`Clean ${photoLessVerified.length} old quest${photoLessVerified.length === 1 ? '' : 's'} without photo`}
+            onPress={() => setConfirmCleanNoProof(true)}
+            color={theme.danger}
+            style={{ marginBottom: theme.spacing.sm }}
+          />
+        ) : null}
         {verified.length === 0 ? (
           <PixelSlot>
             <EmptyState icon="old_script" text="No completed quests yet. Your legend starts on the Dashboard." />
@@ -142,12 +167,17 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: (questId?: str
                       {cleanQuestTitle(q.title)}
                     </Text>
                   </View>
-                  {/* Row 2: rewards */}
-                  <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
-                    <PixelCoin size={11} style={{ marginRight: 4 }} />
-                    <Text style={[captionText, { color: theme.goldText }]}>
-                      +{q.xp_coins} coins · +{q.reward_mins} mins
-                    </Text>
+                  {/* Row 2: rewards + missing-photo badge if legacy offline entry */}
+                  <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 2 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                      <PixelCoin size={11} style={{ marginRight: 4 }} />
+                      <Text style={[captionText, { color: theme.goldText }]}>
+                        +{q.xp_coins} coins · +{q.reward_mins} mins
+                      </Text>
+                    </View>
+                    {!q.proof_image_url || !q.proof_image_url.trim() ? (
+                      <Text style={[hudLabelText, { color: theme.danger, fontSize: 10 }]}>NO PHOTO</Text>
+                    ) : null}
                   </View>
                   {/* Row 3: AI feedback, one line, tap to expand (▸ MORE / ▾ LESS hints) */}
                   {q.ai_feedback && q.ai_feedback.length > FEEDBACK_ONE_LINE_CHARS ? (
@@ -245,6 +275,30 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: (questId?: str
           ))
         )}
       </PixelCard>
+
+      <PixelConfirmModal
+        visible={confirmCleanNoProof}
+        title="CLEAN OLD QUESTS?"
+        message={`Delete ${photoLessVerified.length} old verified quest${photoLessVerified.length === 1 ? '' : 's'} that have no proof photo? Your Story maps and quests with photos will stay safe.`}
+        confirmLabel="DELETE ALL"
+        cancelLabel="CANCEL"
+        destructive
+        onConfirm={() => {
+          setConfirmCleanNoProof(false);
+          void (async () => {
+            const removed = await deleteVerifiedQuestsWithoutProof();
+            await refresh();
+            notice(
+              'CLEANUP DONE',
+              `Removed ${removed} old quest${removed === 1 ? '' : 's'} without proof photos from both this device and Supabase.`,
+              'success',
+            );
+          })();
+        }}
+        onCancel={() => setConfirmCleanNoProof(false)}
+      />
+
+      {noticeElement}
     </ScrollView>
   );
 }

@@ -724,6 +724,9 @@ export function SubjectRoadmapScreen({
         <Text style={{ fontFamily: fonts.px, fontSize: 10, color: C.pathCream }} numberOfLines={2}>
           🕹 Hold joystick to walk · Stand 2s on a Chap sign to enter · 👑 boss beaten
         </Text>
+        <Text style={{ fontFamily: fonts.px, fontSize: 9.5, color: C.parchment, marginTop: 3 }}>
+          AI can make mistakes, check important information.
+        </Text>
       </View>
 
       {/* Fixed On-Screen Analog Joystick (positioned cleanly above the AI Mentor button) */}

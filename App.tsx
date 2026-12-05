@@ -26,6 +26,7 @@ import { UserRole } from './src/types/database';
 import {
   PairedChildLink,
   RememberedUser,
+  activateChildProfileByEmail,
   clearRememberedUser,
   consumePendingOAuthRole,
   findAccountByEmail,
@@ -202,15 +203,22 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
   }, [role, refreshParentPairing]);
 
   const init = useCallback(async () => {
-    const data = await loadAppData();
-    setChildName(data.profile.child_name);
-    setParentPin(data.profile.parent_pin);
-    setDailyLimitMins(data.profile.daily_game_limit_mins);
-
     const savedRemembered = await loadRememberedUser();
     if (savedRemembered) {
       setRememberedUser(savedRemembered);
     }
+
+    // If a child Gmail account was signed in, activate that Gmail's dedicated profile first.
+    const data =
+      savedRemembered?.role === 'child' && savedRemembered.email
+        ? await activateChildProfileByEmail(
+            savedRemembered.email,
+            savedRemembered.childNickname?.trim() || savedRemembered.name,
+          )
+        : await loadAppData();
+    setChildName(data.profile.child_name);
+    setParentPin(data.profile.parent_pin);
+    setDailyLimitMins(data.profile.daily_game_limit_mins);
 
     // Complete Web OAuth redirect if returning from Google sign-in.
     const pendingOAuthRole = await consumePendingOAuthRole();
@@ -223,7 +231,11 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
         await saveRememberedUser(existing);
         const displayChildName = existing.childNickname?.trim() || existing.name;
         if (resolvedRole === 'child') {
+          const childData = existing.email
+            ? await activateChildProfileByEmail(existing.email, displayChildName)
+            : await loadAppData();
           setChildName(displayChildName);
+          setDailyLimitMins(childData.profile.daily_game_limit_mins);
           await updateProfile({ child_name: displayChildName });
         }
         if (existing.parentPin) {
@@ -322,7 +334,13 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
       const displayChildName = remembered.childNickname?.trim() || nextName;
       if (remembered.role === 'child') {
         setChildName(displayChildName);
-        void updateProfile({ child_name: displayChildName });
+        if (remembered.email) {
+          void activateChildProfileByEmail(remembered.email, displayChildName).then((childData) => {
+            setDailyLimitMins(childData.profile.daily_game_limit_mins);
+          });
+        } else {
+          void updateProfile({ child_name: displayChildName });
+        }
         setRole('child');
         setEntryStage('mainApp');
       } else if (remembered.profileComplete && signInMode !== 'choose') {

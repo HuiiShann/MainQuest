@@ -606,6 +606,9 @@ export function ChapterBuildingScreen({
               ? '⚔️ Boss unlocked — walk to the bottom monster and stand 2s to fight!'
               : '🕹 Stand on a scroll sign for 2s to study · Beat the boss at the end')}
         </Text>
+        <Text style={{ fontFamily: fonts.px, fontSize: 9.5, color: C.parchment, marginTop: 3 }}>
+          AI can make mistakes, check important information.
+        </Text>
       </View>
 
       {/* Fixed On-Screen Analog Joystick (positioned cleanly above the AI Mentor button) */}
