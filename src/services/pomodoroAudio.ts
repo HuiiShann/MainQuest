@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { scopedKey } from '../config/appVariant';
 import { AudioPlayer, createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import {
   AndroidImportance,
@@ -34,7 +35,7 @@ const SOUND_SOURCES: Record<Exclude<AmbientSoundId, 'none'>, number> = {
 };
 
 const CHIME_SOURCE = require('../../assets/sounds/chime.wav');
-const ACTIVE_POMODORO_KEY = 'mainquest_active_pomodoro_v1';
+const ACTIVE_POMODORO_KEY = scopedKey('mainquest_active_pomodoro_v1');
 const POMODORO_CHANNEL_ID = 'pomodoro-chime';
 
 let notificationHandlerReady = false;

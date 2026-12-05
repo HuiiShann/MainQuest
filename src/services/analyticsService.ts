@@ -6,6 +6,8 @@
  */
 
 import { Quest, Redemption } from '../types/database';
+import { IS_DEMO_MODE } from '../config/appVariant';
+import { buildDemoAnalyticsDays } from '../data/demoSeedData';
 import { DEMO_PROFILE_ID, getSupabaseClient, logSupabaseError } from './storageService';
 
 export interface DailyAnalytics {
@@ -71,6 +73,9 @@ export async function fetchParentAnalytics(
   profileId: string = DEMO_PROFILE_ID,
   days: 7 | 30 = 7,
 ): Promise<AnalyticsSummary | null> {
+  if (IS_DEMO_MODE) {
+    return summarize(buildDemoAnalyticsDays(days, 60));
+  }
   const supabase = getSupabaseClient();
   if (!supabase) return null;
   try {
@@ -145,6 +150,7 @@ export async function verifyParentPinRemote(
   profileId: string,
   pin: string,
 ): Promise<boolean | null> {
+  if (IS_DEMO_MODE) return null;
   const supabase = getSupabaseClient();
   if (!supabase) return null;
   try {

@@ -17,10 +17,14 @@
 
 ---
 
-## Live Link
+## Live Demo & Downloads
 
-- **Blank Version (For New Users):** *(To be added)*
-- **Sample Data Version (Full Demo):** *(To be added)*
+Both variants are built from this single repository using `EXPO_PUBLIC_APP_VARIANT` (`demo` vs `clean`) and can be installed side-by-side on the same Android device (`com.mainquest.app.demo` & `com.mainquest.app`).
+
+| Variant | Purpose | Android APK (GitHub Release) | Expo Go Preview | QR Code |
+| :--- | :--- | :--- | :--- | :--- |
+| **Demo (`MainQuest (Demo)`)** | Pre-populated sandbox with ≥3 realistic samples per feature/status & instant auto-login for reviewers | `TODO: Add GitHub Release APK direct link` | `TODO: Add Expo Go preview link (branch: demo)` | ![Demo QR](./docs/qr-demo.png) |
+| **Clean (`MainQuest`)** | Blank Day-1 new-user onboarding connected to live Supabase Auth & Database | `TODO: Add GitHub Release APK direct link` | `TODO: Add Expo Go preview link (branch: clean)` | ![Clean QR](./docs/qr-clean.png) |
 
 ---
 

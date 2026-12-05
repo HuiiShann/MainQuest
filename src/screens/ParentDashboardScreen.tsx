@@ -12,10 +12,12 @@ import {
   getOrCreateAccountId,
   getPairedChildrenForParent,
   loadRememberedUser,
+  resetDemoData,
   saveAccountRecord,
   saveRememberedUser,
   unpairChildFromParent,
 } from '../services/storageService';
+import { IS_DEMO_MODE } from '../config/appVariant';
 
 import { RESEARCH_DETAILS } from '../data/expertResearch';
 import { ParentSection, slotInputStyle, useParentDashboard } from './parent/useParentDashboard';
@@ -107,6 +109,13 @@ export function ParentDashboardScreen(props: {
       return list[0]?.childId ?? null;
     });
   }, [liftedChildId, onPairedChildrenChange]);
+
+  const handleResetDemoData = useCallback(async () => {
+    await resetDemoData();
+    await refreshPairing();
+    await pullToRefresh();
+    notice('DEMO DATA RESET', 'Restored all sample quests, rewards, analytics, and paired children.', 'success');
+  }, [notice, pullToRefresh, refreshPairing]);
 
   /** Child pending the UNPAIR confirmation dialog. */
   const [confirmingUnpair, setConfirmingUnpair] = useState<PairedChildLink | null>(null);
@@ -465,6 +474,14 @@ export function ParentDashboardScreen(props: {
             </PixelSlot>
             {props.activeThemeId && props.onThemeChange ? (
               <ThemePickerSlot activeThemeId={props.activeThemeId} onThemeChange={props.onThemeChange} />
+            ) : null}
+            {IS_DEMO_MODE ? (
+              <PixelButton
+                label="Reset Demo Data"
+                onPress={handleResetDemoData}
+                color={theme.enchanted}
+                style={{ marginBottom: theme.spacing.sm }}
+              />
             ) : null}
             {onLogOut ? <PixelButton label="Log out" onPress={onLogOut} color={theme.danger} style={{ marginBottom: 0 }} /> : null}
           </PixelCard>

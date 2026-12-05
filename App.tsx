@@ -22,6 +22,7 @@ import { PixelIcon, PixelIconName } from './src/components/PixelIcon';
 import { HudNav, HudScreen } from './src/components/hud';
 import { fonts } from './src/theme/hudTheme';
 import { DEFAULT_THEME_ID, THEMES, ThemeProvider, useAppTheme } from './src/theme/ThemeContext';
+import { IS_DEMO_MODE, scopedKey } from './src/config/appVariant';
 import { UserRole } from './src/types/database';
 import {
   PairedChildLink,
@@ -58,7 +59,7 @@ type ChildTab = 'dashboard' | 'timer' | 'story' | 'reward' | 'logs' | 'settings'
 type ParentTab = 'dashboard' | 'summary' | 'reward' | 'guides' | 'settings';
 type EntryStage = 'splash' | 'roleSelection' | 'quickConfirm' | 'signInForm' | 'mainApp';
 
-const SESSION_KEY = 'mainquest_session_v1';
+const SESSION_KEY = scopedKey('mainquest_session_v1');
 const DASHBOARD_BG = require('./assets/background/dashboardBackground.jpeg');
 const PARENT_BG = require('./assets/background/parentBackground.jpeg');
 
@@ -95,7 +96,7 @@ async function clearSession(): Promise<void> {
   }
 }
 
-const THEME_KEY = 'mainquest_theme_v1';
+const THEME_KEY = scopedKey('mainquest_theme_v1');
 
 async function loadThemeId(): Promise<string> {
   try {
@@ -210,6 +211,35 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
     const savedRemembered = await loadRememberedUser();
     if (savedRemembered) {
       setRememberedUser(savedRemembered);
+    }
+
+    if (IS_DEMO_MODE) {
+      const demoRemembered: RememberedUser = savedRemembered ?? {
+        role: 'child',
+        name: data.profile.child_name,
+        email: 'demo@mainquest.app',
+        provider: 'local',
+        parentPin: data.profile.parent_pin,
+        childNickname: data.profile.child_name,
+        profileComplete: true,
+        updatedAt: new Date().toISOString(),
+      };
+      setRememberedUser(demoRemembered);
+      const existingSession = await loadSession();
+      const resolvedRole: UserRole = existingSession?.role === 'parent' ? 'parent' : 'child';
+      if (!existingSession) {
+        await saveSession({ role: 'child', childName: data.profile.child_name });
+      }
+      setRole('child');
+      setChildName(existingSession?.childName || data.profile.child_name);
+      setEntryStage('mainApp');
+      if (resolvedRole === 'parent') {
+        setPinFlowUser(demoRemembered);
+        setPinModalMode('verify');
+        setPinModalVisible(true);
+      }
+      setReady(true);
+      return;
     }
 
     // Complete Web OAuth redirect if returning from Google sign-in.

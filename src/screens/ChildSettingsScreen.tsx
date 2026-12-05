@@ -17,7 +17,9 @@ import {
   getOrCreateAccountId,
   getPairedParentsForChild,
   renameChildNickname,
+  resetDemoData,
 } from '../services/storageService';
+import { IS_DEMO_MODE } from '../config/appVariant';
 import { readableInk } from '../theme/hudTheme';
 import { useAppTheme } from '../theme/ThemeContext';
 import { displayName } from '../services/format';
@@ -59,6 +61,13 @@ export function ChildSettingsScreen({ childName, onLogOut, activeThemeId, onThem
   useEffect(() => {
     void Promise.resolve().then(refreshPairing);
   }, [refreshPairing]);
+
+  const handleResetDemoData = useCallback(async () => {
+    const fresh = await resetDemoData();
+    onChildNameChange?.(fresh.profile.child_name);
+    await refreshPairing();
+    notice('DEMO DATA RESET', 'Restored all sample quests, rewards, analytics, and paired profiles.', 'success');
+  }, [notice, onChildNameChange, refreshPairing]);
 
   const avatarOptions: { variant: AvatarVariant; label: string }[] = [
     { variant: 'girl', label: 'GIRL' },
@@ -275,6 +284,14 @@ export function ChildSettingsScreen({ childName, onLogOut, activeThemeId, onThem
             Anti-gaming-addiction companion: turn homework into quests, earn game minutes, level up.
           </Text>
         </PixelSlot>
+        {IS_DEMO_MODE ? (
+          <PixelButton
+            label="Reset Demo Data"
+            onPress={handleResetDemoData}
+            color={theme.enchanted}
+            style={{ marginBottom: theme.spacing.sm }}
+          />
+        ) : null}
         <PixelButton label="Log out" onPress={onLogOut} color={theme.danger} />
       </PixelCard>
       <QrPairingModal
