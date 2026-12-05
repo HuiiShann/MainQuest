@@ -9,7 +9,7 @@
  */
 
 import React from 'react';
-import { Image, StyleProp, Text, View, ViewStyle } from 'react-native';
+import { Image, ImageSourcePropType, StyleProp, Text, View, ViewStyle } from 'react-native';
 import { FantasyMapColors as C } from '../../theme/storyMapTheme';
 import { fonts } from '../../theme/hudTheme';
 
@@ -103,11 +103,17 @@ export function CheckpointWoodenSign({
   label,
   darken = 0,
   minWidth = 104,
+  badge,
+  badgeSize = 16,
 }: {
   label: string;
   /** 0..0.82 dwell darkening opacity while the avatar stands on this checkpoint. */
   darken?: number;
   minWidth?: number;
+  /** Optional PNG badge (e.g. crown) drawn after the label text. */
+  badge?: ImageSourcePropType;
+  /** Square size of the `badge` asset in px. */
+  badgeSize?: number;
 }) {
   return (
     <View
@@ -147,6 +153,14 @@ export function CheckpointWoodenSign({
       >
         {label}
       </Text>
+      {badge ? (
+        <Image
+          source={badge}
+          resizeMode="contain"
+          pointerEvents="none"
+          style={{ width: badgeSize, height: badgeSize, marginLeft: 4 }}
+        />
+      ) : null}
       {darken > 0 ? (
         <View
           pointerEvents="none"

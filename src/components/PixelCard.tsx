@@ -1,5 +1,5 @@
 import React from 'react';
-import { Text, TextStyle, View, ViewStyle } from 'react-native';
+import { Image, ImageSourcePropType, Text, TextStyle, View, ViewStyle } from 'react-native';
 import {
   HudBar,
   HudButton,
@@ -152,16 +152,24 @@ interface PixelButtonProps {
   textStyle?: TextStyle;
   /** Optional pixel-art sprite shown before the label. */
   icon?: PixelIconName;
+  /** Optional PNG asset shown before the label (overrides `icon`). */
+  image?: ImageSourcePropType;
+  /** Square size of the `image` asset in px. */
+  imageSize?: number;
 }
 
 /**
  * Thin wrapper: old PixelButton → HUD chunky HudButton.
  * @deprecated Kept for older screens. New code should use `HudButton` from ./hud.
  */
-export function PixelButton({ label, onPress, color, disabled, inert, style, textStyle, icon }: PixelButtonProps) {
+export function PixelButton({ label, onPress, color, disabled, inert, style, textStyle, icon, image, imageSize = 16 }: PixelButtonProps) {
   const theme = useAppTheme();
   const variant = accentToVariant(color, theme);
-  const iconNode = icon ? <PixelIcon name={icon} size={16} /> : undefined;
+  const iconNode = icon ? (
+    <PixelIcon name={icon} size={16} />
+  ) : image ? (
+    <Image source={image} resizeMode="contain" style={{ width: imageSize, height: imageSize, marginRight: 6 }} />
+  ) : undefined;
   return (
     <HudButton
       label={label}

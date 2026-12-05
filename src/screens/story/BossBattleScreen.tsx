@@ -9,17 +9,25 @@
  */
 
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Image, ImageSourcePropType, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { PixelButton } from '../../components/PixelCard';
 import { FantasyMapColors as C } from '../../theme/storyMapTheme';
 import { fonts } from '../../theme/hudTheme';
-import { MonsterAvatar } from '../../components/story/FantasyMapSprites';
+import { BattleSprite } from '../../components/story/BattleSprite';
 import { AvatarVariant, WalkableSpriteAvatar } from '../../components/story/WalkableSpriteAvatar';
 import { StoryChapter, StoryQuizQuestion, BOSS_REWARD_COINS, BOSS_REWARD_MINS } from '../../types/story';
 import { markBossDefeated, shuffleQuiz } from '../../services/storyService';
 import { awardCoinsAndMinutes } from '../../services/storageService';
 
 const TOTAL_HEARTS = 5;
+
+const PAUSE_IMG = require('../../../assets/sign_button/07_pause_button.png');
+const RED_CLOSE_IMG = require('../../../assets/sign_button/04_red_square_close.png');
+const WOOD_CLOSE_IMG = require('../../../assets/sign_button/08_wood_square_close.png');
+const HOME_IMG = require('../../../assets/sign_button/10_home_button.png');
+const EXIT_IMG = require('../../../assets/sign_button/11_red_exit_button.png');
+const REPLAY_IMG = require('../../../assets/sign_button/12_replay_button.png');
+const MAP_IMG = require('../../../assets/UI_emoji/03_treasure_map.png');
 
 type BattlePhase = 'fighting' | 'won' | 'lost';
 
@@ -63,23 +71,11 @@ function Heart({ filled, size = 20 }: { filled: boolean; size?: number }) {
   );
 }
 
-/** Square parchment action-icon button for battle end bars. */
-function IconBtn({ label, onPress }: { label: string; onPress: () => void }) {
+/** Clickable pixel-art action icon for battle end bars (no frame — the PNG is the button). */
+function IconBtn({ imageSource, size = 38, onPress }: { imageSource: ImageSourcePropType; size?: number; onPress: () => void }) {
   return (
-    <Pressable
-      onPress={onPress}
-      style={{
-        minWidth: 62,
-        height: 46,
-        backgroundColor: C.parchment,
-        borderWidth: 3,
-        borderColor: C.umberOutline,
-        alignItems: 'center',
-        justifyContent: 'center',
-        paddingHorizontal: 8,
-      }}
-    >
-      <Text style={{ fontFamily: fonts.px, fontSize: 20, fontWeight: '700', color: C.signText }}>{label}</Text>
+    <Pressable onPress={onPress} hitSlop={8} style={{ alignItems: 'center', justifyContent: 'center' }}>
+      <Image source={imageSource} resizeMode="contain" style={{ width: size, height: size }} />
     </Pressable>
   );
 }
@@ -104,8 +100,11 @@ export function BossBattleScreen({
   const [revealed, setRevealed] = useState(false);
   const [paused, setPaused] = useState(false);
   const [showRecap, setShowRecap] = useState(false);
-  /** 'player' | 'monster' — whose hit animation is playing. */
+  /** 'player' | 'monster' — whose hit shake is playing. */
   const [hitAnim, setHitAnim] = useState<'player' | 'monster' | null>(null);
+  /** One-shot attack animation triggers (bumped per answered question). */
+  const [playerAttack, setPlayerAttack] = useState(0);
+  const [wizardAttack, setWizardAttack] = useState(0);
   const [earned, setEarned] = useState<{ coins: number; mins: number } | null>(null);
   const rewardedRef = useRef(false);
 
@@ -119,6 +118,8 @@ export function BossBattleScreen({
       setRevealed(true);
       const correct = choice === question.correctIndex;
       setHitAnim(correct ? 'monster' : 'player');
+      if (correct) setPlayerAttack((n) => n + 1);
+      else setWizardAttack((n) => n + 1);
       setTimeout(() => setHitAnim(null), 500);
       setTimeout(() => {
         setRt((prev) => {
@@ -171,19 +172,23 @@ export function BossBattleScreen({
         <View style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingHorizontal: 22, paddingBottom: 6 }}>
           {/* player (hit shake on monster attack) */}
           <View style={{ transform: [{ translateX: hitAnim === 'player' ? 8 : 0 }] }}>
-            <WalkableSpriteAvatar
-              variant={avatarVariant}
-              direction="right"
-              frameIndex={hitAnim === 'monster' ? 1 : 0}
-              size={68}
-            />
+            {avatarVariant === 'female' ? (
+              <WalkableSpriteAvatar
+                variant="female"
+                direction="right"
+                frameIndex={hitAnim === 'monster' ? 1 : 0}
+                size={68}
+              />
+            ) : (
+              <BattleSprite character="male" attackTrigger={playerAttack} size={72} />
+            )}
           </View>
           <Text style={{ fontFamily: fonts.px, fontSize: 12, fontWeight: '700', color: C.pathCream, marginBottom: 18 }}>
             {`${chapter.label}: ${chapter.title.trim().replace(/^(?:chapter|chap\.?|ch\.?|unit|lesson|module|part|bab)\s*[.-]?\s*\d+\s*[:.\-–—]?\s*/i, '').trim() || chapter.title}`}
           </Text>
           {/* monster (hit shake on player attack) */}
           <View style={{ transform: [{ translateX: hitAnim === 'monster' ? -8 : 0 }] }}>
-            <MonsterAvatar size={62} />
+            <BattleSprite character="wizard" attackTrigger={wizardAttack} size={88} />
           </View>
         </View>
 
@@ -199,9 +204,10 @@ export function BossBattleScreen({
       {/* pause button */}
       <Pressable
         onPress={() => setPaused(true)}
-        style={{ position: 'absolute', top: 46, right: 12, width: 44, height: 36, backgroundColor: C.parchment, borderWidth: 3, borderColor: C.umberOutline, alignItems: 'center', justifyContent: 'center', zIndex: 30 }}
+        style={{ position: 'absolute', top: 46, right: 12, zIndex: 30 }}
+        hitSlop={8}
       >
-        <Text style={{ fontFamily: fonts.px, fontSize: 16, fontWeight: '700', color: C.signText }}>| |</Text>
+        <Image source={PAUSE_IMG} resizeMode="contain" style={{ width: 32, height: 26 }} />
       </Pressable>
 
       {/* ---- Bottom two thirds: quiz card ---- */}
@@ -260,12 +266,12 @@ export function BossBattleScreen({
           <View style={{ width: '100%', maxWidth: 320, backgroundColor: C.parchment, borderWidth: 4, borderColor: C.umberOutline, padding: 18 }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
               <Text style={{ fontFamily: fonts.px, fontSize: 18, fontWeight: '700', color: C.signText }}>Pause</Text>
-              <Pressable onPress={() => setPaused(false)} style={{ width: 34, height: 34, backgroundColor: C.bossRed, borderWidth: 3, borderColor: C.umberOutline, alignItems: 'center', justifyContent: 'center' }}>
-                <Text style={{ fontFamily: fonts.px, fontSize: 14, fontWeight: '700', color: C.pathCream }}>X</Text>
+              <Pressable onPress={() => setPaused(false)} hitSlop={8}>
+                <Image source={RED_CLOSE_IMG} resizeMode="contain" style={{ width: 34, height: 34 }} />
               </Pressable>
             </View>
-            <PixelButton label="🚪 QUIT" onPress={onQuit} color={C.pathDeep} textStyle={{ color: C.signText }} style={{ marginBottom: 10 }} />
-            <PixelButton label="🔄 REPLAY" onPress={replay} color={C.goldActive} style={{ marginBottom: 0 }} />
+            <PixelButton label="QUIT" image={EXIT_IMG} imageSize={14} onPress={onQuit} color={C.pathDeep} textStyle={{ color: C.signText }} style={{ marginBottom: 10 }} />
+            <PixelButton label="REPLAY" image={REPLAY_IMG} imageSize={14} onPress={replay} color={C.goldActive} style={{ marginBottom: 0 }} />
           </View>
         </View>
       </Modal>
@@ -282,9 +288,9 @@ export function BossBattleScreen({
               +{earned?.mins ?? BOSS_REWARD_MINS} min game time 🎮
             </Text>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', width: '100%' }}>
-              <IconBtn label="🗺" onPress={onQuit} />
-              <IconBtn label="✗" onPress={() => setShowRecap(true)} />
-              <IconBtn label="🏠" onPress={onHome} />
+              <IconBtn imageSource={MAP_IMG} onPress={onQuit} />
+              <IconBtn imageSource={WOOD_CLOSE_IMG} onPress={() => setShowRecap(true)} />
+              <IconBtn imageSource={HOME_IMG} onPress={onHome} />
             </View>
           </View>
         </View>
@@ -296,10 +302,10 @@ export function BossBattleScreen({
           <View style={{ width: '100%', maxWidth: 340, backgroundColor: C.parchment, borderWidth: 4, borderColor: C.umberOutline, padding: 20, alignItems: 'center' }}>
             <Text style={{ fontFamily: fonts.px, fontSize: 22, fontWeight: '700', color: C.bossRed, marginBottom: 16 }}>Try Again!</Text>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', width: '100%', flexWrap: 'wrap' }}>
-              <IconBtn label="⟲" onPress={replay} />
-              <IconBtn label="🗺" onPress={onQuit} />
-              <IconBtn label="✗" onPress={() => setShowRecap(true)} />
-              <IconBtn label="🏠" onPress={onHome} />
+              <IconBtn imageSource={REPLAY_IMG} onPress={replay} />
+              <IconBtn imageSource={MAP_IMG} onPress={onQuit} />
+              <IconBtn imageSource={WOOD_CLOSE_IMG} onPress={() => setShowRecap(true)} />
+              <IconBtn imageSource={HOME_IMG} onPress={onHome} />
             </View>
           </View>
         </View>
@@ -310,8 +316,8 @@ export function BossBattleScreen({
         <View style={{ flex: 1, backgroundColor: 'rgba(20,10,4,0.95)', padding: 18, paddingTop: 56 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
             <Text style={{ flex: 1, fontFamily: fonts.px, fontSize: 18, fontWeight: '700', color: C.pathCream }}>Recap Mistakes</Text>
-            <Pressable onPress={() => setShowRecap(false)} style={{ width: 36, height: 36, backgroundColor: C.bossRed, borderWidth: 3, borderColor: C.umberOutline, alignItems: 'center', justifyContent: 'center' }}>
-              <Text style={{ fontFamily: fonts.px, fontSize: 14, fontWeight: '700', color: C.pathCream }}>X</Text>
+            <Pressable onPress={() => setShowRecap(false)} hitSlop={8}>
+              <Image source={RED_CLOSE_IMG} resizeMode="contain" style={{ width: 36, height: 36 }} />
             </Pressable>
           </View>
           <ScrollView>
@@ -336,12 +342,14 @@ export function BossBattleScreen({
               ))
             )}
             <PixelButton
-              label="🔄 REPLAY BATTLE"
+              label="REPLAY BATTLE"
+              image={REPLAY_IMG}
+              imageSize={14}
               onPress={replay}
               color={C.goldActive}
               style={{ marginTop: 6 }}
             />
-            <PixelButton label="🏠 HOME" onPress={onHome} color={C.timber} textStyle={{ color: C.signText }} />
+            <PixelButton label="HOME" image={HOME_IMG} imageSize={14} onPress={onHome} color={C.timber} textStyle={{ color: C.signText }} />
           </ScrollView>
         </View>
       </Modal>

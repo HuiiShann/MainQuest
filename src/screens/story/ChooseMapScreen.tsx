@@ -30,8 +30,11 @@ import {
 
 const CHOOSE_MAP_BG = require('../../../assets/chooseMapBackground.jpeg');
 const PLUS_BUTTON_IMG = require('../../../assets/plus_button.png');
+const SETTING_ICON_IMG = require('../../../assets/settingIcon.png');
 const OLD_SCRIPT_IMG = require('../../../assets/old_script.png');
 const CAMERA_IMG = require('../../../assets/camera.png');
+const TREASURE_MAP_IMG = require('../../../assets/UI_emoji/03_treasure_map.png');
+const HAMMER_IMG = require('../../../assets/UI_emoji/02_hammer.png');
 const SEASONAL_CARD_BGS = [
   require('../../../assets/autumn.jpeg'),
   require('../../../assets/spring.jpeg'),
@@ -420,7 +423,7 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
                       />
                     </View>
                   </Pressable>
-                  {/* 3-dot options button — Rename or Delete */}
+                  {/* Setting icon button — Rename or Delete */}
                   <Pressable
                     onPress={() => openMapOptions(map)}
                     hitSlop={8}
@@ -428,24 +431,22 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
                     accessibilityLabel={`Options for ${map.subject}`}
                     style={({ pressed }) => ({
                       position: 'absolute',
-                      top: 6,
-                      right: 6,
+                      top: 4,
+                      right: 4,
                       zIndex: 30,
-                      width: 30,
-                      height: 30,
-                      borderRadius: 6,
-                      backgroundColor: 'rgba(20,12,6,0.75)',
-                      borderWidth: 1.5,
-                      borderColor: C.parchment,
+                      width: 36,
+                      height: 36,
                       alignItems: 'center',
                       justifyContent: 'center',
                       opacity: pressed ? 0.78 : 1,
                       transform: [{ scale: pressed ? 0.92 : 1 }],
                     })}
                   >
-                    <Text style={{ fontFamily: fonts.pxBold, fontSize: 16, lineHeight: 18, color: C.pathCream }}>
-                      ⋮
-                    </Text>
+                    <Image
+                      source={SETTING_ICON_IMG}
+                      resizeMode="contain"
+                      style={{ width: 36, height: 36 }}
+                    />
                   </Pressable>
                 </View>
                 <View style={{ backgroundColor: C.parchment, borderWidth: 3, borderColor: C.umberOutline, paddingVertical: 5, alignItems: 'center' }}>
@@ -463,9 +464,12 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
       <Modal visible={sheet.visible} transparent animationType="slide">
         <View style={{ flex: 1, backgroundColor: 'rgba(20,10,4,0.9)', justifyContent: 'flex-end' }}>
           <View style={{ backgroundColor: C.parchment, borderWidth: 4, borderColor: C.umberOutline, padding: 16 }}>
-            <Text style={{ fontFamily: fonts.px, fontSize: 16, fontWeight: '700', color: C.signText, marginBottom: 10 }}>
-              {sheet.mapId ? '➕ ADD CHAPTERS TO MAP' : '🗺 NEW SUBJECT MAP'}
-            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 10 }}>
+              <Image source={TREASURE_MAP_IMG} resizeMode="contain" style={{ width: 18, height: 18, marginRight: 6 }} />
+              <Text style={{ fontFamily: fonts.px, fontSize: 16, fontWeight: '700', color: C.signText }}>
+                {sheet.mapId ? 'ADD CHAPTERS TO MAP' : 'NEW SUBJECT MAP'}
+              </Text>
+            </View>
             {!sheet.mapId ? (
               <TextInput
                 value={subjectName}
@@ -539,7 +543,9 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
               </View>
               <View style={{ flex: 2 }}>
                 <PixelButton
-                  label="⚒️ FORGE IN BACKGROUND"
+                  label="FORGE IN BACKGROUND"
+                  image={HAMMER_IMG}
+                  imageSize={14}
                   onPress={confirmUpload}
                   color={C.goldActive}
                   style={{ marginBottom: 0 }}
