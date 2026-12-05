@@ -25,6 +25,7 @@ import {
   stopLiveCountdownNotification,
 } from '../native/androidMonitor';
 import { awardCoinsAndMinutes } from '../services/storageService';
+import { cleanQuestTitle } from '../services/questRules';
 import {
   AMBIENT_SOUND_OPTIONS,
   AmbientSoundId,
@@ -868,16 +869,16 @@ export function PomodoroShieldView({
                       </Text>
                     </Pressable>
                     {activeQuests.map((q) => {
-                      const chosen = selectedQuestTitle === q.title;
+                      const chosen = selectedQuestTitle === cleanQuestTitle(q.title);
                       return (
                         <Pressable
                           key={q.id}
                           onPress={() => {
-                            setSelectedQuestTitle(q.title);
+                            setSelectedQuestTitle(cleanQuestTitle(q.title));
                             setQuestDropdownOpen(false);
                           }}
                           accessibilityRole="radio"
-                          accessibilityLabel={q.title}
+                          accessibilityLabel={cleanQuestTitle(q.title)}
                           accessibilityState={{ selected: chosen }}
                           style={{
                             paddingHorizontal: theme.spacing.sm,
@@ -886,7 +887,7 @@ export function PomodoroShieldView({
                           }}
                         >
                           <Text style={[hudLabelText, { color: chosen ? theme.onAccent : theme.textPrimary }]} numberOfLines={1} ellipsizeMode="tail">
-                            {q.title}
+                            {cleanQuestTitle(q.title)}
                           </Text>
                         </Pressable>
                       );

@@ -17,7 +17,6 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert,
   Image,
   KeyboardAvoidingView,
   Modal,
@@ -33,6 +32,7 @@ import {
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { PixelButton } from '../../components/PixelCard';
+import { useNotice } from '../../components/PixelNoticeModal';
 import { AnimatedPixelHourglass } from '../../components/PixelStatIcons';
 import { FantasyMapColors as C } from '../../theme/storyMapTheme';
 import { fonts } from '../../theme/hudTheme';
@@ -114,6 +114,7 @@ export function SubjectRoadmapScreen({
   onBack: () => void;
   onEnterChapter: (chapter: StoryChapter) => void;
 }) {
+  const { notice, noticeElement } = useNotice();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const [chapters, setChapters] = useState<StoryChapter[]>(() =>
     map.chapters.filter((c) => c.subChapters.length > 0 || (c.quiz?.length ?? 0) > 0),
@@ -340,7 +341,7 @@ export function SubjectRoadmapScreen({
         chapterHints: hints,
       });
     } catch {
-      Alert.alert('PICK FAILED', 'Could not read that PDF. Try another file or snap a photo instead.');
+      notice('PICK FAILED', 'Could not read that PDF. Try another file or snap a photo instead.', 'error');
     }
   };
 
@@ -363,7 +364,7 @@ export function SubjectRoadmapScreen({
         },
       ]);
     } catch {
-      Alert.alert('SNAP FAILED', 'Could not capture photo. Try again.');
+      notice('SNAP FAILED', 'Could not capture photo. Try again.', 'error');
     }
   };
 
@@ -380,7 +381,7 @@ export function SubjectRoadmapScreen({
       if (res.canceled || !res.assets?.length) return;
       const validAssets = res.assets.filter((a) => Boolean(a.base64));
       if (validAssets.length === 0) {
-        Alert.alert('PICK FAILED', 'Could not read image data from the selected pictures.');
+        notice('PICK FAILED', 'Could not read image data from the selected pictures.', 'error');
         return;
       }
       setPhotos((prev) => [
@@ -393,7 +394,7 @@ export function SubjectRoadmapScreen({
         })),
       ]);
     } catch {
-      Alert.alert('PICK FAILED', 'Could not pick pictures. Try again.');
+      notice('PICK FAILED', 'Could not pick pictures. Try again.', 'error');
     }
   };
 
@@ -407,7 +408,7 @@ export function SubjectRoadmapScreen({
 
   const confirmUpload = async () => {
     if (!typedNotes.trim() && photos.length === 0 && !pdfInfo) {
-      Alert.alert('CONTENT NEEDED', 'Type notes, pick a PDF, snap a page, or choose pictures first.');
+      notice('CONTENT NEEDED', 'Type notes, pick a PDF, snap a page, or choose pictures first.', 'error');
       return;
     }
     setUpload({
@@ -479,14 +480,15 @@ export function SubjectRoadmapScreen({
           reopenSheet: true,
         });
       } else {
-        Alert.alert(
+        notice(
           'CHAPTERS ADDED!',
           `${outcome.chapters.length} chapter(s) added to the ${map.subject} roadmap.`,
+          'success',
         );
       }
     } catch {
       setUpload({ visible: false, parsing: false });
-      Alert.alert('FORGE FAILED', 'Could not parse the textbook content. Try again.');
+      notice('FORGE FAILED', 'Could not parse the textbook content. Try again.', 'error');
     }
   };
 
@@ -1016,8 +1018,10 @@ export function SubjectRoadmapScreen({
               </View>
             </View>
           ) : null}
+        {upload.visible ? noticeElement : null}
         </KeyboardAvoidingView>
       </Modal>
+      {upload.visible ? null : noticeElement}
 
       {/* Standalone themed no-text prompt when upload sheet already closed (partial success) */}
       <Modal

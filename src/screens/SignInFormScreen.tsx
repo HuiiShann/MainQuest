@@ -209,7 +209,7 @@ export function SignInFormScreen({
       return;
     }
 
-    // New user (manual) -> validate & send 6-digit Gmail OTP
+    // New user (manual) -> validate & send Gmail OTP
     const payload = await validateAndBuildNewProfile('local');
     if (!payload) return;
     setBusy(true);
@@ -346,13 +346,13 @@ export function SignInFormScreen({
           <PixelCard
             icon="shield"
             title="GMAIL VERIFICATION"
-            badge="8-DIGIT PIN"
+            badge="EMAIL PIN"
             badgeColor={theme.diamond}
           >
             <PixelSlot>
               <Text style={hudLabelText}>CHECK YOUR GMAIL INBOX</Text>
               <Text style={[captionText, { color: theme.textSecondary, marginTop: 4 }]}>
-                We sent an 8-digit verification PIN to {targetEmail}. Enter it below to continue.
+                We sent a verification PIN to {targetEmail}. Enter it below to continue.
               </Text>
             </PixelSlot>
 
@@ -477,7 +477,7 @@ export function SignInFormScreen({
                 : mode === 'google_onboarding'
                   ? 'Google verified! Complete your profile details below.'
                   : isChild
-                      ? 'Enter your profile details. We will send a 6-digit PIN to your Gmail.'
+                      ? 'Enter your profile details. We will send a verification PIN to your Gmail.'
                     : 'Enter your parent details. We will verify your Gmail — you will set your Parent PIN next.'}
             </Text>
           </PixelSlot>

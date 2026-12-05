@@ -237,7 +237,7 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: (questId?: str
                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                   <PixelIcon name="cross" size={14} style={{ marginRight: theme.spacing.xs }} />
                   <Text style={[bodyText, { flex: 1, color: theme.textPrimary }]} numberOfLines={2}>
-                    {q.title}
+                    {cleanQuestTitle(q.title)}
                   </Text>
                 </View>
                 {formatQuestDate(q.created_at) ? (
