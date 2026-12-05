@@ -19,6 +19,7 @@ import {
 import { useFonts } from 'expo-font';
 import { Ionicons } from '@expo/vector-icons';
 import { RolePinModal } from './src/components/RolePinModal';
+import { PixelConfirmModal } from './src/components/PixelConfirmModal';
 import { ChildQuickActions } from './src/components/ChildQuickActions';
 import { ChildResourceBar } from './src/components/ChildResourceBar';
 import { usePixelStyles } from './src/components/PixelCard';
@@ -51,7 +52,7 @@ import {
   updateProfile,
   uploadGameUsageToCloud,
 } from './src/services/storageService';
-import { getTodayGameLogs, getTodayGameMinutes, hasUsagePermission, isNativeMonitorAvailable } from './src/native/androidMonitor';
+import { getTodayGameLogs, getTodayGameMinutes, hasUsagePermission, isNativeMonitorAvailable, openUsageAccessSettings } from './src/native/androidMonitor';
 import { ChildQuestScreen } from './src/screens/ChildQuestScreen';
 import { StoryNavigator } from './src/components/story/StoryNavigator';
 import { ChildRewardStoreScreen } from './src/screens/ChildRewardStoreScreen';
@@ -200,6 +201,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
   const [parentPin, setParentPin] = useState('1234');
   const [dailyLimitMins, setDailyLimitMins] = useState(60);
   const [pinModalVisible, setPinModalVisible] = useState(false);
+  const [usagePromptVisible, setUsagePromptVisible] = useState(false);
   /** Which RolePinModal mode the gate is in: verify existing or capture a new PIN. */
   const [pinModalMode, setPinModalMode] = useState<'verify' | 'set_pin'>('verify');
   /** RememberedUser context for the active PIN flow (email for reset, PIN persist). */
@@ -457,6 +459,11 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
         await saveRememberedUser(savedRecord);
         setRole('child');
         setEntryStage('mainApp');
+        if (isNativeMonitorAvailable() && !IS_DEMO_MODE && !demoMode) {
+          void hasUsagePermission().then((granted) => {
+            if (!granted) setUsagePromptVisible(true);
+          });
+        }
       } else {
         const savedRecord = await saveAccountRecord(remembered);
         remembered = savedRecord;
@@ -492,7 +499,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
       }
       await saveSession({ role: remembered.role, childName: remembered.role === 'child' ? displayChildName : childName });
     },
-    [childName, signInMode],
+    [childName, demoMode, signInMode],
   );
 
   // Stable callbacks so re-renders (e.g. init finishing mid-splash) never
@@ -930,6 +937,18 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
         />
       ) : null}
       </KeyboardAvoidingView>
+      <PixelConfirmModal
+        visible={usagePromptVisible}
+        title="ALLOW GAME TRACKING?"
+        message="Allow MainQuest to track daily game usage so earned playtime stays accurate. Tapping ALLOW takes you straight to MainQuest's Usage Access switch — just turn it ON and return to the app."
+        confirmLabel="ALLOW"
+        cancelLabel="LATER"
+        onConfirm={() => {
+          setUsagePromptVisible(false);
+          void openUsageAccessSettings();
+        }}
+        onCancel={() => setUsagePromptVisible(false)}
+      />
       </HudScreen>
     </SafeAreaView>
   );

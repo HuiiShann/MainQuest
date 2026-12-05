@@ -238,14 +238,27 @@ class UsageStatsModule(reactContext: ReactApplicationContext) :
     }
   }
 
-  /** Opens the system Usage Access settings screen (one-tap grant). */
+  /**
+   * Opens MainQuest's own Usage Access toggle page directly (Android 10+ / API 29+)
+   * via package:<packageName> URI so the user only needs one tap to grant access.
+   * Falls back to the general Usage Access app list on older Android versions / OEMs.
+   */
   @ReactMethod
   fun openUsageAccessSettings(promise: Promise) {
     try {
-      val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
+      val pkgUri = android.net.Uri.fromParts("package", reactApplicationContext.packageName, null)
+      val directIntent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
+        data = pkgUri
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
       }
-      reactApplicationContext.startActivity(intent)
+      try {
+        reactApplicationContext.startActivity(directIntent)
+      } catch (_: Exception) {
+        val fallbackIntent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
+          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        reactApplicationContext.startActivity(fallbackIntent)
+      }
       promise.resolve(true)
     } catch (e: Exception) {
       promise.reject("OPEN_SETTINGS_ERROR", e)
