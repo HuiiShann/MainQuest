@@ -20,6 +20,7 @@ import {
   awardCoinsAndMinutes,
   deleteQuest,
   loadAppData,
+  reconcileChildQuestsToSupabase,
   subscribeAppData,
   syncPlaytimeToBackend,
   updateQuest,
@@ -118,8 +119,25 @@ export const ChildQuestScreen = function ChildQuestScreen(
 
   useEffect(() => {
     void Promise.resolve().then(refresh);
+    // Sync Child's authoritative quest list to Supabase (pruning any previously
+    // deleted stale rows and pushing current statuses) so Parent stays 100% in step.
+    void reconcileChildQuestsToSupabase();
+    const appSub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void reconcileChildQuestsToSupabase();
+    });
+    const onOnline = () => void reconcileChildQuestsToSupabase();
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.addEventListener('online', onOnline);
+    }
     // Stay in sync when the header bar's check-in (or another tab) changes data.
-    return subscribeAppData(() => void refresh());
+    const unsubApp = subscribeAppData(() => void refresh());
+    return () => {
+      unsubApp();
+      appSub.remove();
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        window.removeEventListener('online', onOnline);
+      }
+    };
   }, [refresh]);
 
   // Redirect from Adventure Log (Failed Quests) → expand that quest and scroll to Quest Log.

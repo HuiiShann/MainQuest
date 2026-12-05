@@ -218,7 +218,11 @@ async function mirrorToSupabase(data: AppData): Promise<void> {
 
     if (data.quests.length) {
       const { error } = await supabase.from('quests').upsert(data.quests.map(toCloudQuestRow));
-      if (error) logSupabaseError('mirror:quests', error);
+      if (error) {
+        logSupabaseError('mirror:quests', error);
+      } else {
+        await clearUnsyncedQuestIds(data.quests.map((q) => q.id));
+      }
     }
     if (data.chapters.length) {
       const { error } = await supabase.from('npc_chapters').upsert(data.chapters);
@@ -281,6 +285,7 @@ function isUuid(value: string): boolean {
 }
 
 const DELETED_QUEST_IDS_KEY = 'mainquest_deleted_quest_ids_v1';
+const UNSYNCED_QUEST_IDS_KEY = 'mainquest_unsynced_quest_ids_v1';
 
 async function loadDeletedQuestIds(): Promise<Set<string>> {
   try {
@@ -303,16 +308,130 @@ async function markQuestDeletedLocally(questId: string): Promise<void> {
   }
 }
 
+async function loadUnsyncedQuestIds(): Promise<Set<string>> {
+  try {
+    const raw = await AsyncStorage.getItem(UNSYNCED_QUEST_IDS_KEY);
+    if (!raw) return new Set();
+    const list = JSON.parse(raw) as unknown;
+    return new Set(Array.isArray(list) ? list.filter((x): x is string => typeof x === 'string') : []);
+  } catch {
+    return new Set();
+  }
+}
+
+async function markQuestsUnsynced(questIds: string[]): Promise<void> {
+  if (questIds.length === 0) return;
+  try {
+    const set = await loadUnsyncedQuestIds();
+    for (const id of questIds) set.add(id);
+    await AsyncStorage.setItem(UNSYNCED_QUEST_IDS_KEY, JSON.stringify(Array.from(set)));
+  } catch {
+    // storage unavailable
+  }
+}
+
+async function clearUnsyncedQuestIds(questIds: string[]): Promise<void> {
+  if (questIds.length === 0) return;
+  try {
+    const set = await loadUnsyncedQuestIds();
+    let changed = false;
+    for (const id of questIds) {
+      if (set.delete(id)) changed = true;
+    }
+    if (changed) {
+      await AsyncStorage.setItem(UNSYNCED_QUEST_IDS_KEY, JSON.stringify(Array.from(set)));
+    }
+  } catch {
+    // storage unavailable
+  }
+}
+
+/**
+ * Authoritative Child → Supabase quest reconciliation.
+ * Prunes any stale/previously-deleted cloud quest rows that no longer exist on
+ * the Child's device AND upserts the Child's exact current quest list so Parent
+ * devices immediately converge to the same count and statuses (including older
+ * quests deleted before this fix).
+ */
+export async function reconcileChildQuestsToSupabase(): Promise<void> {
+  if (!supabase) return;
+  try {
+    const data = await loadAppData();
+    const deletedIds = await loadDeletedQuestIds();
+    // Never wipe cloud quests from an unseeded device with zero local history.
+    if (data.quests.length === 0 && deletedIds.size === 0) return;
+
+    const { data: cloudRows, error: fetchError } = await supabase
+      .from('quests')
+      .select('id')
+      .eq('profile_id', data.profile.id);
+    if (fetchError) {
+      logSupabaseError('reconcile:select', fetchError);
+      return;
+    }
+
+    const localIds = new Set(data.quests.map((q) => q.id));
+    const staleCloudIds = ((cloudRows ?? []) as { id: string }[])
+      .map((r) => r.id)
+      .filter((id) => isUuid(id) && !localIds.has(id));
+
+    if (staleCloudIds.length > 0) {
+      const { error: delError } = await supabase.from('quests').delete().in('id', staleCloudIds);
+      if (delError) logSupabaseError('reconcile:delete', delError);
+    }
+
+    if (data.quests.length > 0) {
+      const { error: profileErr } = await supabase.from('profiles').upsert(data.profile);
+      if (profileErr) logSupabaseError('reconcile:profile', profileErr);
+      const { error: upsertError } = await supabase
+        .from('quests')
+        .upsert(data.quests.map(toCloudQuestRow));
+      if (upsertError) {
+        logSupabaseError('reconcile:upsert', upsertError);
+      } else {
+        await clearUnsyncedQuestIds(data.quests.map((q) => q.id));
+      }
+    }
+  } catch (err) {
+    logSupabaseError('reconcile', err);
+  }
+}
+
+/**
+ * Subscribe to real-time Supabase changes on the `quests` table for `profileId`.
+ * Returns an unsubscribe function (safe no-op when Supabase is not configured).
+ */
+export function subscribeCloudQuests(profileId: string, onChange: () => void): () => void {
+  if (!supabase || !profileId) return () => {};
+  const client = supabase;
+  const channel = client
+    .channel(`quests-live-${profileId}-${Math.random().toString(36).slice(2, 7)}`)
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'quests', filter: `profile_id=eq.${profileId}` },
+      () => {
+        onChange();
+      },
+    )
+    .subscribe();
+  return () => {
+    void client.removeChannel(channel);
+  };
+}
+
 /**
  * Pull fresh state from Supabase into the local cache. Returns the updated
  * AppData, or the existing cache when offline / cloud is empty / the call
- * fails (errors are logged, never thrown). Used by pull-to-refresh and on
- * switching to Parent Mode so Child-Mode changes made on another device
- * show up here.
+ * fails (errors are logged, never thrown). Used by pull-to-refresh and Parent
+ * Mode so Child-Mode creates, updates, and deletes show up immediately.
+ *
+ * Pass `{ readOnlyCloud: true }` from Parent Mode so cloud is strictly
+ * authoritative and Parent NEVER revives or re-uploads quests that Child deleted.
  */
-export async function syncFromSupabase(): Promise<AppData> {
+export async function syncFromSupabase(options?: { readOnlyCloud?: boolean }): Promise<AppData> {
   const data = await loadAppData();
   if (!supabase) return data;
+  const readOnlyCloud = Boolean(options?.readOnlyCloud);
   try {
     const [
       { data: profile, error: profileError },
@@ -334,12 +453,21 @@ export async function syncFromSupabase(): Promise<AppData> {
     if (articlesError) logSupabaseError('sync:expert_articles', articlesError);
 
     if (profile) {
-      // Merge: cloud wins for rows that exist there; keep purely-local rows
-      // whose ids are not UUIDs (they could never have been mirrored), and
-      // preserve local-only fields (`subtasks`, `pending_proofs`) on merged quests.
-      const deletedIds = await loadDeletedQuestIds();
+      const deletedIds = readOnlyCloud ? new Set<string>() : await loadDeletedQuestIds();
+      const unsyncedIds = readOnlyCloud ? new Set<string>() : await loadUnsyncedQuestIds();
+
+      // If this device previously deleted quests that are still lingering in cloud,
+      // remove those zombie rows from Supabase now.
+      const rawCloudQuests = (quests ?? []) as Quest[];
+      if (!readOnlyCloud && deletedIds.size > 0) {
+        const zombieIds = rawCloudQuests.map((q) => q.id).filter((id) => deletedIds.has(id));
+        if (zombieIds.length > 0) {
+          void supabase.from('quests').delete().in('id', zombieIds);
+        }
+      }
+
       const localQuestById = new Map(data.quests.map((q) => [q.id, q]));
-      const cloudQuests = ((quests ?? []) as Quest[])
+      const cloudQuests = rawCloudQuests
         .filter((cq) => !deletedIds.has(cq.id))
         .map((cq) => {
           const local = localQuestById.get(cq.id);
@@ -350,15 +478,25 @@ export async function syncFromSupabase(): Promise<AppData> {
           };
         });
       const cloudQuestIds = new Set(cloudQuests.map((q) => q.id));
-      const localOnlyQuests = data.quests.filter((q) => isUuid(q.id) && !cloudQuestIds.has(q.id));
+      // Only keep local quests that were genuinely created offline and NOT yet
+      // synced to cloud — NEVER revive quests that were deleted on another device!
+      const localOnlyQuests = readOnlyCloud
+        ? []
+        : data.quests.filter(
+            (q) => isUuid(q.id) && !cloudQuestIds.has(q.id) && unsyncedIds.has(q.id) && !deletedIds.has(q.id),
+          );
 
       const cloudChapters = (chapters ?? []) as NpcChapter[];
       const cloudChapterIds = new Set(cloudChapters.map((c) => c.id));
-      const localOnlyChapters = data.chapters.filter((c) => isUuid(c.id) && !cloudChapterIds.has(c.id));
+      const localOnlyChapters = readOnlyCloud
+        ? []
+        : data.chapters.filter((c) => isUuid(c.id) && !cloudChapterIds.has(c.id));
 
       const cloudRewards = (rewards ?? []) as RewardRule[];
       const cloudRewardIds = new Set(cloudRewards.map((r) => r.id));
-      const localOnlyRewards = data.rewards.filter((r) => isUuid(r.id) && !cloudRewardIds.has(r.id));
+      const localOnlyRewards = readOnlyCloud
+        ? []
+        : data.rewards.filter((r) => isUuid(r.id) && !cloudRewardIds.has(r.id));
 
       cache = {
         profile: normalizeProfileAvatarFields(profile as Profile),
@@ -372,8 +510,10 @@ export async function syncFromSupabase(): Promise<AppData> {
       };
       await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(cache));
       notifyAppDataChanged();
-      // Push anything that only exists locally up to the cloud.
-      void mirrorToSupabase(cache);
+      // Only push genuinely unsynced local rows up to cloud (never push from read-only Parent sync).
+      if (!readOnlyCloud && (localOnlyQuests.length > 0 || localOnlyChapters.length > 0 || localOnlyRewards.length > 0)) {
+        void mirrorToSupabase(cache);
+      }
     }
   } catch (err) {
     logSupabaseError('sync', err);
@@ -601,20 +741,46 @@ export async function addQuests(quests: Omit<Quest, 'id' | 'profile_id' | 'statu
     created_at: new Date().toISOString(),
   }));
   data.quests = [...created, ...data.quests];
-  await persist(data);
+  await markQuestsUnsynced(created.map((q) => q.id));
+  await persistLocal(data);
+  if (supabase) {
+    try {
+      const { error } = await supabase.from('quests').upsert(created.map(toCloudQuestRow));
+      if (error) logSupabaseError('quest:insert', error);
+      else await clearUnsyncedQuestIds(created.map((q) => q.id));
+    } catch (err) {
+      logSupabaseError('quest:insert', err);
+    }
+  }
   return created;
 }
 
 export async function updateQuest(questId: string, patch: Partial<Quest>): Promise<void> {
   const data = await loadAppData();
-  data.quests = data.quests.map((q) => (q.id === questId ? { ...q, ...patch } : q));
-  await persist(data);
+  let updatedRow: Quest | null = null;
+  data.quests = data.quests.map((q) => {
+    if (q.id !== questId) return q;
+    updatedRow = { ...q, ...patch };
+    return updatedRow;
+  });
+  await markQuestsUnsynced([questId]);
+  await persistLocal(data);
+  if (supabase && updatedRow && isUuid(questId)) {
+    try {
+      const { error } = await supabase.from('quests').upsert(toCloudQuestRow(updatedRow));
+      if (error) logSupabaseError('quest:update', error);
+      else await clearUnsyncedQuestIds([questId]);
+    } catch (err) {
+      logSupabaseError('quest:update', err);
+    }
+  }
 }
 
 /** Remove a quest entirely (mirrors the delete to Supabase & per-child snapshots). */
 export async function deleteQuest(questId: string): Promise<void> {
   const data = await loadAppData();
   data.quests = data.quests.filter((q) => q.id !== questId);
+  await clearUnsyncedQuestIds([questId]);
   await markQuestDeletedLocally(questId);
   await persistLocal(data);
 

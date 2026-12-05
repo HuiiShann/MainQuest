@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Linking, ScrollViewInstance } from 'react-native';
+import { AppState, Linking, ScrollViewInstance } from 'react-native';
 import { usePixelStyles } from '../../components/PixelCard';
 import { AppTheme } from '../../theme/pixelDarkTheme';
 import { useAppTheme } from '../../theme/ThemeContext';
@@ -7,7 +7,7 @@ import { useNotice } from '../../components/PixelNoticeModal';
 import { AvatarGender } from '../../constants/avatarSkins';
 import { getLevel, totalXpFromQuests } from '../../services/questRules';
 import { ExpertArticle, Quest, Redemption, RewardRequest, RewardRule } from '../../types/database';
-import { activeRewardRules, addRewardRule, deactivateRewardRule, getOrCreateAccountId, getPairedChildrenForParent, getChildData, loadAppData, reviewRewardRequest, saveChildData, subscribeAppData, syncFromSupabase, updateProfile, updateRewardRule } from '../../services/storageService';
+import { activeRewardRules, addRewardRule, deactivateRewardRule, getOrCreateAccountId, getPairedChildrenForParent, getChildData, loadAppData, reviewRewardRequest, saveChildData, subscribeAppData, subscribeCloudQuests, syncFromSupabase, updateProfile, updateRewardRule } from '../../services/storageService';
 import { AnalyticsSummary, buildLocalAnalytics, fetchParentAnalytics } from '../../services/analyticsService';
 import { getTodayGameLogs, getTodayGameMinutes, hasUsagePermission, isNativeMonitorAvailable } from '../../native/androidMonitor';
 
@@ -91,9 +91,10 @@ export function useParentDashboard({
   const [quests, setQuests] = useState<Quest[]>([]);
 
   const refresh = useCallback(async () => {
-    // Pull live state from Supabase first (no-op when offline) so Parent Mode
-    // reflects Child Mode changes from this or another device.
-    const data = await syncFromSupabase();
+    // Pull live state from Supabase in read-only cloud mode so Parent Mode
+    // reflects Child Mode creates/updates/deletes immediately and NEVER
+    // revives or re-uploads quests that Child deleted.
+    const data = await syncFromSupabase({ readOnlyCloud: true });
     setArticles(data.articles);
 
     // Resolve the selected child's paired link — the nickname shown in the UI
@@ -102,14 +103,14 @@ export function useParentDashboard({
     const paired = await getPairedChildrenForParent(parentId);
     const pairedLink = paired.find((c) => c.childId === selectedChildId) ?? null;
 
-    // A QR-paired child whose nickname matches this device's child profile is
-    // the SAME child playing here (QR account id != profile.id) — read the
-    // live snapshot + cloud analytics + today's game minutes so Dash/Sum
-    // tally 100% with the child's real data.
+    // A QR-paired child whose nickname matches this device's child profile (or
+    // the only paired child synced via the shared profile) is the SAME child —
+    // read the live cloud-synced snapshot so Dash/Sum tally 100% with Child.
     const isLocalMirror =
       selectedChildId !== null &&
       selectedChildId !== data.profile.id &&
-      (pairedLink?.nickname.toLowerCase() === (data.profile.child_name ?? '').toLowerCase() ||
+      (paired.length <= 1 ||
+        pairedLink?.nickname.toLowerCase() === (data.profile.child_name ?? '').toLowerCase() ||
         pairedLink?.nickname.toLowerCase() === childName.toLowerCase());
 
     if (isLocalMirror) {
@@ -117,6 +118,7 @@ export function useParentDashboard({
       const primaryLimit = data.profile.daily_game_limit_mins ?? dailyLimitMins;
       setActiveDailyLimitMins(primaryLimit);
       setQuests(data.quests);
+      setSelectedQuest((prev) => (prev ? data.quests.find((q) => q.id === prev.id) ?? null : null));
       setRewards(activeRewardRules(data.rewards));
       setRewardRequests(data.rewardRequests ?? []);
       setRedemptions(data.redemptions ?? []);
@@ -139,6 +141,7 @@ export function useParentDashboard({
       const child = await getChildData(selectedChildId);
       setActiveDailyLimitMins(child.dailyLimitMins ?? 60);
       setQuests(child.quests);
+      setSelectedQuest((prev) => (prev ? child.quests.find((q) => q.id === prev.id) ?? null : null));
       setRewards(activeRewardRules(child.rewards));
       setRewardRequests(child.rewardRequests);
       setRedemptions(child.redemptions);
@@ -159,6 +162,7 @@ export function useParentDashboard({
     const primaryLimit = data.profile.daily_game_limit_mins ?? dailyLimitMins;
     setActiveDailyLimitMins(primaryLimit);
     setQuests(data.quests);
+    setSelectedQuest((prev) => (prev ? data.quests.find((q) => q.id === prev.id) ?? null : null));
     setRewards(activeRewardRules(data.rewards));
     setRewardRequests(data.rewardRequests ?? []);
     setRedemptions(data.redemptions ?? []);
@@ -177,18 +181,65 @@ export function useParentDashboard({
     setNeedsUsagePermission(isNativeMonitorAvailable() && !(await hasUsagePermission()));
   }, [analyticsRange, childName, dailyLimitMins, selectedChildId]);
 
+  // Keep Parent view in live sync: initial pull, local AppData updates,
+  // Supabase Realtime push on the `quests` table, AppState resume, and a
+  // lightweight 5-second background poll as fallback if Realtime isn't enabled.
   useEffect(() => {
     void Promise.resolve().then(refresh);
-    return subscribeAppData(() => {
-      void loadAppData().then((data) => {
+
+    let unsubCloud = () => {};
+    let active = true;
+    void loadAppData().then((data) => {
+      if (!active) return;
+      unsubCloud = subscribeCloudQuests(data.profile.id, () => {
+        void refresh();
+      });
+    });
+
+    const appSub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void refresh();
+    });
+
+    const pollTimer = setInterval(() => {
+      void refresh();
+    }, 5000);
+
+    const unsubApp = subscribeAppData(() => {
+      void loadAppData().then(async (data) => {
+        if (!active) return;
         if (!selectedChildId || selectedChildId === data.profile.id) {
           setQuests(data.quests);
+          setSelectedQuest((prev) => (prev ? data.quests.find((q) => q.id === prev.id) ?? null : null));
+          setCoins(data.profile.coins);
+          return;
+        }
+        const parentId = await getOrCreateAccountId('parent');
+        const paired = await getPairedChildrenForParent(parentId);
+        const link = paired.find((c) => c.childId === selectedChildId) ?? null;
+        const mirror =
+          paired.length <= 1 ||
+          link?.nickname.toLowerCase() === (data.profile.child_name ?? '').toLowerCase() ||
+          link?.nickname.toLowerCase() === childName.toLowerCase();
+        if (mirror) {
+          setQuests(data.quests);
+          setSelectedQuest((prev) => (prev ? data.quests.find((q) => q.id === prev.id) ?? null : null));
+          setCoins(data.profile.coins);
         } else {
-          void getChildData(selectedChildId).then((child) => setQuests(child.quests));
+          const child = await getChildData(selectedChildId);
+          setQuests(child.quests);
+          setSelectedQuest((prev) => (prev ? child.quests.find((q) => q.id === prev.id) ?? null : null));
         }
       });
     });
-  }, [refresh, selectedChildId]);
+
+    return () => {
+      active = false;
+      unsubCloud();
+      unsubApp();
+      appSub.remove();
+      clearInterval(pollTimer);
+    };
+  }, [refresh, selectedChildId, childName]);
 
   // Tab switch should land at the top, not inherit the old scroll offset.
   useEffect(() => {
