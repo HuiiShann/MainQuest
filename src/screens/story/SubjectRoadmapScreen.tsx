@@ -70,6 +70,10 @@ const PLUS_BUTTON_IMG = require('../../../assets/plus_button.png');
 const CROWN_IMG = require('../../../assets/UI_emoji/01_crown.png');
 const OLD_SCRIPT_IMG = require('../../../assets/old_script.png');
 const CAMERA_IMG = require('../../../assets/camera.png');
+const PICTURE_IMG = require('../../../assets/UI_emoji/picture.png');
+const HAMMER_IMG = require('../../../assets/UI_emoji/02_hammer.png');
+const RED_CLOSE_IMG = require('../../../assets/sign_button/04_red_square_close.png');
+const RED_X_IMG = require('../../../assets/sign_button/05_red_x_transparent.png');
 
 interface UploadState {
   visible: boolean;
@@ -85,6 +89,13 @@ interface PickedPdfInfo {
   base64?: string;
   extractedText: string;
   chapterHints: string[];
+}
+
+interface SelectedPhoto {
+  id: string;
+  base64: string;
+  uri?: string;
+  label: string;
 }
 
 function clamp(v: number, min: number, max: number): number {
@@ -109,7 +120,7 @@ export function SubjectRoadmapScreen({
   const [viewportHeight, setViewportHeight] = useState(Math.max(400, windowHeight - 100));
   const [upload, setUpload] = useState<UploadState>({ visible: false, parsing: false });
   const [typedNotes, setTypedNotes] = useState('');
-  const [photoBase64, setPhotoBase64] = useState<string | null>(null);
+  const [photos, setPhotos] = useState<SelectedPhoto[]>([]);
   const [pdfInfo, setPdfInfo] = useState<PickedPdfInfo | null>(null);
 
   // Sync latest saved progress (studied scrolls / boss defeated) on mount.
@@ -320,7 +331,6 @@ export function SubjectRoadmapScreen({
         extractedText: extracted.text,
         chapterHints: hints,
       });
-      setPhotoBase64(null);
     } catch {
       Alert.alert('PICK FAILED', 'Could not read that PDF. Try another file or snap a photo instead.');
     }
@@ -331,30 +341,84 @@ export function SubjectRoadmapScreen({
       const permission = await ImagePicker.requestCameraPermissionsAsync();
       let res = await ImagePicker.launchCameraAsync({ quality: 0.5, base64: true, exif: false });
       if (res.canceled && !permission.granted) {
-        res = await ImagePicker.launchImageLibraryAsync({ quality: 0.5, base64: true });
+        res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.5, base64: true });
       }
       if (res.canceled || !res.assets?.[0]?.base64) return;
-      setPhotoBase64(res.assets[0].base64);
-      setPdfInfo(null);
+      const asset = res.assets[0];
+      setPhotos((prev) => [
+        ...prev,
+        {
+          id: `snap-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          base64: asset.base64!,
+          uri: asset.uri,
+          label: asset.fileName || `Photo ${prev.length + 1}`,
+        },
+      ]);
     } catch {
       Alert.alert('SNAP FAILED', 'Could not capture photo. Try again.');
     }
   };
 
+  const pickPictures = async () => {
+    try {
+      const res = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsMultipleSelection: true,
+        orderedSelection: true,
+        selectionLimit: 0,
+        quality: 0.5,
+        base64: true,
+      });
+      if (res.canceled || !res.assets?.length) return;
+      const validAssets = res.assets.filter((a) => Boolean(a.base64));
+      if (validAssets.length === 0) {
+        Alert.alert('PICK FAILED', 'Could not read image data from the selected pictures.');
+        return;
+      }
+      setPhotos((prev) => [
+        ...prev,
+        ...validAssets.map((a, idx) => ({
+          id: `pic-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+          base64: a.base64!,
+          uri: a.uri,
+          label: a.fileName || `Picture ${prev.length + idx + 1}`,
+        })),
+      ]);
+    } catch {
+      Alert.alert('PICK FAILED', 'Could not pick pictures. Try again.');
+    }
+  };
+
+  const removePdf = () => {
+    setPdfInfo(null);
+  };
+
+  const removePhoto = (photoId: string) => {
+    setPhotos((prev) => prev.filter((p) => p.id !== photoId));
+  };
+
   const confirmUpload = async () => {
-    if (!typedNotes.trim() && !photoBase64 && !pdfInfo) {
-      Alert.alert('CONTENT NEEDED', 'Type notes, snap a page, or pick a PDF first.');
+    if (!typedNotes.trim() && photos.length === 0 && !pdfInfo) {
+      Alert.alert('CONTENT NEEDED', 'Type notes, pick a PDF, snap a page, or choose pictures first.');
       return;
     }
-    setUpload({ visible: true, parsing: true, statusText: 'Preparing textbook…' });
+    setUpload({
+      visible: true,
+      parsing: true,
+      statusText:
+        photos.length > 1
+          ? `Scanning ${photos.length} textbook photos…`
+          : 'Preparing textbook…',
+    });
     try {
       const combinedNotes = [typedNotes.trim(), pdfInfo?.extractedText?.trim() ?? '']
         .filter(Boolean)
         .join('\n\n');
+      const photoBase64List = photos.map((p) => p.base64);
       const outcome = await parseTextbookContent(
         map.subject,
         combinedNotes,
-        photoBase64 ?? undefined,
+        photoBase64List.length > 0 ? photoBase64List : undefined,
         pdfInfo?.description,
         pdfInfo?.chapterHints ?? [],
         pdfInfo
@@ -388,7 +452,7 @@ export function SubjectRoadmapScreen({
       }
       setUpload({ visible: false, parsing: false });
       setTypedNotes('');
-      setPhotoBase64(null);
+      setPhotos([]);
       setPdfInfo(null);
       Alert.alert(
         'CHAPTERS ADDED!',
@@ -669,41 +733,164 @@ export function SubjectRoadmapScreen({
               }}
             />
             <View style={{ flexDirection: 'row', marginBottom: 10 }}>
-              <View style={{ flex: 1, marginRight: 6 }}>
-                <PixelButton
-                  icon="old_script"
-                  label="PICK PDF"
-                  onPress={pickPdf}
-                  color={C.timber}
-                  textStyle={{ color: C.signText }}
-                  style={{ marginBottom: 0 }}
-                />
-              </View>
-              <View style={{ flex: 1 }}>
-                <PixelButton
-                  icon="camera"
-                  label="SNAP PAGE"
-                  onPress={snapPhoto}
-                  color={C.timber}
-                  textStyle={{ color: C.signText }}
-                  style={{ marginBottom: 0 }}
-                />
-              </View>
+              <Pressable
+                onPress={pickPdf}
+                disabled={upload.parsing}
+                accessibilityRole="button"
+                accessibilityLabel="Pick PDF"
+                style={({ pressed }) => ({
+                  flex: 1,
+                  marginRight: 6,
+                  minHeight: 44,
+                  paddingHorizontal: 6,
+                  borderRadius: 8,
+                  backgroundColor: C.timber,
+                  borderWidth: 2,
+                  borderColor: C.umberOutline,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  opacity: upload.parsing ? 0.6 : 1,
+                  transform: [{ translateY: pressed && !upload.parsing ? 2 : 0 }],
+                })}
+              >
+                <Image source={OLD_SCRIPT_IMG} resizeMode="contain" style={{ width: 16, height: 16, marginRight: 5 }} />
+                <Text style={{ fontFamily: fonts.px, fontSize: 12, fontWeight: '700', color: C.signText }} numberOfLines={1}>
+                  PDF
+                </Text>
+              </Pressable>
+
+              <Pressable
+                onPress={snapPhoto}
+                disabled={upload.parsing}
+                accessibilityRole="button"
+                accessibilityLabel="Snap photo"
+                style={({ pressed }) => ({
+                  flex: 1,
+                  marginRight: 6,
+                  minHeight: 44,
+                  paddingHorizontal: 6,
+                  borderRadius: 8,
+                  backgroundColor: C.timber,
+                  borderWidth: 2,
+                  borderColor: C.umberOutline,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  opacity: upload.parsing ? 0.6 : 1,
+                  transform: [{ translateY: pressed && !upload.parsing ? 2 : 0 }],
+                })}
+              >
+                <Image source={CAMERA_IMG} resizeMode="contain" style={{ width: 16, height: 16, marginRight: 5 }} />
+                <Text style={{ fontFamily: fonts.px, fontSize: 12, fontWeight: '700', color: C.signText }} numberOfLines={1}>
+                  SNAP
+                </Text>
+              </Pressable>
+
+              <Pressable
+                onPress={pickPictures}
+                disabled={upload.parsing}
+                accessibilityRole="button"
+                accessibilityLabel="Pick multiple pictures"
+                style={({ pressed }) => ({
+                  flex: 1,
+                  minHeight: 44,
+                  paddingHorizontal: 6,
+                  borderRadius: 8,
+                  backgroundColor: C.timber,
+                  borderWidth: 2,
+                  borderColor: C.umberOutline,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  opacity: upload.parsing ? 0.6 : 1,
+                  transform: [{ translateY: pressed && !upload.parsing ? 2 : 0 }],
+                })}
+              >
+                <Image source={PICTURE_IMG} resizeMode="contain" style={{ width: 16, height: 16, marginRight: 5 }} />
+                <Text style={{ fontFamily: fonts.px, fontSize: 12, fontWeight: '700', color: C.signText }} numberOfLines={1}>
+                  PICTURE
+                </Text>
+              </Pressable>
             </View>
             {pdfInfo ? (
-              <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
-                <Image source={OLD_SCRIPT_IMG} resizeMode="contain" style={{ width: 14, height: 14, marginRight: 6 }} />
-                <Text style={{ flex: 1, fontFamily: fonts.px, fontSize: 11, color: C.signText }}>
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  backgroundColor: '#FFF7E6',
+                  borderWidth: 2,
+                  borderColor: C.timberDeep,
+                  paddingHorizontal: 8,
+                  paddingVertical: 5,
+                  marginBottom: 6,
+                }}
+              >
+                <Image source={OLD_SCRIPT_IMG} resizeMode="contain" style={{ width: 16, height: 16, marginRight: 6 }} />
+                <Text style={{ flex: 1, fontFamily: fonts.px, fontSize: 11, color: C.signText }} numberOfLines={1}>
                   {pdfInfo.description}
                 </Text>
+                {!upload.parsing ? (
+                  <Pressable
+                    onPress={removePdf}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel="Remove selected PDF"
+                    style={({ pressed }) => ({ marginLeft: 6, opacity: pressed ? 0.65 : 1 })}
+                  >
+                    <Image source={RED_X_IMG} resizeMode="contain" style={{ width: 20, height: 20 }} />
+                  </Pressable>
+                ) : null}
               </View>
             ) : null}
-            {photoBase64 ? (
-              <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
-                <Image source={CAMERA_IMG} resizeMode="contain" style={{ width: 14, height: 14, marginRight: 6 }} />
-                <Text style={{ flex: 1, fontFamily: fonts.px, fontSize: 11, color: C.signText }}>
-                  Textbook photo attached
-                </Text>
+            {photos.length > 0 ? (
+              <View style={{ marginBottom: 8 }}>
+                {photos.length > 1 ? (
+                  <Text style={{ fontFamily: fonts.px, fontSize: 11, fontWeight: '700', color: C.timberDeep, marginBottom: 4 }}>
+                    {photos.length} photos selected
+                  </Text>
+                ) : null}
+                <ScrollView style={{ maxHeight: 132 }} nestedScrollEnabled>
+                  {photos.map((photo, idx) => (
+                    <View
+                      key={photo.id}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        backgroundColor: '#FFF7E6',
+                        borderWidth: 2,
+                        borderColor: C.timberDeep,
+                        paddingHorizontal: 8,
+                        paddingVertical: 4,
+                        marginBottom: 5,
+                      }}
+                    >
+                      {photo.uri ? (
+                        <Image
+                          source={{ uri: photo.uri }}
+                          resizeMode="cover"
+                          style={{ width: 26, height: 26, borderWidth: 1.5, borderColor: C.umberOutline, marginRight: 8 }}
+                        />
+                      ) : (
+                        <Image source={PICTURE_IMG} resizeMode="contain" style={{ width: 18, height: 18, marginRight: 8 }} />
+                      )}
+                      <Text style={{ flex: 1, fontFamily: fonts.px, fontSize: 11, color: C.signText }} numberOfLines={1}>
+                        {photo.label || `Photo ${idx + 1}`}
+                      </Text>
+                      {!upload.parsing ? (
+                        <Pressable
+                          onPress={() => removePhoto(photo.id)}
+                          hitSlop={8}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Remove ${photo.label || `Photo ${idx + 1}`}`}
+                          style={({ pressed }) => ({ marginLeft: 6, opacity: pressed ? 0.65 : 1 })}
+                        >
+                          <Image source={RED_X_IMG} resizeMode="contain" style={{ width: 20, height: 20 }} />
+                        </Pressable>
+                      ) : null}
+                    </View>
+                  ))}
+                </ScrollView>
               </View>
             ) : null}
             {upload.parsing && upload.statusText ? (
@@ -714,19 +901,26 @@ export function SubjectRoadmapScreen({
                 </Text>
               </View>
             ) : null}
-            <View style={{ flexDirection: 'row' }}>
-              <View style={{ flex: 1, marginRight: 6 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <Pressable
+                onPress={() => setUpload({ visible: false, parsing: false })}
+                disabled={upload.parsing}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Cancel upload"
+                style={({ pressed }) => ({
+                  marginRight: 10,
+                  opacity: upload.parsing ? 0.5 : pressed ? 0.78 : 1,
+                  transform: [{ scale: pressed && !upload.parsing ? 0.94 : 1 }],
+                })}
+              >
+                <Image source={RED_CLOSE_IMG} resizeMode="contain" style={{ width: 44, height: 44 }} />
+              </Pressable>
+              <View style={{ flex: 1 }}>
                 <PixelButton
-                  label="✕ CANCEL"
-                  onPress={() => setUpload({ visible: false, parsing: false })}
-                  color={C.pathDeep}
-                  textStyle={{ color: C.signText }}
-                  style={{ marginBottom: 0 }}
-                />
-              </View>
-              <View style={{ flex: 2 }}>
-                <PixelButton
-                  label={upload.parsing ? '⚙️ SCANNING...' : '⚒️ APPEND'}
+                  label={upload.parsing ? 'SCANNING...' : 'APPEND'}
+                  image={upload.parsing ? undefined : HAMMER_IMG}
+                  imageSize={15}
                   onPress={confirmUpload}
                   color={C.goldActive}
                   disabled={upload.parsing}

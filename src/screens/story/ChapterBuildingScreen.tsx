@@ -25,10 +25,7 @@ import {
 } from 'react-native';
 import { FantasyMapColors as C } from '../../theme/storyMapTheme';
 import { fonts } from '../../theme/hudTheme';
-import {
-  Checkpoint,
-  MonsterAvatar,
-} from '../../components/story/FantasyMapSprites';
+import { Checkpoint } from '../../components/story/FantasyMapSprites';
 import {
   AvatarVariant,
   directionFromJoystick,
@@ -54,12 +51,14 @@ import {
   loadStoryData,
   markSubChapterStudied,
 } from '../../services/storyService';
+import { cleanNoteText } from '../../utils/cleanNoteText';
 
 const DWELL_MS = 2000;
 const AVATAR_SPEED_PX = 225;
 const CHECKPOINT_RADIUS_PX = 48;
 const BACK_ARROW_IMG = require('../../../assets/back_arrow_button.png');
 const PARCHMENT_SCROLL_IMG = require('../../../assets/parchment_scroll_pixel8.png');
+const WIZARD_BOSS_IMG = require('../../../assets/sprites/wizard_front_clean.png');
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
@@ -447,12 +446,12 @@ export function ChapterBuildingScreen({
             );
           })}
 
-          {/* Boss gate at the end of the vertical trail */}
+          {/* Boss gate (wizard standing on the green carpet at the bottom) */}
           <View
             style={{
               position: 'absolute',
               left: bossSpot.x - 68,
-              top: bossSpot.y - 48,
+              top: bossSpot.y - 74,
               width: 136,
               alignItems: 'center',
               zIndex: nearSubId === 'boss' ? 18 : 15,
@@ -463,7 +462,7 @@ export function ChapterBuildingScreen({
                 pointerEvents="none"
                 style={{
                   position: 'absolute',
-                  top: -14,
+                  top: 4,
                   width: (CHECKPOINT_RADIUS_PX + 4) * 2,
                   height: (CHECKPOINT_RADIUS_PX + 4) * 2,
                   borderRadius: CHECKPOINT_RADIUS_PX + 4,
@@ -475,8 +474,12 @@ export function ChapterBuildingScreen({
               />
             ) : null}
             {dwell?.subId === 'boss' ? <DwellProgress progress={dwell.progress} /> : null}
-            <MonsterAvatar size={50} />
-            <View style={{ marginTop: 4 }}>
+            <Image
+              source={WIZARD_BOSS_IMG}
+              resizeMode="contain"
+              style={{ width: 54, height: 82 }}
+            />
+            <View style={{ marginTop: 2 }}>
               <View
                 style={{
                   backgroundColor: bossDefeated
@@ -683,20 +686,20 @@ export function ChapterBuildingScreen({
                   <View style={{ width: 42 }} />
                 </View>
                 <Text style={{ fontFamily: fonts.px, fontSize: 15, fontWeight: '700', color: C.signText, marginBottom: 8 }}>
-                  {readingSub.title}
+                  {cleanNoteText(readingSub.title)}
                 </Text>
 
                 {/* kid explanation */}
                 <Text style={{ fontFamily: fonts.px, fontSize: 13, lineHeight: 20, color: C.signText, marginBottom: 14 }}>
-                  {readingSub.explanation}
+                  {cleanNoteText(readingSub.explanation)}
                 </Text>
 
                 {/* key formula / summary rule banner */}
                 {readingSub.diagram.equation ? (
                   <View style={{ alignItems: 'center', marginBottom: 12 }}>
-                    <View style={{ backgroundColor: C.parchment, borderWidth: 3, borderColor: C.umberOutline, paddingHorizontal: 16, paddingVertical: 10, width: '100%' }}>
-                      <Text style={{ fontFamily: fonts.px, fontSize: 20, fontWeight: '700', color: C.signText, letterSpacing: 2, textAlign: 'center' }}>
-                        {readingSub.diagram.equation}
+                    <View style={{ backgroundColor: C.parchment, borderWidth: 3, borderColor: C.umberOutline, paddingHorizontal: 14, paddingVertical: 10, width: '100%' }}>
+                      <Text style={{ fontFamily: fonts.px, fontSize: 17, fontWeight: '700', color: C.signText, letterSpacing: 1, textAlign: 'center' }}>
+                        {cleanNoteText(readingSub.diagram.equation)}
                       </Text>
                     </View>
                   </View>
@@ -754,7 +757,7 @@ export function ChapterBuildingScreen({
                             color: C.signText,
                           }}
                         >
-                          {point}
+                          {cleanNoteText(point)}
                         </Text>
                       </View>
                     ))}
@@ -785,7 +788,7 @@ export function ChapterBuildingScreen({
                       💡 EXAMPLE
                     </Text>
                     <Text style={{ fontFamily: 'monospace', fontSize: 12.5, lineHeight: 19, color: C.signText }}>
-                      {readingSub.example}
+                      {cleanNoteText(readingSub.example)}
                     </Text>
                   </View>
                 ) : null}
@@ -805,7 +808,7 @@ export function ChapterBuildingScreen({
 
                 {readingSub.diagram.caption ? (
                   <Text style={{ fontFamily: fonts.px, fontSize: 12, color: C.timberDeep, textAlign: 'center', marginBottom: 8 }}>
-                    ✨ {readingSub.diagram.caption}
+                    ✨ {cleanNoteText(readingSub.diagram.caption)}
                   </Text>
                 ) : null}
 
