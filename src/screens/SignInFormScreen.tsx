@@ -117,6 +117,7 @@ export function SignInFormScreen({ role, onBack, onSubmit }: SignInFormScreenPro
           notify('DETAILS MISMATCH', 'Name or age does not match that nickname.');
           return;
         }
+        await registerChildNickname(trimmedNickname, trimmedName, parsedAge);
         onSubmit(trimmedName, '', 'local', { childNickname: trimmedNickname });
         return;
       }

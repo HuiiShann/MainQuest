@@ -903,6 +903,9 @@ export async function checkChildNickname(
   const registry = await loadNicknameRegistry();
   const entry = registry[cleanNick];
   if (!entry) return 'available';
+  // Legacy entries migrated from the old string[] format had no name/age bound;
+  // let the user claim/bind them cleanly instead of deadlocking both modes.
+  if (!entry.name || entry.age < 0) return 'match';
   if (entry.name.trim().toLowerCase() === name.trim().toLowerCase() && entry.age === age) {
     return 'match';
   }
