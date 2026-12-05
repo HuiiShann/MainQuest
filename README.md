@@ -69,7 +69,27 @@ Give parents stress-free visibility into each child's homework progress and dail
 
 ## Getting Started
 
-### 1. Local Setup
+### How to Start Using MainQuest (Two Phones via APK)
+
+> **Important Note on Gaming Time Tracking:**
+> **Only an Android phone** with the MainQuest APK installed (and Android **Usage Access** permission granted) can track and update real gaming time via `UsageStatsManager`. Non-Android devices cannot read installed game usage stats.
+
+1. **Download & Install the APK on Both Phones:**
+   - Open the app download link from the **Live Link** section above on both **Phone 1 (Child's Android phone)** and **Phone 2 (Parent's Android phone)** to download the MainQuest `.apk` file.
+   - Tap the downloaded `.apk` file to install MainQuest on each phone *(if prompted by Android, allow installing unknown apps from your browser/files app)*.
+2. **Sign In to Each Role:**
+   - **Phone 1 (Child View):** Launch MainQuest, select **Child**, and sign in using the child's Gmail account. Grant **Camera** permission (for homework & QR scanning) and **Usage Access** permission when prompted so the app can track and update real gaming time.
+   - **Phone 2 (Parent View):** Launch MainQuest, select **Parent**, sign in, and set or enter your 4-digit Parent PIN.
+3. **Pair the Child and Parent Phones via QR Code:**
+   - On **Phone 1 (Child)**, open **Settings → Pairing QR** to display the child's QR code.
+   - On **Phone 2 (Parent)**, tap **Scan Child QR** on the dashboard (or open **Settings → Paired Children → QR icon**) and scan Phone 1's QR code with the camera.
+   - Once paired, the Parent phone automatically syncs the child's live homework quests, proof photos, coins, streaks, gaming time, and reward requests via Supabase.
+4. **Monitoring Additional Children (Optional):**
+   - Install the APK on another child's Android phone, sign in using **that child's own Gmail account**, open their **Pairing QR**, and scan it from the Parent phone. Switch between children anytime using the child selector in the Parent header.
+
+---
+
+### Local Developer Setup
 
 1. Install dependencies:
    ```bash
@@ -80,36 +100,3 @@ Give parents stress-free visibility into each child's homework progress and dail
    ```bash
    npx expo start
    ```
-
----
-
-### 2. How to Start Using MainQuest
-
-> **Important Note on Gaming Time Tracking:**
-> **Only an Android phone** running the native/development build (with Android **Usage Access** permission granted to MainQuest) can track and update real gaming time. Desktop web browsers and iOS devices cannot access Android `UsageStatsManager` and will display sample usage data instead. For accurate game-time monitoring, always run **Child View** on an **Android phone**.
-
-#### Option A: One Phone + One Desktop (Phone for Child, Desktop Web for Parent)
-1. **Desktop (Parent View):**
-   - Run `npx expo start` and press `w` (or run `npx expo start --web`) to open MainQuest in your desktop browser.
-   - Sign in and choose **Parent** mode (set or enter your 4-digit Parent PIN).
-2. **Android Phone (Child View):**
-   - Open the MainQuest Android build on the child's phone (or scan the Expo QR code on the same Wi-Fi network).
-   - Sign in as **Child** using the child's Gmail account.
-   - *(Android build only)* Grant **Usage Access** when prompted so the phone tracks and updates real gaming time.
-3. **Pair the Accounts:**
-   - On the **Child's phone**, go to **Settings** and open the **Pairing QR** tab to show the child's QR code / pairing code.
-   - On the **Parent's desktop**, go to **Dashboard → Scan Child QR** (or **Settings → Paired Children → QR icon**) and scan or paste the child's pairing code.
-   - Once linked, homework quests, verified proof photos, coins, streaks, and reward requests sync automatically between the child's phone and the parent's desktop.
-
-#### Option B: Two Phones (Child Phone + Parent Phone)
-1. **Install / Open on Both Phones:**
-   - Open MainQuest on **Phone 1 (Child's Android phone)** and **Phone 2 (Parent's Android or iOS phone)** via the EAS development build or by scanning the `npx expo start` QR code on the same Wi-Fi network.
-2. **Sign In to Each Role:**
-   - On **Phone 1**, sign in as **Child** with the child's Gmail account (and grant **Usage Access** on Android to enable real gaming-time tracking).
-   - On **Phone 2**, sign in as **Parent** and set/enter your 4-digit Parent PIN.
-3. **Pair via Camera QR Scan:**
-   - On **Phone 1 (Child)**, open **Settings → Pairing QR** to display the child's QR code.
-   - On **Phone 2 (Parent)**, tap **Scan Child QR** and point the camera at Phone 1's QR code.
-   - The Parent phone immediately links and pulls the child's live data from Supabase.
-4. **Adding More Children (Optional):**
-   - To monitor a second child, sign in on their phone using **their own Gmail account**, open their **Pairing QR**, and scan it from the Parent phone. Switch between children anytime using the child selector in the Parent header.
