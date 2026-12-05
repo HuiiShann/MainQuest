@@ -1,4 +1,5 @@
 import React from 'react';
+import { Image, ImageStyle, Platform } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { useAppTheme } from '../theme/ThemeContext';
 
@@ -7,6 +8,41 @@ const S = ({ size = 24, children }: { size?: number; children: React.ReactNode }
     {children}
   </Svg>
 );
+
+/**
+ * Theme-paired PNG sprite (one file per theme). Rendered through the same
+ * Image layer as PixelIcon so PNG and SVG glyphs sit identically in the UI.
+ */
+const PngGlyph = ({ source, size }: { source: number; size: number }) => (
+  <Image
+    source={source}
+    style={[
+      { width: size, height: size },
+      Platform.OS === 'web' ? ({ imageRendering: 'pixelated' } as unknown as ImageStyle) : null,
+    ]}
+    accessibilityRole="image"
+  />
+);
+
+/** "All subjects" glyph: stacked sheets — blue/pink pairs match the theme. */
+export const IconSubjectAll = (p: { size?: number }) => {
+  const theme = useAppTheme();
+  const source =
+    theme.name === 'pink'
+      ? require('../../assets/UI_emoji/subject_all_pink.png')
+      : require('../../assets/UI_emoji/subject_all_blue.png');
+  return <PngGlyph source={source} size={p.size ?? 22} />;
+};
+
+/** "General" glyph: idea light-bulb — amber reads as gold in both themes. */
+export const IconSubjectGeneral = (p: { size?: number }) => {
+  const theme = useAppTheme();
+  const source =
+    theme.name === 'pink'
+      ? require('../../assets/UI_emoji/subject_general_pink.png')
+      : require('../../assets/UI_emoji/subject_general_blue.png');
+  return <PngGlyph source={source} size={p.size ?? 22} />;
+};
 
 /** Theme-aware pixel icons — main + highlight colors come from the palette. */
 export const IconGem = (p: { size?: number }) => {

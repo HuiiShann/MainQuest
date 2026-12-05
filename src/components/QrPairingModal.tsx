@@ -13,6 +13,7 @@ import {
   loadAppData,
   pairChildAndParent,
   parseMainQuestQr,
+  seedChildDataFromAppData,
 } from '../services/storageService';
 import { getLevel, totalXpFromQuests } from '../services/questRules';
 
@@ -132,6 +133,10 @@ export function QrPairingModal({
           childCoins: appData.profile.coins,
           childStreak: appData.profile.streak_days,
         });
+        // The QR account id differs from profile.id — seed the paired child's
+        // isolated record with the live snapshot so the parent dashboard shows
+        // real quests/coins/streak instead of zeros.
+        await seedChildDataFromAppData(scannedTarget.id, scannedTarget.nicknameOrName);
       } else {
         await pairChildAndParent({
           parentId: scannedTarget.id,
@@ -142,6 +147,9 @@ export function QrPairingModal({
           childCoins: appData.profile.coins,
           childStreak: appData.profile.streak_days,
         });
+        // Child side: this device holds the child's real AppData — keep the
+        // per-child record in sync for parent-mode reads on this device too.
+        await seedChildDataFromAppData(accountId, displayName);
       }
       const pairedName = scannedTarget.nicknameOrName;
       setScannedTarget(null);

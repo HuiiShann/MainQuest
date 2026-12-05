@@ -20,7 +20,7 @@ import { ChildResourceBar } from './src/components/ChildResourceBar';
 import { usePixelStyles } from './src/components/PixelCard';
 import { PixelIcon, PixelIconName } from './src/components/PixelIcon';
 import { HudNav, HudScreen } from './src/components/hud';
-import { fonts, readableInk } from './src/theme/hudTheme';
+import { fonts } from './src/theme/hudTheme';
 import { DEFAULT_THEME_ID, THEMES, ThemeProvider, useAppTheme } from './src/theme/ThemeContext';
 import { UserRole } from './src/types/database';
 import {
@@ -153,7 +153,7 @@ export default function App() {
 
 function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: string) => void; activeThemeId: string }) {
   const theme = useAppTheme();
-  const { hudTitleText, hudLabelText } = usePixelStyles();
+  const { hudTitleText } = usePixelStyles();
   const [entryStage, setEntryStage] = useState<EntryStage>('splash');
   const [pendingRole, setPendingRole] = useState<UserRole>('child');
   const [signInMode, setSignInMode] = useState<'choose' | 'new' | 'existing' | 'google_onboarding'>('choose');
@@ -552,16 +552,17 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
             ) : null}
           </View>
         </View>
-        {/* Per-child switcher: switching here re-scopes DASH / SUM / REWARD to
-            that child's own data. Hidden while no child is paired, and on
-            Settings — PARENT SETTINGS stays independent of the switcher. */}
-        {role === 'parent' && parentTab !== 'settings' && pairedChildren.length > 0 ? (
+        {/* Per-child switcher: on Parent Dash and Summary — the two screens
+            whose data re-scopes by child. REWARD / GUIDES / SETTINGS stay
+            independent of the switcher. Chips match the Child Mode resource
+            bar (same size, colors, theme). */}
+        {role === 'parent' && ['dashboard', 'summary'].includes(parentTab) && pairedChildren.length > 0 ? (
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
             accessibilityRole="tablist"
             style={{ marginTop: theme.spacing.xs, flexGrow: 0 }}
-            contentContainerStyle={{ gap: 6, paddingVertical: 2 }}
+            contentContainerStyle={{ gap: 8, paddingVertical: 2 }}
           >
             {pairedChildren.map((child) => {
               const active = child.childId === selectedChildId;
@@ -572,23 +573,37 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
                   accessibilityRole="tab"
                   accessibilityLabel={`Switch to ${child.nickname}`}
                   accessibilityState={{ selected: active }}
-                  style={{
+                  hitSlop={6}
+                  style={({ pressed }) => ({
+                    minHeight: 36,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 6,
                     paddingHorizontal: 10,
-                    paddingVertical: 4,
-                    borderRadius: 6,
+                    borderRadius: 8,
                     borderWidth: 1,
-                    borderColor: active ? theme.diamondDeep : theme.outline,
-                    backgroundColor: active ? theme.diamond : 'transparent',
-                  }}
+                    // Same recipe as the Child resource chips: slot surface,
+                    // soft border; the selected child gets the accent fill.
+                    borderColor: active ? theme.primaryEdge : theme.border,
+                    backgroundColor: active ? theme.primary : theme.slot,
+                    transform: [{ translateY: pressed ? 1 : 0 }],
+                  })}
                 >
+                  <View
+                    style={{
+                      width: 8,
+                      height: 8,
+                      borderRadius: 2,
+                      backgroundColor: active ? theme.primaryInk : theme.diamond,
+                    }}
+                  />
                   <Text
-                    style={[
-                      hudLabelText,
-                      {
-                        fontSize: 10,
-                        color: active ? readableInk(theme.diamond) : theme.textSecondary,
-                      },
-                    ]}
+                    style={{
+                      fontFamily: fonts.px,
+                      fontSize: 14,
+                      color: active ? theme.primaryInk : theme.textPrimary,
+                    }}
                     numberOfLines={1}
                   >
                     {displayName(child.nickname)}
@@ -669,6 +684,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
             onParentPinChange={setParentPin}
             selectedChildId={selectedChildId}
             onPairedChildrenChange={handlePairedChildrenChange}
+            onNavigate={(tab) => setParentTab(tab as ParentTab)}
           />
         )}
 

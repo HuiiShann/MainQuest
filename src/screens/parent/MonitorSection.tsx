@@ -1,6 +1,7 @@
 import React from 'react';
-import { Text, View } from 'react-native';
+import { LayoutChangeEvent, Text, View } from 'react-native';
 import { PixelCoin } from '../../components/PixelCoin';
+import { AnimatedPixelFire } from '../../components/PixelStatIcons';
 import { PixelButton, PixelCard, PixelIcon, PixelSlot } from '../../components/PixelCard';
 import { HudButton } from '../../components/hud';
 import { IconQrScan } from '../../components/IconQrScan';
@@ -46,6 +47,7 @@ export function MonitorSection({
     limitNotchPct,
     verified,
     openQuestDetail,
+    questBoardYRef,
   } = ctx;
 
   // No child paired yet (or all unpaired): one clean prompt instead of
@@ -95,7 +97,8 @@ export function MonitorSection({
                 <Text style={[hudLabelText, { color: theme.goldText, marginRight: theme.spacing.md }]}>
                   {coins} COINS
                 </Text>
-                <PixelIcon name="fire" size={13} style={{ marginRight: 4 }} />
+                {/* Same flickering flame sprite as the Child resource bar. */}
+                <AnimatedPixelFire size={13} style={{ marginRight: 4 }} />
                 <Text style={[hudLabelText, { color: theme.barStreak }]}>
                   {childStreak}D STREAK
                 </Text>
@@ -249,15 +252,23 @@ export function MonitorSection({
             </PixelSlot>
           ) : null}
         </PixelCard>
-        <ParentQuestBoard
-          quests={quests}
-          verifiedCount={verified.length}
-          questFilter={questFilter}
-          setQuestFilter={setQuestFilter}
-          showAll={showAllQuests}
-          setShowAll={setShowAllQuests}
-          onOpenQuest={openQuestDetail}
-        />
+        <View
+          onLayout={(e: LayoutChangeEvent) => {
+            // Record the quest board's page offset (valid inside the
+            // ScrollView) so "View quests" can scroll straight to it.
+            questBoardYRef.current = e.nativeEvent.layout.y;
+          }}
+        >
+          <ParentQuestBoard
+            quests={quests}
+            verifiedCount={verified.length}
+            questFilter={questFilter}
+            setQuestFilter={setQuestFilter}
+            showAll={showAllQuests}
+            setShowAll={setShowAllQuests}
+            onOpenQuest={openQuestDetail}
+          />
+        </View>
     </>
   );
 }

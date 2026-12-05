@@ -44,6 +44,8 @@ export function ParentDashboardScreen(props: {
   selectedChildId?: string | null;
   /** App-level pairing list sync — keeps the header pills in step with this screen. */
   onPairedChildrenChange?: (children: PairedChildLink[]) => void;
+  /** Jump to a Parent tab (e.g. Summary's "Adjust limit" opens Settings). */
+  onNavigate?: (tab: ParentSection) => void;
 }) {
   const { selectedChildId: liftedChildId, onPairedChildrenChange } = props;
   const [showChangePinView, setShowChangePinView] = useState(false);
@@ -67,7 +69,7 @@ export function ParentDashboardScreen(props: {
   }, []);
 
   const ctx = useParentDashboard({ ...props, selectedChildId: activeChildId, isChildPaired });
-  const { activeSection, onLogOut, theme, notice, noticeElement, hudTitleText, hudLabelText, bodyText, captionText, refreshing, scrollRef, selectedQuest, setSelectedQuest, proofLoadError, setProofLoadError, selectedArticle, setSelectedArticle, pullToRefresh, openArticleUrl, currentPinInput, setCurrentPinInput, pinInput, setPinInput, saveParentPin } = ctx;
+  const { activeSection, onLogOut, theme, notice, noticeElement, hudTitleText, hudLabelText, bodyText, captionText, refreshing, scrollRef, scrollToQuests, selectedQuest, setSelectedQuest, proofLoadError, setProofLoadError, selectedArticle, setSelectedArticle, pullToRefresh, openArticleUrl, currentPinInput, setCurrentPinInput, pinInput, setPinInput, saveParentPin } = ctx;
   const [editingParentName, setEditingParentName] = useState(false);
   const [parentNameDraft, setParentNameDraft] = useState('');
 
@@ -164,7 +166,19 @@ export function ParentDashboardScreen(props: {
       {activeSection === 'dashboard' ? <MonitorSection ctx={ctx} onScanChildQr={() => openQrModal('scan')} /> : null}
 
       {/* Weekly & monthly summary */}
-      {activeSection === 'summary' ? <SummarySection ctx={ctx} onScanChildQr={() => openQrModal('scan')} /> : null}
+      {activeSection === 'summary' ? (
+        <SummarySection
+          ctx={ctx}
+          onScanChildQr={() => openQrModal('scan')}
+          onOpenSettings={() => props.onNavigate?.('settings')}
+          onOpenQuests={() => {
+            props.onNavigate?.('dashboard');
+            // Tab-switch effect scrolls to the top first; scroll to the quest
+            // board once the Dash has mounted (next frame, after layout).
+            void Promise.resolve().then(() => setTimeout(() => scrollToQuests(), 350));
+          }}
+        />
+      ) : null}
 
       {/* Custom reward rules */}
       {activeSection === 'reward' ? <RewardsSection ctx={ctx} /> : null}

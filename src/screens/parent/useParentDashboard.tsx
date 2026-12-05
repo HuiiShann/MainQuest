@@ -7,7 +7,7 @@ import { useNotice } from '../../components/PixelNoticeModal';
 import { AvatarGender } from '../../constants/avatarSkins';
 import { getLevel, totalXpFromQuests } from '../../services/questRules';
 import { ExpertArticle, Quest, Redemption, RewardRequest, RewardRule } from '../../types/database';
-import { activeRewardRules, addRewardRule, deactivateRewardRule, getChildData, loadAppData, reviewRewardRequest, saveChildData, syncFromSupabase, updateProfile, updateRewardRule } from '../../services/storageService';
+import { activeRewardRules, addRewardRule, deactivateRewardRule, getOrCreateAccountId, getPairedChildrenForParent, getChildData, loadAppData, reviewRewardRequest, saveChildData, syncFromSupabase, updateProfile, updateRewardRule } from '../../services/storageService';
 import { AnalyticsSummary, buildLocalAnalytics, fetchParentAnalytics } from '../../services/analyticsService';
 import { getTodayGameLogs, getTodayGameMinutes, hasUsagePermission, isNativeMonitorAvailable } from '../../native/androidMonitor';
 
@@ -76,6 +76,15 @@ export function useParentDashboard({
   /** Dashboard quest list: first 8, expandable. */
   const [showAllQuests, setShowAllQuests] = useState(false);
   const scrollRef = useRef<ScrollViewInstance | null>(null);
+  /** Y offset of the Dash quest board, measured by MonitorSection — used to
+      scroll straight to the quests when jumping from Summary's "View quests". */
+  const questBoardYRef = useRef(0);
+
+  /** Scroll the Parent Dash to the quest board (no-op when not on Dash). */
+  const scrollToQuests = useCallback(() => {
+    if (activeSection !== 'dashboard' || !scrollRef.current) return;
+    scrollRef.current.scrollTo({ y: questBoardYRef.current, animated: true });
+  }, [activeSection]);
   const [selectedQuest, setSelectedQuest] = useState<Quest | null>(null);
   const [proofLoadError, setProofLoadError] = useState(false);
   const [selectedArticle, setSelectedArticle] = useState<ExpertArticle | null>(null);
@@ -87,6 +96,45 @@ export function useParentDashboard({
     const data = await syncFromSupabase();
     setArticles(data.articles);
 
+    // Resolve the selected child's paired link — the nickname shown in the UI
+    // always comes from the pairing record / profile, never the raw childId.
+    const parentId = await getOrCreateAccountId('parent');
+    const paired = await getPairedChildrenForParent(parentId);
+    const pairedLink = paired.find((c) => c.childId === selectedChildId) ?? null;
+
+    // A QR-paired child whose nickname matches this device's child profile is
+    // the SAME child playing here (QR account id != profile.id) — read the
+    // live snapshot + cloud analytics + today's game minutes so Dash/Sum
+    // tally 100% with the child's real data.
+    const isLocalMirror =
+      selectedChildId !== null &&
+      selectedChildId !== data.profile.id &&
+      (pairedLink?.nickname.toLowerCase() === (data.profile.child_name ?? '').toLowerCase() ||
+        pairedLink?.nickname.toLowerCase() === childName.toLowerCase());
+
+    if (isLocalMirror) {
+      const child = await getChildData(selectedChildId);
+      // Refresh the paired record from the live snapshot so the link's
+      // level/coins/streak stay current for the header pills and Settings.
+      const primaryLimit = data.profile.daily_game_limit_mins ?? dailyLimitMins;
+      setActiveDailyLimitMins(primaryLimit);
+      setQuests(data.quests);
+      setRewards(activeRewardRules(data.rewards));
+      setRewardRequests(data.rewardRequests ?? []);
+      setRedemptions(data.redemptions ?? []);
+      setCoins(data.profile.coins);
+      setProfileChildName(pairedLink?.nickname ?? data.profile.child_name ?? childName);
+      setChildStreak(data.profile.streak_days ?? 0);
+      setChildAvatarGender(data.profile.avatar_gender ?? 'boy');
+      setChildEquippedOutfit(data.profile.equipped_outfit ?? 'default');
+      setChildXpBonus(data.profile.xp_bonus ?? 0);
+      setGameMinutes(await getTodayGameMinutes(primaryLimit));
+      setGameLogs(await getTodayGameLogs(primaryLimit));
+      setAnalytics(await fetchParentAnalytics(data.profile.id, 7));
+      setNeedsUsagePermission(isNativeMonitorAvailable() && !(await hasUsagePermission()));
+      return;
+    }
+
     // Per-child data: the primary child mirrors the live AppData snapshot;
     // other paired children read their own isolated record.
     if (selectedChildId && selectedChildId !== data.profile.id) {
@@ -97,9 +145,11 @@ export function useParentDashboard({
       setRewardRequests(child.rewardRequests);
       setRedemptions(child.redemptions);
       setCoins(child.stats.coins);
-      setProfileChildName(child.childId);
+      setProfileChildName(child.nickname ?? pairedLink?.nickname ?? childName);
       setChildStreak(child.stats.streakDays);
       setChildXpBonus(child.stats.xpBonus);
+      setChildAvatarGender(child.avatarGender ?? 'boy');
+      setChildEquippedOutfit(child.equippedOutfit ?? 'default');
       // Non-primary children have no device-local game monitor — zeros, not guesses.
       setGameMinutes(0);
       setGameLogs([]);
@@ -115,7 +165,8 @@ export function useParentDashboard({
     setRewardRequests(data.rewardRequests ?? []);
     setRedemptions(data.redemptions ?? []);
     setCoins(data.profile.coins);
-    if (data.profile.child_name) setProfileChildName(data.profile.child_name);
+    if (data.profile.child_name) setProfileChildName(pairedLink?.nickname ?? data.profile.child_name);
+    else if (pairedLink) setProfileChildName(pairedLink.nickname);
     setChildStreak(data.profile.streak_days ?? 0);
     setChildAvatarGender(data.profile.avatar_gender ?? 'boy');
     setChildEquippedOutfit(data.profile.equipped_outfit ?? 'default');
@@ -142,6 +193,19 @@ export function useParentDashboard({
     let cancelled = false;
     loadAppData().then(async (data) => {
       if (selectedChildId && selectedChildId !== data.profile.id) {
+        // Local-mirror children (QR-paired but same child as this device's
+        // profile) read the real cloud analytics; others use their record.
+        const parentId = await getOrCreateAccountId('parent');
+        const paired = await getPairedChildrenForParent(parentId);
+        const link = paired.find((c) => c.childId === selectedChildId) ?? null;
+        const mirror =
+          link?.nickname.toLowerCase() === (data.profile.child_name ?? '').toLowerCase() ||
+          link?.nickname.toLowerCase() === childName.toLowerCase();
+        if (mirror) {
+          const summary = await fetchParentAnalytics(data.profile.id, analyticsRange);
+          if (!cancelled) setAnalytics(summary);
+          return;
+        }
         const child = await getChildData(selectedChildId);
         if (!cancelled) setAnalytics(buildLocalAnalytics(child.quests, child.redemptions, analyticsRange));
         return;
@@ -152,7 +216,7 @@ export function useParentDashboard({
     return () => {
       cancelled = true;
     };
-  }, [analyticsRange, selectedChildId]);
+  }, [analyticsRange, childName, selectedChildId]);
 
   const pullToRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -265,13 +329,17 @@ export function useParentDashboard({
 
   const childLevel = getLevel(totalXpFromQuests(quests, childXpBonus)).level;
 
-  // Save any unsaved per-child draft as the "sc" record for non-primary children.
+  // Keep the paired child's isolated record in step with the live state shown
+  // on screen (merge, so nickname/avatar fields seeded at pairing survive).
   useEffect(() => {
     if (!selectedChildId || !isChildPaired) return;
     let cancelled = false;
-    void loadAppData().then((data) => {
+    void loadAppData().then(async (data) => {
       if (cancelled || selectedChildId === data.profile.id) return;
+      const existing = await getChildData(selectedChildId);
+      if (cancelled) return;
       void saveChildData({
+        ...existing,
         childId: selectedChildId,
         updatedAt: new Date().toISOString(),
         stats: { level: childLevel, coins, streakDays: childStreak, xpBonus: childXpBonus },
@@ -346,6 +414,8 @@ export function useParentDashboard({
     showAllQuests,
     setShowAllQuests,
     scrollRef,
+    questBoardYRef,
+    scrollToQuests,
     selectedQuest,
     setSelectedQuest,
     proofLoadError,
