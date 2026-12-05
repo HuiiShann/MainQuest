@@ -3,13 +3,22 @@ import { Pressable, Text, View } from 'react-native';
 import { PixelBarChart } from '../../components/PixelBarChart';
 import { PixelCoin } from '../../components/PixelCoin';
 import { PixelIcon, PixelProgressBar, PixelSlot } from '../../components/PixelCard';
-import { Panel } from '../../components/hud';
+import { HudButton, Panel } from '../../components/hud';
+import { IconQrScan } from '../../components/IconQrScan';
 import { useAppTheme } from '../../theme/ThemeContext';
 import { makeType, readableInk } from '../../theme/hudTheme';
 import { ParentDashboardCtx } from './useParentDashboard';
 
-export function SummarySection({ ctx }: { ctx: ParentDashboardCtx }) {
+export function SummarySection({
+  ctx,
+  onScanChildQr,
+}: {
+  ctx: ParentDashboardCtx;
+  /** Opens the QR pairing modal directly on the SCAN tab (empty state). */
+  onScanChildQr: () => void;
+}) {
   const {
+    isChildPaired,
     dailyLimitMins,
     theme,
     hudLabelText,
@@ -27,16 +36,18 @@ export function SummarySection({ ctx }: { ctx: ParentDashboardCtx }) {
   const [showDailyDetail, setShowDailyDetail] = useState(false);
   const type = makeType(useAppTheme());
 
-  const doneCount = analytics ? analytics.quests_verified : verified.length;
-  const totalCount = analytics ? analytics.quests_total : quests.length;
-  const completionPct = Math.round((analytics ? analytics.completion_rate : homeworkRate) * 100);
-  const avgGaming = analytics ? analytics.avg_daily_playtime_mins : null;
+  const doneCount = isChildPaired ? (analytics ? analytics.quests_verified : verified.length) : 0;
+  const totalCount = isChildPaired ? (analytics ? analytics.quests_total : quests.length) : 0;
+  const completionPct = isChildPaired ? Math.round((analytics ? analytics.completion_rate : homeworkRate) * 100) : 0;
+  const avgGaming = isChildPaired && analytics ? analytics.avg_daily_playtime_mins : null;
   const isDayOvertime = (d: { playtime_mins: number; overtime_alerts: number }) =>
     d.playtime_mins > dailyLimitMins || d.overtime_alerts > 0;
-  const overtimeAlerts = analytics ? analytics.days.filter(isDayOvertime).length : 0;
-  const disciplinePct = disciplineScore !== null ? Math.round(disciplineScore * 100) : null;
+  const overtimeAlerts = isChildPaired && analytics ? analytics.days.filter(isDayOvertime).length : 0;
+  const disciplinePct = isChildPaired && disciplineScore !== null ? Math.round(disciplineScore * 100) : null;
 
-  const insightText = analytics
+  const insightText = !isChildPaired
+    ? 'Pair with a child via QR to see their quest completion and playtime trends here.'
+    : analytics
     ? overtimeAlerts > 0
       ? `Last ${analyticsRange} days: ${completionPct}% quests done, avg ${avgGaming}m/day gaming with ${overtimeAlerts} overtime alert${overtimeAlerts === 1 ? '' : 's'}.`
       : `Last ${analyticsRange} days: ${completionPct}% quests done, avg ${avgGaming}m/day gaming (within ${dailyLimitMins}m limit) — great balance!`
@@ -82,11 +93,11 @@ export function SummarySection({ ctx }: { ctx: ParentDashboardCtx }) {
       </View>
 
       {/* 1. One-sentence takeaway */}
-      <PixelSlot style={{ borderColor: overtimeAlerts > 0 ? theme.danger : theme.success }}>
+      <PixelSlot style={{ borderColor: isChildPaired && overtimeAlerts > 0 ? theme.danger : theme.success }}>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <PixelIcon name={overtimeAlerts > 0 ? 'cross' : 'check'} size={13} style={{ marginRight: 5 }} />
-          <Text style={[hudLabelText, { color: overtimeAlerts > 0 ? theme.danger : theme.successText }]}>
-            {overtimeAlerts > 0 ? 'NEEDS ATTENTION' : 'ON TRACK'}
+          <PixelIcon name={!isChildPaired ? 'pixel_monster' : overtimeAlerts > 0 ? 'cross' : 'check'} size={13} style={{ marginRight: 5 }} />
+          <Text style={[hudLabelText, { color: !isChildPaired ? theme.textMuted : overtimeAlerts > 0 ? theme.danger : theme.successText }]}>
+            {!isChildPaired ? 'NO CHILD PAIRED' : overtimeAlerts > 0 ? 'NEEDS ATTENTION' : 'ON TRACK'}
           </Text>
         </View>
         <Text style={[captionText, { color: theme.textPrimary, marginTop: 4 }]}>{insightText}</Text>
@@ -100,9 +111,9 @@ export function SummarySection({ ctx }: { ctx: ParentDashboardCtx }) {
             <Text style={hudLabelText}>QUESTS DONE</Text>
           </View>
           <Text style={[hudValueText, { color: theme.successText, marginTop: 2 }]}>
-            {doneCount}/{totalCount}
+            {isChildPaired ? `${doneCount}/${totalCount}` : '—'}
           </Text>
-          <Text style={captionText}>{completionPct}% completed</Text>
+          <Text style={captionText}>{isChildPaired ? `${completionPct}% completed` : 'No data yet'}</Text>
         </PixelSlot>
         <PixelSlot style={{ flex: 1, marginBottom: 0 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -137,9 +148,9 @@ export function SummarySection({ ctx }: { ctx: ParentDashboardCtx }) {
               { color: overtimeAlerts > 0 ? theme.danger : theme.successText, marginTop: 2 },
             ]}
           >
-            {analytics ? overtimeAlerts : '—'}
+            {isChildPaired ? (analytics ? overtimeAlerts : '—') : '—'}
           </Text>
-          <Text style={captionText}>{overtimeAlerts > 0 ? 'Days over limit' : 'All clear'}</Text>
+          <Text style={captionText}>{!isChildPaired ? 'No data yet' : overtimeAlerts > 0 ? 'Days over limit' : 'All clear'}</Text>
         </PixelSlot>
         <PixelSlot style={{ flex: 1, marginBottom: 0 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -151,7 +162,7 @@ export function SummarySection({ ctx }: { ctx: ParentDashboardCtx }) {
           </Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
             <PixelCoin size={13} style={{ marginRight: 4 }} />
-            <Text style={[captionText, { color: theme.goldText }]}>{coins} coins</Text>
+            <Text style={[captionText, { color: theme.goldText }]}>{isChildPaired ? `${coins} coins` : '— coins'}</Text>
           </View>
         </PixelSlot>
       </View>
@@ -160,13 +171,28 @@ export function SummarySection({ ctx }: { ctx: ParentDashboardCtx }) {
       <PixelSlot>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
           <Text style={hudLabelText}>HOMEWORK COMPLETION</Text>
-          <Text style={[hudLabelText, { color: theme.successText }]}>{completionPct}%</Text>
+          <Text style={[hudLabelText, { color: theme.successText }]}>{isChildPaired ? `${completionPct}%` : '—'}</Text>
         </View>
         <PixelProgressBar value={doneCount} max={Math.max(totalCount, 1)} color={theme.success} />
       </PixelSlot>
 
-      {/* 3. Daily playtime chart + collapsible daily breakdown */}
-      {analytics ? (
+      {/* Pair prompt — no child means no chart, no sample numbers. */}
+      {!isChildPaired ? (
+        <PixelSlot style={{ marginBottom: 0, alignItems: 'center' }}>
+          <IconQrScan size={22} color={theme.primary} />
+          <Text style={[hudLabelText, { marginTop: 6 }]}>PAIR A CHILD TO UNLOCK TRENDS</Text>
+          <Text style={[captionText, { color: theme.textSecondary, textAlign: 'center', marginTop: 4, marginBottom: theme.spacing.xs }]}>
+            Daily playtime charts and quest trends appear once your child is paired via QR.
+          </Text>
+          <HudButton
+            label="SCAN CHILD QR"
+            variant="primary"
+            onPress={onScanChildQr}
+            icon={<IconQrScan size={18} color={theme.primaryInk} />}
+            style={{ marginBottom: 0 }}
+          />
+        </PixelSlot>
+      ) : analytics ? (
         <PixelSlot style={{ marginBottom: 0 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
             <PixelIcon name="timer" size={12} style={{ marginRight: 4 }} />

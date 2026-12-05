@@ -7,8 +7,8 @@ import { useNotice } from '../../components/PixelNoticeModal';
 import { AvatarGender } from '../../constants/avatarSkins';
 import { getLevel, totalXpFromQuests } from '../../services/questRules';
 import { ExpertArticle, Quest, Redemption, RewardRequest, RewardRule } from '../../types/database';
-import { activeRewardRules, addRewardRule, deactivateRewardRule, loadAppData, reviewRewardRequest, syncFromSupabase, updateProfile, updateRewardRule } from '../../services/storageService';
-import { AnalyticsSummary, fetchParentAnalytics } from '../../services/analyticsService';
+import { activeRewardRules, addRewardRule, deactivateRewardRule, getChildData, loadAppData, reviewRewardRequest, saveChildData, syncFromSupabase, updateProfile, updateRewardRule } from '../../services/storageService';
+import { AnalyticsSummary, buildLocalAnalytics, fetchParentAnalytics } from '../../services/analyticsService';
 import { getTodayGameLogs, getTodayGameMinutes, hasUsagePermission, isNativeMonitorAvailable } from '../../native/androidMonitor';
 
 export type AnalyticsRange = 7 | 30;
@@ -31,22 +31,28 @@ export function useParentDashboard({
   activeSection = 'dashboard',
   onLogOut,
   onParentPinChange,
+  selectedChildId = null,
+  isChildPaired = false,
 }: {
   dailyLimitMins: number;
   childName?: string;
   activeSection?: ParentSection;
   onLogOut?: () => void;
   onParentPinChange?: (pin: string) => void;
+  /** Active child in the header switcher; null = no child selected yet. */
+  selectedChildId?: string | null;
+  /** False until the parent pairs their first child (gates empty states). */
+  isChildPaired?: boolean;
 }) {
   const theme = useAppTheme();
   const { notice, noticeElement } = useNotice();
   const { hudTitleText, hudLabelText, hudValueText, bodyText, captionText } = usePixelStyles();
-  const [quests, setQuests] = useState<Quest[]>([]);
   const [articles, setArticles] = useState<ExpertArticle[]>([]);
   const [rewards, setRewards] = useState<RewardRule[]>([]);
   const [rewardRequests, setRewardRequests] = useState<RewardRequest[]>([]);
   const [redemptions, setRedemptions] = useState<Redemption[]>([]);
   const [coins, setCoins] = useState(0);
+  const [activeDailyLimitMins, setActiveDailyLimitMins] = useState(dailyLimitMins);
   const [profileChildName, setProfileChildName] = useState(childName);
   const [childStreak, setChildStreak] = useState(0);
   const [childAvatarGender, setChildAvatarGender] = useState<AvatarGender>('boy');
@@ -73,13 +79,38 @@ export function useParentDashboard({
   const [selectedQuest, setSelectedQuest] = useState<Quest | null>(null);
   const [proofLoadError, setProofLoadError] = useState(false);
   const [selectedArticle, setSelectedArticle] = useState<ExpertArticle | null>(null);
+  const [quests, setQuests] = useState<Quest[]>([]);
 
   const refresh = useCallback(async () => {
     // Pull live state from Supabase first (no-op when offline) so Parent Mode
     // reflects Child Mode changes from this or another device.
     const data = await syncFromSupabase();
-    setQuests(data.quests);
     setArticles(data.articles);
+
+    // Per-child data: the primary child mirrors the live AppData snapshot;
+    // other paired children read their own isolated record.
+    if (selectedChildId && selectedChildId !== data.profile.id) {
+      const child = await getChildData(selectedChildId);
+      setActiveDailyLimitMins(child.dailyLimitMins ?? 60);
+      setQuests(child.quests);
+      setRewards(activeRewardRules(child.rewards));
+      setRewardRequests(child.rewardRequests);
+      setRedemptions(child.redemptions);
+      setCoins(child.stats.coins);
+      setProfileChildName(child.childId);
+      setChildStreak(child.stats.streakDays);
+      setChildXpBonus(child.stats.xpBonus);
+      // Non-primary children have no device-local game monitor — zeros, not guesses.
+      setGameMinutes(0);
+      setGameLogs([]);
+      setNeedsUsagePermission(false);
+      setAnalytics(buildLocalAnalytics(child.quests, child.redemptions, analyticsRange));
+      return;
+    }
+
+    const primaryLimit = data.profile.daily_game_limit_mins ?? dailyLimitMins;
+    setActiveDailyLimitMins(primaryLimit);
+    setQuests(data.quests);
     setRewards(activeRewardRules(data.rewards));
     setRewardRequests(data.rewardRequests ?? []);
     setRedemptions(data.redemptions ?? []);
@@ -89,13 +120,13 @@ export function useParentDashboard({
     setChildAvatarGender(data.profile.avatar_gender ?? 'boy');
     setChildEquippedOutfit(data.profile.equipped_outfit ?? 'default');
     setChildXpBonus(data.profile.xp_bonus ?? 0);
-    setGameMinutes(await getTodayGameMinutes(dailyLimitMins));
-    setGameLogs(await getTodayGameLogs(dailyLimitMins));
+    setGameMinutes(await getTodayGameMinutes(primaryLimit));
+    setGameLogs(await getTodayGameLogs(primaryLimit));
     setAnalytics(await fetchParentAnalytics(data.profile.id, 7));
     // Real Android builds: flag missing Usage Access so the monitor card can
     // prompt for it (mock platforms always report granted).
     setNeedsUsagePermission(isNativeMonitorAvailable() && !(await hasUsagePermission()));
-  }, [dailyLimitMins]);
+  }, [analyticsRange, dailyLimitMins, selectedChildId]);
 
   useEffect(() => {
     void Promise.resolve().then(refresh);
@@ -110,13 +141,18 @@ export function useParentDashboard({
     // Re-query when the user toggles 7-day / 30-day.
     let cancelled = false;
     loadAppData().then(async (data) => {
+      if (selectedChildId && selectedChildId !== data.profile.id) {
+        const child = await getChildData(selectedChildId);
+        if (!cancelled) setAnalytics(buildLocalAnalytics(child.quests, child.redemptions, analyticsRange));
+        return;
+      }
       const summary = await fetchParentAnalytics(data.profile.id, analyticsRange);
       if (!cancelled) setAnalytics(summary);
     });
     return () => {
       cancelled = true;
     };
-  }, [analyticsRange]);
+  }, [analyticsRange, selectedChildId]);
 
   const pullToRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -127,9 +163,9 @@ export function useParentDashboard({
     }
   }, [refresh]);
 
-  const overtime = gameMinutes > dailyLimitMins;
+  const overtime = gameMinutes > activeDailyLimitMins;
   // Usage bar spans max(used, limit); the gold notch marks where the limit falls.
-  const limitNotchPct = Math.min(100, (dailyLimitMins / Math.max(gameMinutes, dailyLimitMins, 1)) * 100);
+  const limitNotchPct = Math.min(100, (activeDailyLimitMins / Math.max(gameMinutes, activeDailyLimitMins, 1)) * 100);
   const verified = quests.filter((q) => q.status === 'verified');
   const homeworkRate = quests.length ? verified.length / quests.length : 0;
   // Discipline from the SELECTED RANGE's analytics, not today's local tally:
@@ -141,7 +177,7 @@ export function useParentDashboard({
           1,
           1 -
             (analytics.days.filter((d) => d.overtime_alerts > 0).length / Math.max(analytics.days.length, 1)) * 0.5 -
-            (Math.max(0, analytics.avg_daily_playtime_mins - dailyLimitMins) / Math.max(dailyLimitMins, 1)) * 0.5,
+            (Math.max(0, analytics.avg_daily_playtime_mins - activeDailyLimitMins) / Math.max(activeDailyLimitMins, 1)) * 0.5,
         ),
       )
     : null;
@@ -229,8 +265,30 @@ export function useParentDashboard({
 
   const childLevel = getLevel(totalXpFromQuests(quests, childXpBonus)).level;
 
+  // Save any unsaved per-child draft as the "sc" record for non-primary children.
+  useEffect(() => {
+    if (!selectedChildId || !isChildPaired) return;
+    let cancelled = false;
+    void loadAppData().then((data) => {
+      if (cancelled || selectedChildId === data.profile.id) return;
+      void saveChildData({
+        childId: selectedChildId,
+        updatedAt: new Date().toISOString(),
+        stats: { level: childLevel, coins, streakDays: childStreak, xpBonus: childXpBonus },
+        quests,
+        rewards,
+        rewardRequests,
+        redemptions,
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [childLevel, childStreak, childXpBonus, coins, isChildPaired, quests, redemptions, rewardRequests, rewards, selectedChildId]);
+
   return {
-    dailyLimitMins,
+    dailyLimitMins: activeDailyLimitMins,
+    setActiveDailyLimitMins,
     childName: profileChildName,
     activeSection,
     onLogOut,
@@ -242,6 +300,8 @@ export function useParentDashboard({
     hudValueText,
     bodyText,
     captionText,
+    selectedChildId,
+    isChildPaired,
     quests,
     setQuests,
     articles,

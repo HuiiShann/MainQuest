@@ -1,7 +1,21 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Image, Modal, Pressable, RefreshControl, ScrollView, ScrollViewInstance, Text, TextInput, View } from 'react-native';
 import { PixelCoin } from '../components/PixelCoin';
-import { PixelButton, PixelCard, PixelIcon, PixelSlot } from '../components/PixelCard';
+import { HudButton, PixelButton, PixelCard, PixelIcon, PixelSlot } from '../components/PixelCard';
+import { QrPairingModal } from '../components/QrPairingModal';
+import { IconQrScan } from '../components/IconQrScan';
+import { PixelConfirmModal } from '../components/PixelConfirmModal';
+import { readableInk } from '../theme/hudTheme';
+import {
+  PairedChildLink,
+  getChildData,
+  getOrCreateAccountId,
+  getPairedChildrenForParent,
+  loadRememberedUser,
+  saveAccountRecord,
+  saveRememberedUser,
+  unpairChildFromParent,
+} from '../services/storageService';
 
 import { RESEARCH_DETAILS } from '../data/expertResearch';
 import { ParentSection, slotInputStyle, useParentDashboard } from './parent/useParentDashboard';
@@ -26,10 +40,117 @@ export function ParentDashboardScreen(props: {
   activeThemeId?: string;
   onThemeChange?: (id: string) => void;
   onParentPinChange?: (pin: string) => void;
+  /** Active child in the App header switcher; null = no child selected yet. */
+  selectedChildId?: string | null;
+  /** App-level pairing list sync — keeps the header pills in step with this screen. */
+  onPairedChildrenChange?: (children: PairedChildLink[]) => void;
 }) {
-  const ctx = useParentDashboard(props);
+  const { selectedChildId: liftedChildId, onPairedChildrenChange } = props;
   const [showChangePinView, setShowChangePinView] = useState(false);
-  const { dailyLimitMins, childName, activeSection, onLogOut, theme, noticeElement, hudTitleText, hudLabelText, bodyText, captionText, refreshing, scrollRef, selectedQuest, setSelectedQuest, proofLoadError, setProofLoadError, selectedArticle, setSelectedArticle, pullToRefresh, openArticleUrl, currentPinInput, setCurrentPinInput, pinInput, setPinInput, saveParentPin } = ctx;
+  const [qrVisible, setQrVisible] = useState(false);
+  /** Which tab QrPairingModal opens on — empty states jump straight to SCAN. */
+  const [qrInitialTab, setQrInitialTab] = useState<'my_qr' | 'scan'>('my_qr');
+  const [parentId, setParentId] = useState('parent-local');
+  const [parentDisplayName, setParentDisplayName] = useState('Parent');
+  const [pairedChildren, setPairedChildren] = useState<PairedChildLink[]>([]);
+  const [selectedChildId, setSelectedChildId] = useState<string | null>(liftedChildId ?? null);
+
+  // The App header switcher owns the selection whenever it passes one down;
+  // a null lifted value keeps whatever this screen last had (standalone use).
+  const activeChildId = liftedChildId !== undefined ? liftedChildId : selectedChildId;
+
+  const isChildPaired = activeChildId !== null;
+
+  const openQrModal = useCallback((tab: 'my_qr' | 'scan') => {
+    setQrInitialTab(tab);
+    setQrVisible(true);
+  }, []);
+
+  const ctx = useParentDashboard({ ...props, selectedChildId: activeChildId, isChildPaired });
+  const { activeSection, onLogOut, theme, notice, noticeElement, hudTitleText, hudLabelText, bodyText, captionText, refreshing, scrollRef, selectedQuest, setSelectedQuest, proofLoadError, setProofLoadError, selectedArticle, setSelectedArticle, pullToRefresh, openArticleUrl, currentPinInput, setCurrentPinInput, pinInput, setPinInput, saveParentPin } = ctx;
+  const [editingParentName, setEditingParentName] = useState(false);
+  const [parentNameDraft, setParentNameDraft] = useState('');
+
+  const saveParentName = useCallback(async () => {
+    const clean = parentNameDraft.trim();
+    if (!clean) {
+      notice('INVALID NAME', 'Enter your parent name.', 'error');
+      return;
+    }
+    setParentDisplayName(clean);
+    const remembered = await loadRememberedUser();
+    if (remembered && remembered.role === 'parent') {
+      const updated = { ...remembered, name: clean, updatedAt: new Date().toISOString() };
+      await saveRememberedUser(updated);
+      await saveAccountRecord(updated);
+    }
+    setEditingParentName(false);
+    notice('NAME UPDATED', `Parent name is now "${clean}".`, 'success');
+  }, [notice, parentNameDraft]);
+
+  const refreshPairing = useCallback(async () => {
+    const id = await getOrCreateAccountId('parent');
+    setParentId(id);
+    const remembered = await loadRememberedUser();
+    if (remembered && remembered.role === 'parent' && remembered.name) {
+      setParentDisplayName(remembered.name);
+    }
+    const list = await getPairedChildrenForParent(id);
+    setPairedChildren(list);
+    onPairedChildrenChange?.(list);
+    setSelectedChildId((prev) => {
+      if (prev && list.some((c) => c.childId === prev)) return prev;
+      const lifted = liftedChildId ?? null;
+      if (lifted && list.some((c) => c.childId === lifted)) return lifted;
+      return list[0]?.childId ?? null;
+    });
+  }, [liftedChildId, onPairedChildrenChange]);
+
+  /** Child pending the UNPAIR confirmation dialog. */
+  const [confirmingUnpair, setConfirmingUnpair] = useState<PairedChildLink | null>(null);
+  /** Child whose daily-limit edit sub-page is open (settings only). */
+  const [editingLimitChild, setEditingLimitChild] = useState<PairedChildLink | null>(null);
+  /** Per-child daily limits for the PAIRED CHILDREN pills, keyed by childId. */
+  const [childLimits, setChildLimits] = useState<Record<string, number>>({});
+
+  // Load each paired child's own daily limit (primary child = profile value,
+  // others = their isolated record, default 60).
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      if (pairedChildren.length === 0) {
+        setChildLimits({});
+        return;
+      }
+      const entries = await Promise.all(
+        pairedChildren.map(async (child) => {
+          const data = await getChildData(child.childId);
+          return [child.childId, data.dailyLimitMins ?? 60] as const;
+        }),
+      );
+      if (!cancelled) setChildLimits(Object.fromEntries(entries));
+    };
+    void Promise.resolve().then(load);
+    return () => {
+      cancelled = true;
+    };
+  }, [pairedChildren]);
+
+  const unpairChild = useCallback(
+    async (child: PairedChildLink) => {
+      const ok = await unpairChildFromParent(parentId, child.childId);
+      if (!ok) return;
+      if (activeChildId === child.childId) setSelectedChildId(null);
+      await refreshPairing();
+      notice('CHILD UNPAIRED', `${child.nickname} was removed from this parent account.`, 'info');
+    },
+    [activeChildId, notice, parentId, refreshPairing],
+  );
+
+  useEffect(() => {
+    void Promise.resolve().then(refreshPairing);
+  }, [refreshPairing]);
+
   return (
     <ScrollView
       ref={(r: ScrollViewInstance | null) => {
@@ -40,10 +161,10 @@ export function ParentDashboardScreen(props: {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={pullToRefresh} tintColor={theme.primary} />}
     >
       {/* Today's monitor */}
-      {activeSection === 'dashboard' ? <MonitorSection ctx={ctx} /> : null}
+      {activeSection === 'dashboard' ? <MonitorSection ctx={ctx} onScanChildQr={() => openQrModal('scan')} /> : null}
 
       {/* Weekly & monthly summary */}
-      {activeSection === 'summary' ? <SummarySection ctx={ctx} /> : null}
+      {activeSection === 'summary' ? <SummarySection ctx={ctx} onScanChildQr={() => openQrModal('scan')} /> : null}
 
       {/* Custom reward rules */}
       {activeSection === 'reward' ? <RewardsSection ctx={ctx} /> : null}
@@ -55,7 +176,34 @@ export function ParentDashboardScreen(props: {
 
       {/* Settings */}
       {activeSection === 'settings' ? (
-        showChangePinView ? (
+        editingLimitChild ? (
+          <PixelCard title={`DAILY GAME LIMIT · ${editingLimitChild.nickname.toUpperCase()}`} badge="PER CHILD" badgeColor={theme.gold}>
+            <Pressable
+              onPress={() => setEditingLimitChild(null)}
+              accessibilityRole="button"
+              style={{ marginBottom: theme.spacing.sm, alignSelf: 'flex-start', paddingVertical: 4 }}
+            >
+              <Text style={[hudLabelText, { color: theme.primary }]}>◂ BACK TO SETTINGS</Text>
+            </Pressable>
+            <DailyLimitControl
+              dailyLimitMins={childLimits[editingLimitChild.childId] ?? 60}
+              childId={editingLimitChild.childId}
+              childNickname={editingLimitChild.nickname}
+              onChange={(mins) => {
+                // Refresh the pill on their PAIRED CHILDREN row immediately.
+                setChildLimits((prev) => ({ ...prev, [editingLimitChild.childId]: mins }));
+                // Keep the app-level limit (Child Mode timer) in step for the
+                // primary child; other children own an isolated record.
+                if (editingLimitChild.childId === activeChildId) {
+                  ctx.setActiveDailyLimitMins(mins);
+                  props.onDailyLimitChange?.(mins);
+                }
+                notice('LIMIT SAVED', `${editingLimitChild.nickname}'s daily game limit is now ${mins} min.`, 'success');
+                setEditingLimitChild(null);
+              }}
+            />
+          </PixelCard>
+        ) : showChangePinView ? (
           <PixelCard title="CHANGE PARENT PIN" badge="SECURITY" badgeColor={theme.primary}>
             <Pressable
               onPress={() => {
@@ -107,10 +255,187 @@ export function ParentDashboardScreen(props: {
         ) : (
           <PixelCard title="PARENT SETTINGS" badge="APP" badgeColor={theme.enchanted}>
             <PixelSlot>
-              <Text style={hudLabelText}>MANAGED CHILD PROFILE</Text>
-              <Text style={bodyText}>{displayName(childName)}</Text>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={hudLabelText}>PARENT PROFILE</Text>
+                  {!editingParentName ? (
+                    <Text style={bodyText}>{displayName(parentDisplayName)}</Text>
+                  ) : null}
+                </View>
+                {!editingParentName ? (
+                  <Pressable
+                    onPress={() => {
+                      setParentNameDraft(parentDisplayName);
+                      setEditingParentName(true);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Edit parent name"
+                    style={{
+                      backgroundColor: theme.diamond,
+                      paddingHorizontal: 10,
+                      paddingVertical: 4,
+                      borderWidth: 1,
+                      borderColor: theme.diamondDeep,
+                    }}
+                  >
+                    <Text style={[hudLabelText, { color: readableInk(theme.diamond), fontSize: 10 }]}>
+                      EDIT
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+              {editingParentName ? (
+                <View style={{ marginTop: theme.spacing.xs }}>
+                  <TextInput
+                    value={parentNameDraft}
+                    onChangeText={setParentNameDraft}
+                    placeholder="Enter parent name"
+                    placeholderTextColor={theme.textMuted}
+                    autoCapitalize="words"
+                    style={[bodyText, slotInputStyle(theme), { marginBottom: theme.spacing.xs }]}
+                  />
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    <View style={{ flex: 1 }}>
+                      <HudButton
+                        label="SAVE"
+                        variant="verify"
+                        onPress={() => void saveParentName()}
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <HudButton
+                        label="CANCEL"
+                        variant="secondary"
+                        onPress={() => setEditingParentName(false)}
+                      />
+                    </View>
+                  </View>
+                </View>
+              ) : null}
             </PixelSlot>
-            <DailyLimitControl dailyLimitMins={dailyLimitMins} onChange={props.onDailyLimitChange} />
+            <PixelSlot>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                <Text style={hudLabelText}>PAIRED CHILDREN ({pairedChildren.length})</Text>
+                <Pressable
+                  onPress={() => openQrModal('my_qr')}
+                  accessibilityRole="button"
+                  accessibilityLabel="Show or scan pairing QR code"
+                  style={{
+                    backgroundColor: theme.slotSurface,
+                    paddingHorizontal: 8,
+                    paddingVertical: 6,
+                    borderWidth: 1,
+                    borderColor: theme.outline,
+                  }}
+                >
+                  <IconQrScan size={18} color={theme.primary} />
+                </Pressable>
+              </View>
+              {pairedChildren.length === 0 ? (
+                <Text style={[captionText, { color: theme.textMuted, marginTop: 4 }]}>
+                  No children paired yet — tap the QR icon to scan your child&apos;s QR or show yours.
+                </Text>
+              ) : (
+                pairedChildren.map((child) => {
+                  const isActive = child.childId === activeChildId;
+                  return (
+                    <Pressable
+                      key={child.childId}
+                      onPress={() => setSelectedChildId(child.childId)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Select child ${child.nickname}`}
+                      accessibilityState={{ selected: isActive }}
+                      style={{
+                        marginTop: 8,
+                        padding: 10,
+                        backgroundColor: theme.canvas,
+                        borderWidth: isActive ? 2 : 1,
+                        borderColor: isActive ? theme.diamond : theme.outline,
+                      }}
+                    >
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <Text style={[hudTitleText, { fontSize: theme.typography.body, color: theme.textPrimary, flex: 1 }]} numberOfLines={1}>
+                          {child.nickname}
+                        </Text>
+                        <View
+                          style={{
+                            // Green ACTIVE / neutral LINKED so both stay clearly
+                            // distinct from the redstone UNPAIR button (the
+                            // Pink theme's diamond and danger are near-twins).
+                            backgroundColor: isActive ? theme.success : theme.slotSurface,
+                            paddingHorizontal: 7,
+                            paddingVertical: 2,
+                            marginLeft: theme.spacing.xs,
+                            borderWidth: 1,
+                            borderColor: isActive ? theme.successEdge : theme.outline,
+                          }}
+                        >
+                          <Text
+                            style={[
+                              hudLabelText,
+                              {
+                                color: isActive
+                                  ? readableInk(theme.success)
+                                  : theme.textSecondary,
+                                fontSize: 10,
+                              },
+                            ]}
+                          >
+                            {isActive ? 'ACTIVE' : 'LINKED'}
+                          </Text>
+                        </View>
+                      </View>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
+                        <Text style={[captionText, { color: theme.textSecondary, flex: 1, marginRight: theme.spacing.xs }]}>
+                          Lv {child.level} · {child.coins} coins · {child.streakDays}d streak
+                        </Text>
+                        {/* This child's daily game limit — tap to edit on its own sub-page. */}
+                        <Pressable
+                          onPress={(e) => {
+                            e.stopPropagation?.();
+                            setEditingLimitChild(child);
+                          }}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Edit daily game limit for ${child.nickname}`}
+                          style={{
+                            backgroundColor: theme.slotSurface,
+                            paddingHorizontal: 8,
+                            paddingVertical: 4,
+                            borderWidth: 1,
+                            borderColor: theme.outline,
+                            marginLeft: theme.spacing.xs,
+                          }}
+                        >
+                          <Text style={[hudLabelText, { color: theme.primary, fontSize: 10 }]}>
+                            {childLimits[child.childId] ?? 60} MIN/DAY ▸
+                          </Text>
+                        </Pressable>
+                        <Pressable
+                          onPress={(e) => {
+                            e.stopPropagation?.();
+                            setConfirmingUnpair(child);
+                          }}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Unpair ${child.nickname}`}
+                          style={{
+                            backgroundColor: theme.danger,
+                            paddingHorizontal: 10,
+                            paddingVertical: 4,
+                            borderWidth: 1,
+                            borderColor: theme.dangerEdge,
+                            marginLeft: theme.spacing.xs,
+                          }}
+                        >
+                          <Text style={[hudLabelText, { color: readableInk(theme.danger), fontSize: 10 }]}>
+                            UNPAIR
+                          </Text>
+                        </Pressable>
+                      </View>
+                    </Pressable>
+                  );
+                })
+              )}
+            </PixelSlot>
             <PixelSlot>
               <Text style={hudLabelText}>PARENT PIN</Text>
               <Text style={[captionText, { color: theme.textMuted, marginTop: 2, marginBottom: theme.spacing.xs }]}>
@@ -396,6 +721,33 @@ export function ParentDashboardScreen(props: {
           {selectedArticle !== null ? noticeElement : null}
         </View>
       </Modal>
+      {/* Unpair confirmation — CONFIRM removes the pairing, CANCEL keeps it. */}
+      <PixelConfirmModal
+        visible={confirmingUnpair !== null}
+        title="UNPAIR CHILD?"
+        message={`Remove ${confirmingUnpair?.nickname ?? ''} from your paired children?`}
+        confirmLabel="CONFIRM"
+        cancelLabel="CANCEL"
+        destructive
+        onConfirm={() => {
+          const target = confirmingUnpair;
+          setConfirmingUnpair(null);
+          if (target) void unpairChild(target);
+        }}
+        onCancel={() => setConfirmingUnpair(null)}
+      />
+      <QrPairingModal
+        visible={qrVisible}
+        role="parent"
+        accountId={parentId}
+        displayName={parentDisplayName}
+        initialTab={qrInitialTab}
+        onClose={() => setQrVisible(false)}
+        onPaired={(pairedChildName) => {
+          void refreshPairing();
+          notice('CHILD PAIRED!', `Paired with ${pairedChildName}.`, 'success');
+        }}
+      />
       {selectedArticle !== null ? null : noticeElement}
     </ScrollView>
   );

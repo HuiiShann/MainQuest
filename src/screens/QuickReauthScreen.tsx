@@ -48,13 +48,8 @@ export function QuickReauthScreen({
           <PixelSlot>
             <View style={{ alignItems: 'center', paddingVertical: theme.spacing.sm }}>
               <Text style={[hudValueText, { color: theme.goldText, fontSize: 22 }]}>
-                Hi, {rememberedUser.name}
+                Hi, {rememberedUser.childNickname || rememberedUser.name}
               </Text>
-              {rememberedUser.childNickname ? (
-                <Text style={[captionText, { color: theme.textSecondary, marginTop: theme.spacing.xs }]}>
-                  @{rememberedUser.childNickname}
-                </Text>
-              ) : null}
               {rememberedUser.email ? (
                 <Text style={[captionText, { color: theme.textSecondary, marginTop: theme.spacing.xs }]}>
                   {rememberedUser.email}
@@ -67,7 +62,7 @@ export function QuickReauthScreen({
           </PixelSlot>
 
           <Text style={[hudTitleText, { textAlign: 'center', marginBottom: theme.spacing.sm }]}>
-            CONTINUE AS {rememberedUser.name.toUpperCase()}?
+            IS THIS YOUR ACCOUNT? CONTINUE AS {(rememberedUser.childNickname || rememberedUser.name).toUpperCase()}?
           </Text>
 
           <PixelButton

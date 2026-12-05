@@ -34,6 +34,12 @@
     "plugins": [
       "expo-web-browser",
       [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow MainQuest to use the camera to scan parent/child QR codes and homework."
+        }
+      ],
+      [
         "expo-audio",
         {
           "enableBackgroundPlayback": true,

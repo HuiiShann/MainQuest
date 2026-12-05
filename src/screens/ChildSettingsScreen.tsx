@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { usePixelStyles, PixelButton,
   PixelCard,
@@ -7,9 +7,17 @@ import { usePixelStyles, PixelButton,
 import { StudentAvatar, AvatarVariant } from '../components/StudentAvatar';
 import { AvatarConfig } from '../constants/avatarSkins';
 import { AvatarCustomizerModal } from '../components/AvatarCustomizerModal';
+import { QrPairingModal } from '../components/QrPairingModal';
+import { IconQrScan } from '../components/IconQrScan';
+import { IconEdit } from '../components/IconEdit';
 import { ThemePickerSlot } from '../components/ThemePickerSlot';
 import { useNotice } from '../components/PixelNoticeModal';
-import { renameChildNickname } from '../services/storageService';
+import {
+  PairedParentLink,
+  getOrCreateAccountId,
+  getPairedParentsForChild,
+  renameChildNickname,
+} from '../services/storageService';
 import { readableInk } from '../theme/hudTheme';
 import { useAppTheme } from '../theme/ThemeContext';
 import { displayName } from '../services/format';
@@ -35,9 +43,22 @@ export function ChildSettingsScreen({ childName, onLogOut, activeThemeId, onThem
   const { hudLabelText, hudValueText, bodyText, captionText } = usePixelStyles();
   const { notice, noticeElement } = useNotice();
   const [customizerVisible, setCustomizerVisible] = useState(false);
+  const [qrVisible, setQrVisible] = useState(false);
+  const [accountId, setAccountId] = useState('child-local');
+  const [pairedParents, setPairedParents] = useState<PairedParentLink[]>([]);
   const [editingNick, setEditingNick] = useState(false);
   const [nickDraft, setNickDraft] = useState(childName);
   const avatar = avatarConfig.variant;
+
+  const refreshPairing = useCallback(async () => {
+    const id = await getOrCreateAccountId('child');
+    setAccountId(id);
+    setPairedParents(await getPairedParentsForChild(id));
+  }, []);
+
+  useEffect(() => {
+    void Promise.resolve().then(refreshPairing);
+  }, [refreshPairing]);
 
   const avatarOptions: { variant: AvatarVariant; label: string }[] = [
     { variant: 'girl', label: 'GIRL' },
@@ -58,25 +79,25 @@ export function ChildSettingsScreen({ childName, onLogOut, activeThemeId, onThem
               ) : null}
             </View>
             {!editingNick ? (
-              <Pressable
-                onPress={() => {
-                  setNickDraft(childName);
-                  setEditingNick(true);
-                }}
-                accessibilityRole="button"
-                accessibilityLabel="Edit hero nickname"
-                style={{
-                  backgroundColor: theme.diamond,
-                  paddingHorizontal: 10,
-                  paddingVertical: 4,
-                  borderWidth: 1,
-                  borderColor: theme.diamondDeep,
-                }}
-              >
-                <Text style={[hudLabelText, { color: readableInk(theme.diamond), fontSize: 10 }]}>
-                  EDIT
-                </Text>
-              </Pressable>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Pressable
+                  onPress={() => {
+                    setNickDraft(childName);
+                    setEditingNick(true);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Edit hero nickname"
+                  style={{
+                    backgroundColor: theme.diamond,
+                    paddingHorizontal: 10,
+                    paddingVertical: 4,
+                    borderWidth: 1,
+                    borderColor: theme.diamondDeep,
+                  }}
+                >
+                  <IconEdit size={16} color={readableInk(theme.diamond)} />
+                </Pressable>
+              </View>
             ) : null}
           </View>
           {editingNick ? (
@@ -129,6 +150,45 @@ export function ChildSettingsScreen({ childName, onLogOut, activeThemeId, onThem
               </View>
             </View>
           ) : null}
+        </PixelSlot>
+        <PixelSlot>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <Text style={hudLabelText}>PAIRED PARENT STATUS</Text>
+            <Pressable
+              onPress={() => setQrVisible(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Show or scan pairing QR code"
+              style={{
+                backgroundColor: theme.slotSurface,
+                paddingHorizontal: 8,
+                paddingVertical: 4,
+                borderWidth: 1,
+                borderColor: theme.outline,
+              }}
+            >
+              <IconQrScan size={16} color={theme.primary} />
+            </Pressable>
+          </View>
+          {pairedParents.length === 0 ? (
+            <Text style={[captionText, { color: theme.textMuted, marginTop: 2 }]}>
+              Not paired yet — tap the QR icon to show your QR or scan your parent&apos;s QR.
+            </Text>
+          ) : (
+            pairedParents.map((p) => (
+              <View
+                key={p.parentId}
+                style={{
+                  flexDirection: 'row',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  marginTop: 4,
+                }}
+              >
+                <Text style={[bodyText, { color: theme.textPrimary }]}>{p.name}</Text>
+                <Text style={[hudLabelText, { color: theme.successText, fontSize: 10 }]}>LINKED</Text>
+              </View>
+            ))
+          )}
         </PixelSlot>
         <PixelSlot>
           <Text style={hudLabelText}>AVATAR</Text>
@@ -217,6 +277,17 @@ export function ChildSettingsScreen({ childName, onLogOut, activeThemeId, onThem
         </PixelSlot>
         <PixelButton label="Log out" onPress={onLogOut} color={theme.danger} />
       </PixelCard>
+      <QrPairingModal
+        visible={qrVisible}
+        role="child"
+        accountId={accountId}
+        displayName={childName}
+        onClose={() => setQrVisible(false)}
+        onPaired={(parentName) => {
+          void refreshPairing();
+          notice('PARENT PAIRED!', `Paired with ${parentName}.`, 'success');
+        }}
+      />
       {noticeElement}
     </ScrollView>
   );

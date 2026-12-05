@@ -5,6 +5,7 @@
  * can fall back to its local all-time computation.
  */
 
+import { Quest, Redemption } from '../types/database';
 import { DEMO_PROFILE_ID, getSupabaseClient, logSupabaseError } from './storageService';
 
 export interface DailyAnalytics {
@@ -88,6 +89,55 @@ export async function fetchParentAnalytics(
     logSupabaseError('analytics', err);
     return null;
   }
+}
+
+/**
+ * Local fallback summary for the last `days` days built straight from the
+ * child's quest and redemption lists — used when the cloud RPC is unavailable
+ * (offline mode) or for non-primary paired children who have no cloud rows.
+ * Quest totals are grouped by due/created date; playtime comes from the coins
+ * spent on playtime redemptions (10 coins = 1 minute by app convention is NOT
+ * used — we simply report 0 when there are no logs, so no fake numbers).
+ */
+export function buildLocalAnalytics(
+  quests: Quest[],
+  redemptions: Redemption[],
+  days: 7 | 30 = 7,
+): AnalyticsSummary {
+  const dayKeys: string[] = [];
+  for (let i = days - 1; i >= 0; i--) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    dayKeys.push(d.toISOString().slice(0, 10));
+  }
+  const questCountByDay = new Map<string, { total: number; verified: number }>();
+  for (const q of quests) {
+    const day = (q.due_date ?? q.created_at ?? '').slice(0, 10);
+    if (!day || !questCountByDay.has(day)) {
+      if (day) questCountByDay.set(day, { total: 0, verified: 0 });
+    }
+    const entry = day ? questCountByDay.get(day) : undefined;
+    if (entry) {
+      entry.total += 1;
+      if (q.status === 'verified') entry.verified += 1;
+    }
+  }
+  const rows = dayKeys.map((day) => {
+    const counts = questCountByDay.get(day) ?? { total: 0, verified: 0 };
+    return {
+      day,
+      quests_total: counts.total,
+      quests_verified: counts.verified,
+      completion_rate: counts.total ? counts.verified / counts.total : 0,
+      playtime_mins: 0,
+      overtime_alerts: 0,
+    };
+  });
+  const summary = summarize(rows);
+  // Redemptions are all-time context, not per-day buckets — expose nothing
+  // day-specific from them (keeps the chart honest with zeros).
+  void redemptions;
+  return summary;
 }
 
 /** Verify a parent PIN against the profile row via the verify_parent_pin RPC. */
