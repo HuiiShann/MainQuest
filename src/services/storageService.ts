@@ -940,6 +940,41 @@ export async function registerChildNickname(nickname: string, name: string, age:
   }
 }
 
+/** Rename the current child's nickname while enforcing uniqueness against other heroes. */
+export async function renameChildNickname(
+  oldNickname: string,
+  newNickname: string,
+): Promise<{ ok: true; nickname: string } | { ok: false; error: string }> {
+  const cleanNew = newNickname.trim();
+  const keyNew = cleanNew.toLowerCase();
+  const keyOld = oldNickname.trim().toLowerCase();
+  if (!cleanNew) {
+    return { ok: false, error: 'Enter a nickname.' };
+  }
+  const registry = await loadNicknameRegistry();
+  if (keyNew !== keyOld && registry[keyNew]) {
+    return { ok: false, error: 'This nickname is already used by another hero.' };
+  }
+  const existingEntry = registry[keyOld];
+  if (keyOld && existingEntry) {
+    delete registry[keyOld];
+    registry[keyNew] = existingEntry;
+  } else if (!registry[keyNew]) {
+    registry[keyNew] = { name: cleanNew, age: 10 };
+  }
+  try {
+    await AsyncStorage.setItem(USED_CHILD_NICKNAMES_KEY, JSON.stringify(registry));
+  } catch {
+    // storage unavailable
+  }
+  const remembered = await loadRememberedUser();
+  if (remembered && remembered.role === 'child') {
+    await saveRememberedUser({ ...remembered, childNickname: cleanNew });
+  }
+  await updateProfile({ child_name: cleanNew });
+  return { ok: true, nickname: cleanNew };
+}
+
 export type GoogleSignInResult =
   | { ok: true; user: RememberedUser; redirecting?: false }
   | { ok: true; redirecting: true }

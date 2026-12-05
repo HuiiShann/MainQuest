@@ -216,7 +216,7 @@ export function useParentDashboard({
     }
     const clean = pinInput.trim();
     if (!/^\d{4}$/.test(clean)) {
-      notice('INVALID NEW PIN', 'Enter a new 4-digit PIN (e.g. 2580).', 'error');
+      notice('INVALID NEW PIN', 'Enter a new 4-digit PIN (e.g. 1234).', 'error');
       return false;
     }
     await updateProfile({ parent_pin: clean });

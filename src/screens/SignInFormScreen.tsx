@@ -7,7 +7,7 @@ import { usePixelStyles, PixelButton,
 import { AppTheme } from '../theme/pixelDarkTheme';
 import { useAppTheme } from '../theme/ThemeContext';
 import { UserRole } from '../types/database';
-import { checkChildNickname, registerChildNickname, signInWithGoogleOAuth } from '../services/storageService';
+import { checkChildNickname, loadAppData, registerChildNickname, signInWithGoogleOAuth } from '../services/storageService';
 
 
 interface SignInFormScreenProps {
@@ -44,7 +44,7 @@ export function SignInFormScreen({ role, onBack, onSubmit }: SignInFormScreenPro
   const [age, setAge] = useState('');
   const [nickname, setNickname] = useState('');
   const [pin, setPin] = useState('');
-  const [childMode, setChildMode] = useState<'choose' | 'new' | 'existing'>('choose');
+  const [entryMode, setEntryMode] = useState<'choose' | 'new' | 'existing'>('choose');
   const [googleLoading, setGoogleLoading] = useState(false);
   const [statusError, setStatusError] = useState('');
 
@@ -66,7 +66,7 @@ export function SignInFormScreen({ role, onBack, onSubmit }: SignInFormScreenPro
         return;
       }
       if (!/^\d{4}$/.test(cleanPin)) {
-        notify('INVALID PIN', 'Set a 4-digit Parent PIN (e.g. 2580) before signing in.');
+        notify('INVALID PIN', 'Set a 4-digit Parent PIN (e.g. 1234) before signing in.');
         return;
       }
     }
@@ -108,7 +108,7 @@ export function SignInFormScreen({ role, onBack, onSubmit }: SignInFormScreenPro
         return;
       }
       const status = await checkChildNickname(trimmedNickname, trimmedName, parsedAge);
-      if (childMode === 'existing') {
+      if (entryMode === 'existing') {
         if (status === 'available') {
           notify('HERO NOT FOUND', 'No hero found with that nickname. Tap Back and choose New Hero.');
           return;
@@ -135,8 +135,15 @@ export function SignInFormScreen({ role, onBack, onSubmit }: SignInFormScreenPro
     }
     const cleanPin = pin.trim();
     if (!/^\d{4}$/.test(cleanPin)) {
-      notify('INVALID PIN', 'Set a 4-digit Parent PIN (e.g. 2580).');
+      notify('INVALID PIN', 'Enter a 4-digit Parent PIN (e.g. 1234).');
       return;
+    }
+    if (entryMode === 'existing') {
+      const data = await loadAppData();
+      if (cleanPin !== data.profile.parent_pin) {
+        notify('WRONG PIN', 'PIN does not match your saved Parent PIN.');
+        return;
+      }
     }
     onSubmit(trimmedName, '', 'local', {
       childNickname: trimmedNickname,
@@ -144,21 +151,27 @@ export function SignInFormScreen({ role, onBack, onSubmit }: SignInFormScreenPro
     });
   };
 
-  if (isChild && childMode === 'choose') {
+  if (entryMode === 'choose') {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: theme.canvas }}>
         <StatusBar style={theme.statusBar} />
         <ScrollView contentContainerStyle={{ padding: theme.spacing.md, flexGrow: 1, justifyContent: 'center' }}>
           <PixelCard
-            icon="pixel_monster"
-            title="CHILD SIGN-IN"
+            icon={isChild ? 'pixel_monster' : 'shield'}
+            title={isChild ? 'CHILD SIGN-IN' : 'PARENT SIGN-IN'}
             badge="SELECT"
-            badgeColor={theme.emerald}
+            badgeColor={isChild ? theme.emerald : theme.enchanted}
           >
             <PixelSlot>
-              <Text style={hudLabelText}>ARE YOU A NEW HERO OR AN EXISTING HERO?</Text>
+              <Text style={hudLabelText}>
+                {isChild
+                  ? 'ARE YOU A NEW HERO OR AN EXISTING HERO?'
+                  : 'ARE YOU A NEW PARENT OR AN EXISTING PARENT?'}
+              </Text>
               <Text style={[captionText, { color: theme.textSecondary, marginTop: 4 }]}>
-                New heroes create a unique nickname. Existing heroes can sign back in with their saved name, age, and nickname.
+                {isChild
+                  ? 'New heroes create a unique nickname. Existing heroes can sign back in with their saved name, age, and nickname.'
+                  : "New parents pair with their child's nickname and set a 4-digit PIN. Existing parents sign back in with their PIN."}
               </Text>
             </PixelSlot>
 
@@ -169,20 +182,20 @@ export function SignInFormScreen({ role, onBack, onSubmit }: SignInFormScreenPro
             ) : null}
 
             <PixelButton
-              icon="sword"
-              label="NEW HERO"
+              icon={isChild ? 'sword' : 'shield'}
+              label={isChild ? 'NEW HERO' : 'NEW PARENT'}
               onPress={() => {
                 setStatusError('');
-                setChildMode('new');
+                setEntryMode('new');
               }}
-              color={theme.emerald}
+              color={isChild ? theme.emerald : theme.enchanted}
             />
             <PixelButton
               icon="check"
-              label="EXISTING HERO"
+              label={isChild ? 'EXISTING HERO' : 'EXISTING PARENT'}
               onPress={() => {
                 setStatusError('');
-                setChildMode('existing');
+                setEntryMode('existing');
               }}
               color={theme.diamond}
             />
@@ -212,16 +225,32 @@ export function SignInFormScreen({ role, onBack, onSubmit }: SignInFormScreenPro
       <ScrollView contentContainerStyle={{ padding: theme.spacing.md, flexGrow: 1, justifyContent: 'center' }}>
         <PixelCard
           icon={isChild ? 'pixel_monster' : 'shield'} title={isChild ? 'CHILD SIGN-IN' : 'PARENT SIGN-IN'}
-          badge={isChild ? (childMode === 'existing' ? 'EXISTING HERO' : 'NEW HERO') : 'PROFILE'}
-          badgeColor={isChild ? (childMode === 'existing' ? theme.diamond : theme.emerald) : theme.enchanted}
+          badge={
+            isChild
+              ? entryMode === 'existing'
+                ? 'EXISTING HERO'
+                : 'NEW HERO'
+              : entryMode === 'existing'
+                ? 'EXISTING PARENT'
+                : 'NEW PARENT'
+          }
+          badgeColor={
+            entryMode === 'existing'
+              ? theme.diamond
+              : isChild
+                ? theme.emerald
+                : theme.enchanted
+          }
         >
           <PixelSlot>
             <Text style={hudLabelText}>
               {isChild
-                ? childMode === 'existing'
+                ? entryMode === 'existing'
                   ? 'Welcome back! Enter your Name, Age, and your original Nickname.'
                   : 'Enter your name, age, and a unique nickname. Tell your parents your nickname so they can pair with you!'
-                : "Enter your parent profile, your child's nickname, and set your 4-digit Parent PIN."}
+                : entryMode === 'existing'
+                  ? "Welcome back! Enter your Name, Child's Nickname, and your 4-digit Parent PIN."
+                  : "Enter your parent profile, your child's nickname, and set your 4-digit Parent PIN."}
             </Text>
           </PixelSlot>
 
@@ -287,11 +316,13 @@ export function SignInFormScreen({ role, onBack, onSubmit }: SignInFormScreenPro
                 autoCorrect={false}
                 style={[bodyText, slotInputStyle(theme)]}
               />
-              <Text style={[hudLabelText, { marginBottom: theme.spacing.xs }]}>SET 4-DIGIT PARENT PIN</Text>
+              <Text style={[hudLabelText, { marginBottom: theme.spacing.xs }]}>
+                {entryMode === 'existing' ? 'ENTER 4-DIGIT PARENT PIN' : 'SET 4-DIGIT PARENT PIN'}
+              </Text>
               <TextInput
                 value={pin}
                 onChangeText={(v) => setPin(v.replace(/\D/g, '').slice(0, 4))}
-                placeholder="e.g. 2580"
+                placeholder="e.g. 1234"
                 placeholderTextColor={theme.textMuted}
                 keyboardType="number-pad"
                 maxLength={4}
@@ -310,8 +341,7 @@ export function SignInFormScreen({ role, onBack, onSubmit }: SignInFormScreenPro
             label="Back"
             onPress={() => {
               setStatusError('');
-              if (isChild) setChildMode('choose');
-              else onBack();
+              setEntryMode('choose');
             }}
             color={theme.slotSurface}
             textStyle={{ color: theme.textSecondary }}
