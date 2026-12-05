@@ -369,21 +369,75 @@ function localNpcStage(subject: 'Math' | 'English', chapterNotes: string): Gener
 // Public API
 // ---------------------------------------------------------------------------
 
-/** Clean a subtask checkpoint string without truncating it at 60 characters. */
+/**
+ * Clean & shorten a subtask checkpoint string so it stays crisp and scannable
+ * inside the "Add Proof" CHECKPOINTS box (max 5 words / 32 chars, no trailing punctuation).
+ */
 function cleanSubtaskTitle(raw: string): string {
-  return raw
+  const cleaned = raw
     .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, '')
+    .replace(/^\s*(?:step|part|task|checkpoint)\s*#?\s*\d+\s*[:.\-–—)]\s*/i, '')
     .replace(/^\s*\d+\s*[.)\-:]\s+/, '')
     .replace(/^\s*[-•*·]\s+/, '')
     .replace(/\s+/g, ' ')
+    .replace(/[.!?;:]+$/g, '')
     .trim();
+  if (!cleaned) return '';
+  // Trim to at most 5 words and 32 characters on clean word boundaries.
+  const words = cleaned.split(' ').slice(0, 5);
+  let out = '';
+  for (const w of words) {
+    const candidate = out ? `${out} ${w}` : w;
+    if (candidate.length > 32 && out) break;
+    out = candidate;
+  }
+  return out.replace(/[,;:\-–—]+$/g, '').trim();
 }
 
 /**
- * Break homework text (or a photo) into main quest(s) with AI checkpoint
- * subtasks under each main quest. A single task like "math 2 pages" always
- * becomes ONE main quest with AI subtasks when online, and ONE main quest
- * with NO subtasks when offline.
+ * Fallback short checkpoints when live AI succeeds for a quest but forgets
+ * to populate `subtasks` (e.g., "Science workbook 3 page" -> Finish page 1..3 + Check answers).
+ */
+function buildShortCheckpoints(title: string): string[] {
+  const pageMatch = /(\d+)\s*(?:pages?|pgs?|pp?\.?)\b/i.exec(title);
+  if (pageMatch) {
+    const count = Math.min(4, Math.max(1, parseInt(pageMatch[1], 10)));
+    const steps: string[] = [];
+    for (let i = 1; i <= count; i++) {
+      steps.push(`Finish page ${i}`);
+    }
+    steps.push('Check answers');
+    return steps;
+  }
+  if (/\b(essay|composition|paragraph|karangan|report|story|write|writing)\b/i.test(title)) {
+    return ['Plan outline', 'Write draft', 'Check grammar', 'Final review'];
+  }
+  if (/\b(read|reading|chapter|notes|study|revise|revision|memorise|memorize)\b/i.test(title)) {
+    return ['Read notes', 'Highlight key points', 'Review summary'];
+  }
+  return ['Read instructions', 'Do first half', 'Do second half', 'Check answers'];
+}
+
+/** True when a single-line input clearly names 2+ distinct school subjects (e.g. "Math pg 10, English essay"). */
+function hasMultipleDistinctSubjects(text: string): boolean {
+  const clauses = text
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s) => s.length > 4);
+  if (clauses.length <= 1) return false;
+  const detected = new Set(
+    clauses
+      .map((c) => normalizeSubject('General', c))
+      .filter((subj) => subj !== 'General'),
+  );
+  return detected.size >= 2;
+}
+
+/**
+ * Break homework text (or a photo) into main quest(s) with short AI checkpoint
+ * subtasks under each main quest. One assignment (like "Science workbook 3 page")
+ * ALWAYS becomes ONE main quest with short checkable checkpoints inside the
+ * "Add Proof" sheet — NEVER multiple separate top-level main tasks.
  *
  * When a photo is attached, the AI first verifies whether the photo actually
  * contains a homework list or schoolwork text — if it's a photo of a friend,
@@ -398,10 +452,7 @@ export async function breakdownHomework(
     trimmed.length > 0 &&
     !base64Image &&
     !/[\n;]/.test(trimmed) &&
-    trimmed
-      .split(',')
-      .map((s) => s.trim())
-      .filter((s) => s.length > 4).length <= 1;
+    !hasMultipleDistinctSubjects(trimmed);
 
   const photoValidationRule = base64Image
     ? 'FIRST inspect the attached photo carefully. If the photo does NOT contain a list of homework, assignment sheet, whiteboard tasks, textbook/notebook exercises, or readable schoolwork text (for example, it is a photo of a person/friend, selfie, pet, room, wall, blank surface, or unrelated non-text object), reply ONLY with {"isHomework":false,"reason":"The photo taken does not have a list of homework.","quests":[]} and NEVER invent fake quests! Otherwise set "isHomework":true. '
@@ -410,16 +461,17 @@ export async function breakdownHomework(
   const system =
     'You are a homework quest planner for a kids study RPG. ' +
     photoValidationRule +
-    'Convert ONE homework assignment into ONE main quest with 3 to 5 very short checkpoint subtasks under it (NOT multiple separate top-level quests). ' +
-    'Only output more than 1 main quest if the input clearly lists multiple distinct assignments (e.g. separate lines or different subjects like "Math worksheet pg 12, English essay draft"). ' +
-    'Preserve the student\'s main task description cleanly as the quest "title" (e.g. "Math 2 pages"), classify "subject" accurately ("Math", "English", "Science", or "General"), ' +
-    'and put the step-by-step checklist items in "subtasks". ' +
-    'IMPORTANT: Kids dislike long sentences — keep EVERY subtask VERY SHORT: 2 to 5 simple words max (under 30 characters), action-first, no periods (e.g. "Finish page 1", "Finish page 2", "Check answers", "Write intro", "Fix spelling"). ' +
+    'CRITICAL RULE: One homework assignment MUST become ONLY ONE item in "quests" (NEVER split one assignment into multiple top-level quests!). ' +
+    'Put the 3 to 5 smaller step-by-step items inside that quest\'s "subtasks" array so they appear as checkboxes under "Add Proof". ' +
+    'Only output more than 1 item in "quests" if the input clearly lists multiple completely separate assignments on different lines or for different subjects (e.g. "Math worksheet pg 12" AND "English essay draft"). ' +
+    'Keep the student\'s main task description cleanly as the quest "title" (e.g. "Science workbook 3 page"), classify "subject" accurately ("Math", "English", "Science", or "General"), ' +
+    'and put short checkable steps in "subtasks". ' +
+    'SUBTASK LENGTH RULE: Every subtask MUST be VERY SHORT — 2 to 4 simple words (under 25 characters), action-first, no periods (examples: "Finish page 1", "Finish page 2", "Finish page 3", "Check answers", "Plan outline", "Write draft"). ' +
     'Reply ONLY with JSON: {"isHomework":boolean,"reason":string,"quests":[{"title":string,"subject":string,"xp_coins":number,"reward_mins":number,"subtasks":[string]}]}. ' +
     'xp_coins between 10 and 25, reward_mins between 5 and 20.';
   const userText = trimmed
     ? `Homework to convert:\n${trimmed}`
-    : 'Inspect the attached photo. If it contains a homework list or schoolwork tasks, create one main quest per distinct assignment with short checkpoint subtasks. If it does NOT contain a homework list (e.g. photo of a person, random object, or no readable homework text), set isHomework to false and quests to [].';
+    : 'Inspect the attached photo. If it contains a homework list or schoolwork tasks, create ONE main quest per distinct assignment with 3-5 very short (2-4 word) checkpoint subtasks under it (do NOT turn steps of one assignment into separate quests). If it does NOT contain a homework list (e.g. photo of a person, random object, or no readable homework text), set isHomework to false and quests to [].';
   const userContent: ChatMessage['content'] = [{ type: 'text', text: userText }];
   if (base64Image) {
     userContent.push({
@@ -459,14 +511,14 @@ export async function breakdownHomework(
     }
 
     if (parsed?.quests?.length) {
-      const normalized = parsed.quests.slice(0, 5).map((q) => {
+      const normalized = parsed.quests.slice(0, 6).map((q) => {
         const title = cleanQuestTitle(String(q.title ?? ''));
         const subtasks = Array.isArray(q.subtasks)
           ? q.subtasks
               .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
               .map((s) => cleanSubtaskTitle(s))
               .filter(Boolean)
-              .slice(0, 6)
+              .slice(0, 5)
           : [];
         return {
           title,
@@ -478,35 +530,68 @@ export async function breakdownHomework(
         };
       });
 
-      // Guardrail: a single typed homework task (like "math 2 pages") must NEVER
-      // explode into multiple top-level tasks — collapse into 1 main task + subtasks.
-      if (isSingleTypedTask) {
-        const mainTitle = cleanQuestTitle(trimmed) || normalized[0]?.title || trimmed;
+      const validNormalized = normalized.filter((q) => q.title.length > 0);
+      if (validNormalized.length === 0) {
+        return { quests: localBreakdown(homeworkText) };
+      }
+
+      // Guardrail 1: A single typed task (e.g. "Science workbook 3 page") MUST
+      // always become 1 main quest + short checkpoint subtasks — never multiple main tasks.
+      // Guardrail 2: Even for photo/other inputs, if the AI returned multiple top-level
+      // items that ALL have empty subtasks AND share one subject, the AI mistakenly emitted
+      // subtasks as separate quests — collapse them into 1 main quest + checkpoints!
+      const allEmptySubtasks = validNormalized.every((q) => !q.subtasks || q.subtasks.length === 0);
+      const distinctSubjects = new Set(validNormalized.map((q) => q.subject));
+      const shouldCollapseIntoOne =
+        isSingleTypedTask ||
+        (validNormalized.length > 1 && allEmptySubtasks && distinctSubjects.size === 1);
+
+      if (shouldCollapseIntoOne) {
+        const first = validNormalized[0];
+        const mainTitle = isSingleTypedTask
+          ? cleanQuestTitle(trimmed) || first.title || trimmed
+          : trimmed
+            ? cleanQuestTitle(trimmed) || first.title
+            : `${first.subject} homework`;
         const collectedSubtasks: string[] = [];
-        for (const q of normalized) {
+        for (const q of validNormalized) {
           if (q.subtasks && q.subtasks.length > 0) {
             collectedSubtasks.push(...q.subtasks);
-          } else if (normalized.length > 1 && q.title && q.title.toLowerCase() !== mainTitle.toLowerCase()) {
-            collectedSubtasks.push(q.title);
+          } else if (
+            validNormalized.length > 1 &&
+            q.title &&
+            q.title.toLowerCase() !== mainTitle.toLowerCase()
+          ) {
+            const short = cleanSubtaskTitle(q.title);
+            if (short) collectedSubtasks.push(short);
           }
         }
-        const uniqueSubtasks = Array.from(new Set(collectedSubtasks)).slice(0, 6);
-        const first = normalized[0];
+        const uniqueSubtasks = Array.from(new Set(collectedSubtasks)).slice(0, 5);
+        const finalSubtasks =
+          uniqueSubtasks.length > 0 ? uniqueSubtasks : buildShortCheckpoints(mainTitle);
+
         return {
           quests: [
             {
               title: mainTitle,
-              subject: normalizeSubject(first?.subject ?? 'General', mainTitle),
-              xp_coins: clampCoins(first?.xp_coins ?? 15),
-              reward_mins: clampMinutes(first?.reward_mins ?? 10),
-              subtasks: uniqueSubtasks,
+              subject: normalizeSubject(first.subject ?? 'General', mainTitle),
+              xp_coins: clampCoins(first.xp_coins ?? 15),
+              reward_mins: clampMinutes(first.reward_mins ?? 10),
+              subtasks: finalSubtasks,
               usedAi: true,
             },
           ],
         };
       }
 
-      return { quests: normalized.filter((q) => q.title.length > 0) };
+      // Multi-assignment list: ensure every main quest has short checkpoints.
+      return {
+        quests: validNormalized.map((q) => ({
+          ...q,
+          subtasks:
+            q.subtasks && q.subtasks.length > 0 ? q.subtasks : buildShortCheckpoints(q.title),
+        })),
+      };
     }
   }
 
