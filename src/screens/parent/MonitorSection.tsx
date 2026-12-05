@@ -143,7 +143,7 @@ export function MonitorSection({
               <View style={{ alignItems: 'flex-end' }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                   <PixelIcon name="hourglass" size={13} style={{ marginRight: 8 }} />
-                  {/* This is the parent's daily cap, not minutes the child earned. */}
+                  {/* This is the guardian's daily cap, not minutes the child earned. */}
                   <Text style={hudLabelText}>DAILY LIMIT</Text>
                 </View>
                 <Text style={[hudValueText, { color: theme.goldText }]}>{dailyLimitMins} min</Text>

@@ -183,7 +183,7 @@ export function SummarySection({
   return (
     <View style={{ gap: 12 }}>
       {/* Header row: Summary + compact range toggle. No avatar/status card
-          here — that overview lives on Parent Dash only; the child switcher
+          here — that overview lives on Guardian Dash only; the child switcher
           sits in the app header bar above. */}
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <Text style={type.sectionTitle}>Summary</Text>

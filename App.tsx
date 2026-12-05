@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { Image, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, ScrollView, Text, View } from 'react-native';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Image, KeyboardAvoidingView, Platform, Pressable, SafeAreaView as RNSafeAreaView, ScrollView, StyleProp, Text, View, ViewStyle } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   Inter_400Regular,
@@ -67,6 +68,16 @@ type EntryStage = 'splash' | 'roleSelection' | 'quickConfirm' | 'signInForm' | '
 
 const SESSION_KEY = scopedKey('mainquest_session_v1');
 const DASHBOARD_BG = require('./assets/background/dashboardBackground.jpeg');
+/**
+ * RN's SafeAreaView only insets on iOS. On Android (edge-to-edge) content draws
+ * under the status bar and the system navigation bar, so pad by the real insets.
+ */
+function SafeAreaView({ style, children }: { style?: StyleProp<ViewStyle>; children: React.ReactNode }) {
+  const insets = useSafeAreaInsets();
+  if (Platform.OS !== 'android') return <RNSafeAreaView style={style}>{children}</RNSafeAreaView>;
+  return <View style={[style, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>{children}</View>;
+}
+
 const PARENT_BG = require('./assets/background/parentBackground.jpeg');
 
 interface StoredSession {
@@ -124,6 +135,14 @@ async function saveThemeId(id: string): Promise<void> {
 
 /** Root: owns the theme choice and provides it to the whole tree. */
 export default function App() {
+  return (
+    <SafeAreaProvider>
+      <AppContent />
+    </SafeAreaProvider>
+  );
+}
+
+function AppContent() {
   const [themeId, setThemeId] = useState<string>(DEFAULT_THEME_ID);
   const [fontsLoaded] = useFonts({
     ChakraPetch_500Medium,
@@ -215,6 +234,28 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
   }, [role, refreshParentPairing]);
 
   const init = useCallback(async () => {
+    if (IS_DEMO_MODE) {
+      // Demo build: always boot straight into the sample sandbox (no sign-in).
+      await enterDemo();
+      setDemoMode(true);
+      setChildName(DEMO_HERO_NAME);
+      setParentPin('1234');
+      setDailyLimitMins(60);
+      setRememberedUser({
+        role: 'child',
+        name: DEMO_HERO_NAME,
+        email: 'demo@mainquest.app',
+        provider: 'local',
+        parentPin: '1234',
+        childNickname: DEMO_HERO_NAME,
+        profileComplete: true,
+        updatedAt: new Date().toISOString(),
+      });
+      setRole('child');
+      setEntryStage('mainApp');
+      setReady(true);
+      return;
+    }
     const savedRemembered = await loadRememberedUser();
     if (savedRemembered) {
       setRememberedUser(savedRemembered);
@@ -232,34 +273,6 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
     setParentPin(data.profile.parent_pin);
     setDailyLimitMins(data.profile.daily_game_limit_mins);
 
-    if (IS_DEMO_MODE) {
-      const demoRemembered: RememberedUser = savedRemembered ?? {
-        role: 'child',
-        name: data.profile.child_name,
-        email: 'demo@mainquest.app',
-        provider: 'local',
-        parentPin: data.profile.parent_pin,
-        childNickname: data.profile.child_name,
-        profileComplete: true,
-        updatedAt: new Date().toISOString(),
-      };
-      setRememberedUser(demoRemembered);
-      const existingSession = await loadSession();
-      const resolvedRole: UserRole = existingSession?.role === 'parent' ? 'parent' : 'child';
-      if (!existingSession) {
-        await saveSession({ role: 'child', childName: data.profile.child_name });
-      }
-      setRole('child');
-      setChildName(existingSession?.childName || data.profile.child_name);
-      setEntryStage('mainApp');
-      if (resolvedRole === 'parent') {
-        setPinFlowUser(demoRemembered);
-        setPinModalMode('verify');
-        setPinModalVisible(true);
-      }
-      setReady(true);
-      return;
-    }
 
     // Complete Web OAuth redirect if returning from Google sign-in.
     const pendingOAuthRole = await consumePendingOAuthRole();
@@ -492,6 +505,14 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
   }, []);
 
   const logOut = useCallback(() => {
+    if (IS_DEMO_MODE) {
+      // Demo build has no sign-in: the button just flips between the sample child and parent views.
+      setRole((r) => (r === 'child' ? 'parent' : 'child'));
+      setChildTab('dashboard');
+      setParentTab('dashboard');
+      setDemoEpoch((n) => n + 1);
+      return;
+    }
     if (demoMode) {
       // Leaving the sample: restore the real state; the real session and cloud login stay untouched.
       void leaveDemo();
@@ -588,8 +609,8 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
           expectedPin={parentPin}
           mode={pinModalMode}
           parentEmail={pinFlowUser?.email}
-          title={isSetPin ? 'SET YOUR 4-DIGIT PARENT PIN' : 'PARENT AUTHORIZATION'}
-          prompt={isSetPin ? 'ENTER A NEW 4-DIGIT PIN' : 'ENTER 4-DIGIT PARENT PIN'}
+          title={isSetPin ? 'SET YOUR 4-DIGIT GUARDIAN PIN' : 'GUARDIAN AUTHORIZATION'}
+          prompt={isSetPin ? 'ENTER A NEW 4-DIGIT PIN' : 'ENTER 4-DIGIT GUARDIAN PIN'}
           onCancel={() => {
             setPinModalVisible(false);
             if (isSetPin) {
@@ -627,7 +648,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
           borderBottomWidth: 2,
           borderBottomColor: theme.border,
           paddingHorizontal: theme.spacing.md,
-          paddingTop: Platform.OS === 'android' ? theme.spacing.lg : theme.spacing.sm,
+          paddingTop: theme.spacing.sm,
           paddingBottom: theme.spacing.sm,
         }}
       >
@@ -640,7 +661,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
                 style={[hudTitleText, { flexShrink: 1 }, role === 'child' ? { fontSize: 16, lineHeight: 24, textTransform: 'none' } : null]}
                 numberOfLines={role === 'child' ? 1 : 2}
               >
-                {role === 'child' ? `${greeting}, ${displayName(childName)}` : 'PARENT COMMAND CENTER'}
+                {role === 'child' ? `${greeting}, ${displayName(childName)}` : 'GUARDIAN COMMAND CENTER'}
               </Text>
             </View>
             {demoMode ? (
@@ -661,7 +682,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
             ) : null}
           </View>
         </View>
-        {/* Per-child switcher: on Parent Dash and Summary — the two screens
+        {/* Per-child switcher: on Guardian Dash and Summary — the two screens
             whose data re-scopes by child. REWARD / GUIDES / SETTINGS stay
             independent of the switcher. Chips match the Child Mode resource
             bar (same size, colors, theme). */}
@@ -733,7 +754,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
 
       {/* Screens */}
       <View key={`screens-${demoEpoch}`} style={{ flex: 1 }}>
-        {/* Translucent pixel-art backdrop: village for Child tabs, island castle for Parent tabs */}
+        {/* Translucent pixel-art backdrop: village for Child tabs, island castle for Guardian tabs */}
         {(role === 'child' && childTab !== 'story') || role === 'parent' ? (
           <Image
             source={role === 'parent' ? PARENT_BG : DASHBOARD_BG}

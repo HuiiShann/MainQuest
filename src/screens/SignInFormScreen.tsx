@@ -192,7 +192,7 @@ export function SignInFormScreen({
         const existing = await findAccountByEmail(trimmedEmail, role);
         setPendingPayload(
           existing ?? {
-            name: trimmedEmail.split('@')[0] || (isChild ? 'Hero' : 'Parent'),
+            name: trimmedEmail.split('@')[0] || (isChild ? 'Hero' : 'Guardian'),
             email: trimmedEmail,
             role,
             provider: 'local',
@@ -280,7 +280,7 @@ export function SignInFormScreen({
         <ScrollView contentContainerStyle={{ padding: theme.spacing.md, flexGrow: 1, justifyContent: 'center' }}>
           <PixelCard
             icon={isChild ? 'pixel_monster' : 'shield'}
-            title={isChild ? 'CHILD SIGN-IN' : 'PARENT SIGN-IN'}
+            title={isChild ? 'CHILD SIGN-IN' : 'GUARDIAN SIGN-IN'}
             badge="SELECT"
             badgeColor={isChild ? theme.emerald : theme.enchanted}
           >
@@ -288,7 +288,7 @@ export function SignInFormScreen({
               <Text style={hudLabelText}>
                 {isChild
                   ? 'Sign in with Google or choose New / Existing Hero.'
-                  : 'Sign in with Google or choose New / Existing Parent.'}
+                  : 'Sign in with Google or choose New / Existing Guardian.'}
               </Text>
             </PixelSlot>
 
@@ -306,7 +306,7 @@ export function SignInFormScreen({
             />
             <PixelButton
               icon={isChild ? 'sword' : 'shield'}
-              label={isChild ? 'NEW HERO' : 'NEW PARENT'}
+              label={isChild ? 'NEW HERO' : 'NEW GUARDIAN'}
               onPress={() => {
                 setStatusError('');
                 setMode('new');
@@ -315,7 +315,7 @@ export function SignInFormScreen({
             />
             <PixelButton
               icon="check"
-              label={isChild ? 'EXISTING HERO' : 'EXISTING PARENT'}
+              label={isChild ? 'EXISTING HERO' : 'EXISTING GUARDIAN'}
               onPress={() => {
                 setStatusError('');
                 setMode('existing');
@@ -458,7 +458,7 @@ export function SignInFormScreen({
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: theme.spacing.md, flexGrow: 1, justifyContent: 'center' }}>
         <PixelCard
           icon={isChild ? 'pixel_monster' : 'shield'}
-          title={isChild ? 'CHILD SIGN-IN' : 'PARENT SIGN-IN'}
+          title={isChild ? 'CHILD SIGN-IN' : 'GUARDIAN SIGN-IN'}
           badge={
             mode === 'existing'
               ? 'EXISTING USER'
@@ -466,7 +466,7 @@ export function SignInFormScreen({
                 ? 'COMPLETE PROFILE'
                 : isChild
                   ? 'NEW HERO'
-                  : 'NEW PARENT'
+                  : 'NEW GUARDIAN'
           }
           badgeColor={mode === 'existing' ? theme.diamond : isChild ? theme.emerald : theme.enchanted}
         >
@@ -478,7 +478,7 @@ export function SignInFormScreen({
                   ? 'Google verified! Complete your profile details below.'
                   : isChild
                       ? 'Enter your profile details. We will send a verification PIN to your Gmail.'
-                    : 'Enter your parent details. We will verify your Gmail — you will set your Parent PIN next.'}
+                    : 'Enter your guardian details. We will verify your Gmail — you will set your Guardian PIN next.'}
             </Text>
           </PixelSlot>
 

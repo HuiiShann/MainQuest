@@ -121,7 +121,7 @@ export function RoleSelectionScreen({ onSelectRole, onTryDemo }: RoleSelectionSc
               textStyle={{ fontSize: 16 }}
             />
             <PixelButton
-              icon="shield" label="Parent"
+              icon="shield" label="Guardian"
               onPress={() => onSelectRole('parent')}
               color={theme.enchanted}
               textStyle={{ fontSize: 16 }}
@@ -142,7 +142,7 @@ export function RoleSelectionScreen({ onSelectRole, onTryDemo }: RoleSelectionSc
                 textStyle={{ fontSize: 16 }}
               />
               <PixelButton
-                icon="shield" label="Demo Parent"
+                icon="shield" label="Demo Guardian"
                 onPress={() => onTryDemo('parent')}
                 color={theme.diamond}
                 textStyle={{ fontSize: 16 }}

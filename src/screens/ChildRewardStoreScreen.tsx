@@ -67,7 +67,7 @@ export function ChildRewardStoreScreen() {
     }
     await refresh();
     const minsNote = rule.reward_type === 'playtime' && rule.playtime_mins ? `\n\n+${rule.playtime_mins} game minutes unlocked!` : '';
-    notice('REWARD REDEEMED!', `"${rule.title}" is yours! Show this to your parents to claim it.${minsNote}`, 'success');
+    notice('REWARD REDEEMED!', `"${rule.title}" is yours! Show this to your guardians to claim it.${minsNote}`, 'success');
   };
 
   const handleSubmitRequest = async () => {
@@ -96,7 +96,7 @@ export function ChildRewardStoreScreen() {
     setReqCost('');
     setReqMins('');
     await refresh();
-    notice('REQUEST SENT!', `"${title}" was sent to your parents for approval.`, 'success');
+    notice('REQUEST SENT!', `"${title}" was sent to your guardians for approval.`, 'success');
   };
 
   const inputStyle = {
@@ -117,7 +117,7 @@ export function ChildRewardStoreScreen() {
           Earn coins from homework quests and Story stages, then trade them for rewards.
         </Text>
         {rewards.length === 0 ? (
-          <EmptyState icon="present" text="No rewards yet. Ask your parents to add some." />
+          <EmptyState icon="present" text="No rewards yet. Ask your guardians to add some." />
         ) : (
           rewards.map((rule) => {
             const affordable = coins >= rule.cost_coins;
@@ -140,7 +140,7 @@ export function ChildRewardStoreScreen() {
                 <Text style={[captionText, { marginTop: 2, color: theme.textSecondary }]}>
                   {rule.reward_type === 'playtime' && rule.playtime_mins
                     ? `Unlocks +${rule.playtime_mins} game minutes`
-                    : 'Real-world reward from parents'}
+                    : 'Real-world reward from guardians'}
                 </Text>
                 <HudButton
                   label={affordable ? 'Redeem' : `Need ${rule.cost_coins - coins} more`}
@@ -162,7 +162,7 @@ export function ChildRewardStoreScreen() {
         badgeColor={theme.gold}
       >
         <Text style={[captionText, { color: theme.textSecondary, marginBottom: theme.spacing.xs }]}>
-          Want a special reward? Customise one and ask your parents to approve it!
+          Want a special reward? Customise one and ask your guardians to approve it!
         </Text>
         <Text style={[hudLabelText, { color: theme.textMuted, marginBottom: 4 }]}>REWARD NAME</Text>
         <TextInput

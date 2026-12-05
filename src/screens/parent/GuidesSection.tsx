@@ -25,11 +25,11 @@ export function GuidesSection({ ctx }: { ctx: ParentDashboardCtx }) {
               source={GUIDES_BANNER}
               resizeMode="cover"
               style={{ width: '100%', height: 96 }}
-              accessibilityLabel="Parent and child reading together"
+              accessibilityLabel="Guardian and child reading together"
             />
           </View>
           <Text style={[captionText, { color: theme.textMuted, marginBottom: theme.spacing.sm }]}>
-            Peer-reviewed studies and clinical guidance. Tap any card to read the full findings and parent action steps.
+            Peer-reviewed studies and clinical guidance. Tap any card to read the full findings and guardian action steps.
           </Text>
           {articles.map((article) => (
             <Pressable

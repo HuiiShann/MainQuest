@@ -26,6 +26,7 @@ import {
   updateRewardRuleForChild,
 } from '../../services/storageService';
 import { AnalyticsSummary, buildLocalAnalytics, fetchParentAnalytics } from '../../services/analyticsService';
+import { isDemoActive } from '../../services/demoMode';
 import { getTodayGameLogs, getTodayGameMinutes, hasUsagePermission, isNativeMonitorAvailable } from '../../native/androidMonitor';
 
 export type AnalyticsRange = 7 | 30;
@@ -150,9 +151,11 @@ export function useParentDashboard({
       setChildXpBonus(child.stats.xpBonus);
       setChildAvatarGender(child.avatarGender ?? 'boy');
       setChildEquippedOutfit(child.equippedOutfit ?? 'default');
-      // Non-primary children have no device-local game monitor — zeros, not guesses.
-      setGameMinutes(0);
-      setGameLogs([]);
+      // Non-primary children have no device-local game monitor — zeros, not guesses
+      // (the sample demo shows illustrative minutes scaled to each child's limit).
+      const childLimit = child.dailyLimitMins ?? 60;
+      setGameMinutes(isDemoActive() ? await getTodayGameMinutes(childLimit) : 0);
+      setGameLogs(isDemoActive() ? await getTodayGameLogs(childLimit) : []);
       setNeedsUsagePermission(false);
       setAnalytics(buildLocalAnalytics(child.quests, child.redemptions, analyticsRange));
       return;
@@ -407,7 +410,7 @@ export function useParentDashboard({
     onParentPinChange?.(clean);
     setCurrentPinInput('');
     setPinInput('');
-    notice('PIN UPDATED', 'Your 4-digit Parent PIN has been updated.', 'success');
+    notice('PIN UPDATED', 'Your 4-digit Guardian PIN has been updated.', 'success');
     return true;
   };
 

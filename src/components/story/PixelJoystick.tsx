@@ -26,6 +26,8 @@ interface PixelJoystickProps {
   size?: number;
 }
 
+const nowMs = () => Date.now();
+
 /** Deflection below this magnitude reads as centered (no drift). */
 const DEADZONE = 0.12;
 
@@ -37,15 +39,21 @@ export function PixelJoystick({ onMove, onStop, size = 108 }: PixelJoystickProps
   const panResponder = useMemo(() => {
     // Per-instance mutable state lives inside the memoized factory so no
     // refs are read during render (react-hooks compliant).
-    const state = { moved: false };
+    const state = { moved: false, lastEvent: 0 };
     return PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
-      onPanResponderTerminationRequest: () => false,
+      // Refuse to be stolen while the thumb is actively moving, but give the
+      // responder up once it has gone quiet: if the release was swallowed (e.g. a
+      // study scroll opened while the stick was held) a stale grant would
+      // otherwise block every later touch on the joystick.
+      onPanResponderTerminationRequest: () => nowMs() - state.lastEvent > 400,
       onPanResponderGrant: () => {
         state.moved = false;
+        state.lastEvent = nowMs();
       },
       onPanResponderMove: (_evt, gesture) => {
+        state.lastEvent = nowMs();
         // dx/dy are relative to grant origin, so holding the finger perfectly
         // still keeps reporting the SAME deflection — the movement loop in the
         // screen keeps integrating it every frame until release.
