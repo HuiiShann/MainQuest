@@ -324,8 +324,11 @@ export const fonts = {
   px: 'ChakraPetch_600SemiBold',
   pxBold: 'ChakraPetch_700Bold',
   body: 'Inter_400Regular',
+  bodyItalic: 'Inter_400Regular_Italic',
   bodyMedium: 'Inter_500Medium',
   bodySemi: 'Inter_600SemiBold',
+  bodyBold: 'Inter_700Bold',
+  bodyBoldItalic: 'Inter_700Bold_Italic',
 } as const;
 
 export const makeType = (t: Palette) => ({

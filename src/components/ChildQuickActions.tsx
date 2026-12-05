@@ -13,8 +13,106 @@ import {
 } from 'react-native';
 import { PixelButton, PixelCard, usePixelStyles } from './PixelCard';
 import { useAppTheme } from '../theme/ThemeContext';
+import { fonts } from '../theme/hudTheme';
 import { useNotice } from './PixelNoticeModal';
 import { askHomeworkQuestion } from '../services/ilmuAi';
+
+/**
+ * Matches inline Markdown spans in order of precedence:
+ *   ***bold italic***, **bold**, *italic*, `code`
+ * Requires non-space edges inside asterisks so math like "3 * 4 = 12" stays untouched.
+ */
+const INLINE_MD_SOURCE =
+  '(\\*\\*\\*(?=\\S)(?:[^*]+?\\S|\\S)\\*\\*\\*|\\*\\*(?=\\S)(?:(?:(?!\\*\\*).)+?\\S|\\S)\\*\\*|\\*(?=\\S)(?:[^*]+?\\S|\\S)\\*|`[^`]+`)';
+
+/** Render simple Markdown (**bold**, *italic*, ***both***, `code`, bullets, headings) as real styled Text spans. */
+function FormattedChatText({
+  text,
+  baseStyle,
+  codeBg,
+}: {
+  text: string;
+  baseStyle: object;
+  codeBg: string;
+}) {
+  const lines = text.split('\n');
+  return (
+    <Text style={baseStyle}>
+      {lines.map((rawLine, lineIdx) => {
+        const headingMatch = /^\s*#{1,6}\s+(.*)$/.exec(rawLine);
+        const isHeading = Boolean(headingMatch);
+        // Turn Markdown list markers ("* item" or "- item") into clean bullets
+        // before inline parsing so the leading "*" is never treated as italic.
+        const line = headingMatch
+          ? headingMatch[1]
+          : rawLine.replace(/^(\s*)[*-]\s+/, '$1• ');
+
+        const parts: React.ReactNode[] = [];
+        const inlineRe = new RegExp(INLINE_MD_SOURCE, 'g');
+        let lastIndex = 0;
+        let match: RegExpExecArray | null;
+        while ((match = inlineRe.exec(line)) !== null) {
+          if (match.index > lastIndex) {
+            parts.push(line.slice(lastIndex, match.index));
+          }
+          const token = match[0];
+          const key = `${lineIdx}-${match.index}`;
+          if (token.startsWith('***') && token.endsWith('***')) {
+            parts.push(
+              <Text key={key} style={{ fontFamily: fonts.bodyBoldItalic }}>
+                {token.slice(3, -3)}
+              </Text>,
+            );
+          } else if (token.startsWith('**') && token.endsWith('**')) {
+            parts.push(
+              <Text key={key} style={{ fontFamily: fonts.bodyBold }}>
+                {token.slice(2, -2)}
+              </Text>,
+            );
+          } else if (token.startsWith('*') && token.endsWith('*')) {
+            parts.push(
+              <Text
+                key={key}
+                style={{
+                  fontFamily: isHeading ? fonts.bodyBoldItalic : fonts.bodyItalic,
+                }}
+              >
+                {token.slice(1, -1)}
+              </Text>,
+            );
+          } else if (token.startsWith('`') && token.endsWith('`')) {
+            parts.push(
+              <Text key={key} style={{ fontFamily: fonts.px, backgroundColor: codeBg }}>
+                {` ${token.slice(1, -1)} `}
+              </Text>,
+            );
+          } else {
+            parts.push(token);
+          }
+          lastIndex = inlineRe.lastIndex;
+        }
+        if (lastIndex < line.length) {
+          parts.push(line.slice(lastIndex));
+        }
+        const suffix = lineIdx < lines.length - 1 ? '\n' : '';
+        if (isHeading) {
+          return (
+            <Text key={lineIdx} style={{ fontFamily: fonts.bodyBold }}>
+              {parts}
+              {suffix}
+            </Text>
+          );
+        }
+        return (
+          <React.Fragment key={lineIdx}>
+            {parts}
+            {suffix}
+          </React.Fragment>
+        );
+      })}
+    </Text>
+  );
+}
 
 const BUTTON_SIZE = 44;
 
@@ -242,7 +340,11 @@ export function ChildQuickActions() {
                       <Text style={[hudLabelText, { color: speakerColor, marginBottom: 2 }]}>
                         {msg.role === 'kid' ? 'YOU' : 'MENTOR'}
                       </Text>
-                      <Text style={[bodyText, { color: theme.textPrimary }]}>{msg.text}</Text>
+                      <FormattedChatText
+                        text={msg.text}
+                        baseStyle={[bodyText, { color: theme.textPrimary }]}
+                        codeBg={isPink ? 'rgba(109, 40, 217, 0.12)' : 'rgba(255, 255, 255, 0.12)'}
+                      />
                     </View>
                   );
                 })}
