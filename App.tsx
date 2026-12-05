@@ -27,9 +27,11 @@ import {
   RememberedUser,
   clearRememberedUser,
   consumePendingOAuthRole,
+  findAccountByEmail,
   getActiveGoogleUser,
   loadAppData,
   loadRememberedUser,
+  saveAccountRecord,
   saveRememberedUser,
   signOutSupabaseSession,
   syncFromSupabase,
@@ -151,6 +153,8 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
   const { hudTitleText } = usePixelStyles();
   const [entryStage, setEntryStage] = useState<EntryStage>('splash');
   const [pendingRole, setPendingRole] = useState<UserRole>('child');
+  const [signInMode, setSignInMode] = useState<'choose' | 'new' | 'existing' | 'google_onboarding'>('choose');
+  const [googlePrefill, setGooglePrefill] = useState<{ name: string; email: string }>({ name: '', email: '' });
   const [rememberedUser, setRememberedUser] = useState<RememberedUser | null>(null);
   const [role, setRole] = useState<UserRole>('child');
   const [childName, setChildName] = useState('Little Bro');
@@ -181,23 +185,35 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
     const googleUser = await getActiveGoogleUser(pendingOAuthRole ?? 'child');
     if (googleUser) {
       const resolvedRole = pendingOAuthRole ?? googleUser.role;
-      const updatedUser: RememberedUser = { ...googleUser, role: resolvedRole };
-      setRememberedUser(updatedUser);
-      await saveRememberedUser(updatedUser);
-      // Parent role always enters as child first — the PIN modal will gate
-      // the upgrade (see initSessionRestore / completeSignIn).
-      const effectiveRole: UserRole = resolvedRole === 'parent' ? 'child' : resolvedRole;
-      if (resolvedRole === 'child') {
-        setChildName(updatedUser.name);
-        await updateProfile({ child_name: updatedUser.name });
+      const existing = await findAccountByEmail(googleUser.email, resolvedRole);
+      if (existing && existing.profileComplete) {
+        setRememberedUser(existing);
+        await saveRememberedUser(existing);
+        const displayChildName = existing.childNickname?.trim() || existing.name;
+        if (resolvedRole === 'child') {
+          setChildName(displayChildName);
+          await updateProfile({ child_name: displayChildName });
+        }
+        if (existing.parentPin) {
+          setParentPin(existing.parentPin);
+        }
+        const effectiveRole: UserRole = resolvedRole === 'parent' ? 'child' : resolvedRole;
+        setRole(effectiveRole);
+        await saveSession({
+          role: resolvedRole,
+          childName: resolvedRole === 'child' ? displayChildName : data.profile.child_name,
+        });
+        setEntryStage('mainApp');
+        if (resolvedRole === 'parent') setPinModalVisible(true);
+        setReady(true);
+        return;
       }
-      setRole(effectiveRole);
-      await saveSession({
-        role: resolvedRole,
-        childName: resolvedRole === 'child' ? updatedUser.name : data.profile.child_name,
-      });
-      setEntryStage('mainApp');
-      if (resolvedRole === 'parent') setPinModalVisible(true);
+
+      // First-time Google Sign-In: prompt only for missing onboarding fields.
+      setPendingRole(resolvedRole);
+      setGooglePrefill({ name: googleUser.name, email: googleUser.email });
+      setSignInMode('google_onboarding');
+      setEntryStage('signInForm');
       setReady(true);
       return;
     }
@@ -223,45 +239,40 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
   }, [init]);
 
   const completeSignIn = useCallback(
-    (
-      name: string,
-      email: string,
-      provider: 'google' | 'local',
-      extra?: { childNickname?: string; parentPin?: string },
-    ) => {
-      const nextName = name.trim() || 'Hero';
+    (payload: Omit<RememberedUser, 'updatedAt'>) => {
+      const nextName = payload.name.trim() || 'Hero';
       const remembered: RememberedUser = {
+        ...payload,
         name: nextName,
-        email: email.trim(),
-        role: pendingRole,
-        provider,
-        childNickname: extra?.childNickname ?? rememberedUser?.childNickname,
+        email: payload.email.trim(),
         updatedAt: new Date().toISOString(),
       };
       setRememberedUser(remembered);
       void saveRememberedUser(remembered);
+      void saveAccountRecord(remembered);
 
       const displayChildName = remembered.childNickname?.trim() || nextName;
-      if (pendingRole === 'child') {
+      if (remembered.role === 'child') {
         setChildName(displayChildName);
         void updateProfile({ child_name: displayChildName });
         setRole('child');
         setEntryStage('mainApp');
-      } else if (extra?.parentPin) {
-        // Initial parent sign-in: save the parent's chosen PIN and enter Parent Mode directly.
-        setParentPin(extra.parentPin);
-        void updateProfile({ parent_pin: extra.parentPin });
+      } else if (remembered.parentPin && remembered.profileComplete && signInMode !== 'choose') {
+        // Initial parent sign-in or freshly verified parent onboarding: set PIN & enter Parent Mode.
+        setParentPin(remembered.parentPin);
+        void updateProfile({ parent_pin: remembered.parentPin });
         setRole('parent');
         setEntryStage('mainApp');
       } else {
         // Returning parent session: require PIN gate before entering Parent Mode.
+        if (remembered.parentPin) setParentPin(remembered.parentPin);
         setRole('child');
         setEntryStage('mainApp');
         setPinModalVisible(true);
       }
-      void saveSession({ role: pendingRole, childName: pendingRole === 'child' ? displayChildName : childName });
+      void saveSession({ role: remembered.role, childName: remembered.role === 'child' ? displayChildName : childName });
     },
-    [pendingRole, childName, rememberedUser],
+    [childName, signInMode],
   );
 
   // Stable callbacks so re-renders (e.g. init finishing mid-splash) never
@@ -278,6 +289,8 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
         setRememberedUser(saved);
         setEntryStage('quickConfirm');
       } else {
+        setSignInMode('choose');
+        setGooglePrefill({ name: '', email: '' });
         setEntryStage('signInForm');
       }
     },
@@ -286,16 +299,26 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
 
   const confirmRememberedUser = useCallback(() => {
     if (!rememberedUser) {
+      setSignInMode('choose');
       setEntryStage('signInForm');
       return;
     }
-    completeSignIn(rememberedUser.name, rememberedUser.email, rememberedUser.provider);
+    if (rememberedUser.role === 'parent') {
+      if (rememberedUser.parentPin) setParentPin(rememberedUser.parentPin);
+      setRole('child');
+      setEntryStage('mainApp');
+      setPinModalVisible(true);
+      return;
+    }
+    completeSignIn(rememberedUser);
   }, [rememberedUser, completeSignIn]);
 
   const switchRememberedAccount = useCallback(() => {
     setRememberedUser(null);
     void clearRememberedUser();
     void signOutSupabaseSession();
+    setSignInMode('existing');
+    setGooglePrefill({ name: '', email: '' });
     setEntryStage('signInForm');
   }, []);
 
@@ -359,6 +382,9 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
     return (
       <SignInFormScreen
         role={pendingRole}
+        initialMode={signInMode}
+        prefillName={googlePrefill.name}
+        prefillEmail={googlePrefill.email}
         onBack={handleSignInBack}
         onSubmit={completeSignIn}
       />

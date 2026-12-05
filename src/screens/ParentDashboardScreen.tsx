@@ -1,7 +1,15 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Image, Modal, Pressable, RefreshControl, ScrollView, ScrollViewInstance, Text, TextInput, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { PixelCoin } from '../components/PixelCoin';
 import { PixelButton, PixelCard, PixelIcon, PixelSlot } from '../components/PixelCard';
+import { QrPairingModal } from '../components/QrPairingModal';
+import {
+  PairedChildLink,
+  getOrCreateAccountId,
+  getPairedChildrenForParent,
+  loadRememberedUser,
+} from '../services/storageService';
 
 import { RESEARCH_DETAILS } from '../data/expertResearch';
 import { ParentSection, slotInputStyle, useParentDashboard } from './parent/useParentDashboard';
@@ -29,7 +37,29 @@ export function ParentDashboardScreen(props: {
 }) {
   const ctx = useParentDashboard(props);
   const [showChangePinView, setShowChangePinView] = useState(false);
-  const { dailyLimitMins, childName, activeSection, onLogOut, theme, noticeElement, hudTitleText, hudLabelText, bodyText, captionText, refreshing, scrollRef, selectedQuest, setSelectedQuest, proofLoadError, setProofLoadError, selectedArticle, setSelectedArticle, pullToRefresh, openArticleUrl, currentPinInput, setCurrentPinInput, pinInput, setPinInput, saveParentPin } = ctx;
+  const [qrVisible, setQrVisible] = useState(false);
+  const [parentId, setParentId] = useState('parent-local');
+  const [parentDisplayName, setParentDisplayName] = useState('Parent');
+  const [pairedChildren, setPairedChildren] = useState<PairedChildLink[]>([]);
+  const [selectedChildId, setSelectedChildId] = useState<string | null>(null);
+
+  const refreshPairing = useCallback(async () => {
+    const id = await getOrCreateAccountId('parent');
+    setParentId(id);
+    const remembered = await loadRememberedUser();
+    if (remembered && remembered.role === 'parent' && remembered.name) {
+      setParentDisplayName(remembered.name);
+    }
+    const list = await getPairedChildrenForParent(id);
+    setPairedChildren(list);
+    setSelectedChildId((prev) => prev ?? list[0]?.childId ?? null);
+  }, []);
+
+  useEffect(() => {
+    void Promise.resolve().then(refreshPairing);
+  }, [refreshPairing]);
+
+  const { dailyLimitMins, childName, activeSection, onLogOut, theme, notice, noticeElement, hudTitleText, hudLabelText, bodyText, captionText, refreshing, scrollRef, selectedQuest, setSelectedQuest, proofLoadError, setProofLoadError, selectedArticle, setSelectedArticle, pullToRefresh, openArticleUrl, currentPinInput, setCurrentPinInput, pinInput, setPinInput, saveParentPin } = ctx;
   return (
     <ScrollView
       ref={(r: ScrollViewInstance | null) => {
@@ -107,8 +137,74 @@ export function ParentDashboardScreen(props: {
         ) : (
           <PixelCard title="PARENT SETTINGS" badge="APP" badgeColor={theme.enchanted}>
             <PixelSlot>
-              <Text style={hudLabelText}>MANAGED CHILD PROFILE</Text>
-              <Text style={bodyText}>{displayName(childName)}</Text>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={hudLabelText}>MANAGED CHILD PROFILE</Text>
+                  <Text style={bodyText}>
+                    {displayName(
+                      pairedChildren.find((c) => c.childId === selectedChildId)?.nickname ?? childName,
+                    )}
+                  </Text>
+                </View>
+                <Pressable
+                  onPress={() => setQrVisible(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Show or scan pairing QR code"
+                  style={{
+                    backgroundColor: theme.slotSurface,
+                    paddingHorizontal: 8,
+                    paddingVertical: 6,
+                    borderWidth: 1,
+                    borderColor: theme.outline,
+                  }}
+                >
+                  <Ionicons name="qr-code-outline" size={18} color={theme.primary} />
+                </Pressable>
+              </View>
+            </PixelSlot>
+            <PixelSlot>
+              <Text style={hudLabelText}>PAIRED CHILDREN ({pairedChildren.length})</Text>
+              {pairedChildren.length === 0 ? (
+                <Text style={[captionText, { color: theme.textMuted, marginTop: 2 }]}>
+                  No children paired yet — tap the QR icon above to scan your child&apos;s QR or show yours.
+                </Text>
+              ) : (
+                pairedChildren.map((child) => {
+                  const isActive = child.childId === selectedChildId;
+                  return (
+                    <Pressable
+                      key={child.childId}
+                      onPress={() => setSelectedChildId(child.childId)}
+                      style={{
+                        flexDirection: 'row',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        marginTop: 6,
+                        paddingVertical: 6,
+                        paddingHorizontal: 8,
+                        backgroundColor: theme.canvas,
+                        borderWidth: 1,
+                        borderColor: isActive ? theme.diamond : theme.outline,
+                      }}
+                    >
+                      <View style={{ flex: 1 }}>
+                        <Text style={[bodyText, { color: theme.textPrimary }]}>{child.nickname}</Text>
+                        <Text style={[captionText, { color: theme.textSecondary }]}>
+                          Lv {child.level} · {child.coins} coins · {child.streakDays}d streak
+                        </Text>
+                      </View>
+                      <Text
+                        style={[
+                          hudLabelText,
+                          { color: isActive ? theme.diamond : theme.successText, fontSize: 10 },
+                        ]}
+                      >
+                        {isActive ? 'ACTIVE' : 'LINKED'}
+                      </Text>
+                    </Pressable>
+                  );
+                })
+              )}
             </PixelSlot>
             <DailyLimitControl dailyLimitMins={dailyLimitMins} onChange={props.onDailyLimitChange} />
             <PixelSlot>
@@ -396,6 +492,17 @@ export function ParentDashboardScreen(props: {
           {selectedArticle !== null ? noticeElement : null}
         </View>
       </Modal>
+      <QrPairingModal
+        visible={qrVisible}
+        role="parent"
+        accountId={parentId}
+        displayName={parentDisplayName}
+        onClose={() => setQrVisible(false)}
+        onPaired={(pairedChildName) => {
+          void refreshPairing();
+          notice('CHILD PAIRED!', `Paired with ${pairedChildName}.`, 'success');
+        }}
+      />
       {selectedArticle !== null ? null : noticeElement}
     </ScrollView>
   );

@@ -851,11 +851,17 @@ export async function logPlaytime(
 // ---------------------------------------------------------------------------
 
 export interface RememberedUser {
+  id?: string;
   name: string;
   email: string;
   role: UserRole;
   provider: 'google' | 'local';
   childNickname?: string;
+  age?: number;
+  phoneNumber?: string;
+  numChildren?: number;
+  parentPin?: string;
+  profileComplete?: boolean;
   updatedAt: string;
 }
 
@@ -925,32 +931,14 @@ export async function registerChildNickname(nickname: string, name: string, age:
   }
 }
 
-/** Rename the current child's nickname while enforcing uniqueness against other heroes. */
+/** Rename the current child's nickname. */
 export async function renameChildNickname(
-  oldNickname: string,
+  _oldNickname: string,
   newNickname: string,
 ): Promise<{ ok: true; nickname: string } | { ok: false; error: string }> {
   const cleanNew = newNickname.trim();
-  const keyNew = cleanNew.toLowerCase();
-  const keyOld = oldNickname.trim().toLowerCase();
   if (!cleanNew) {
     return { ok: false, error: 'Enter a nickname.' };
-  }
-  const registry = await loadNicknameRegistry();
-  if (keyNew !== keyOld && registry[keyNew]) {
-    return { ok: false, error: 'This nickname is already used by another hero.' };
-  }
-  const existingEntry = registry[keyOld];
-  if (keyOld && existingEntry) {
-    delete registry[keyOld];
-    registry[keyNew] = existingEntry;
-  } else if (!registry[keyNew]) {
-    registry[keyNew] = { name: cleanNew, age: 10 };
-  }
-  try {
-    await AsyncStorage.setItem(USED_CHILD_NICKNAMES_KEY, JSON.stringify(registry));
-  } catch {
-    // storage unavailable
   }
   const remembered = await loadRememberedUser();
   if (remembered && remembered.role === 'child') {
@@ -958,6 +946,228 @@ export async function renameChildNickname(
   }
   await updateProfile({ child_name: cleanNew });
   return { ok: true, nickname: cleanNew };
+}
+
+// ---------------------------------------------------------------------------
+// Gmail OTP & Account Registry
+// ---------------------------------------------------------------------------
+
+const ACCOUNTS_REGISTRY_KEY = 'mainquest_accounts_v1';
+const ACCOUNT_IDS_KEY = 'mainquest_account_ids_v1';
+const QR_LINKS_KEY = 'mainquest_qr_links_v1';
+
+/** Send a 6-digit OTP PIN to the user's Gmail via Supabase Auth. */
+export async function sendGmailOtp(email: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!supabase) {
+    return { ok: false, error: 'Supabase is not configured. Check your .env file.' };
+  }
+  const cleanEmail = email.trim().toLowerCase();
+  if (!cleanEmail) {
+    return { ok: false, error: 'Enter a valid Gmail address.' };
+  }
+  const { error } = await supabase.auth.signInWithOtp({
+    email: cleanEmail,
+    options: { shouldCreateUser: true },
+  });
+  if (error) {
+    logSupabaseError('auth:sendOtp', error);
+    return { ok: false, error: error.message };
+  }
+  return { ok: true };
+}
+
+/** Verify the 6-digit OTP PIN sent to the user's Gmail via Supabase Auth. */
+export async function verifyGmailOtp(
+  email: string,
+  token: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!supabase) {
+    return { ok: false, error: 'Supabase is not configured.' };
+  }
+  const cleanEmail = email.trim().toLowerCase();
+  const cleanToken = token.trim();
+  if (!cleanToken) {
+    return { ok: false, error: 'Enter the 6-digit PIN from your Gmail.' };
+  }
+  const { error } = await supabase.auth.verifyOtp({
+    email: cleanEmail,
+    token: cleanToken,
+    type: 'email',
+  });
+  if (error) {
+    logSupabaseError('auth:verifyOtp', error);
+    return { ok: false, error: error.message };
+  }
+  return { ok: true };
+}
+
+export async function saveAccountRecord(user: RememberedUser): Promise<RememberedUser> {
+  const id = user.id ?? (await getOrCreateAccountId(user.role));
+  const normalized: RememberedUser = { ...user, id };
+  try {
+    const raw = await AsyncStorage.getItem(ACCOUNTS_REGISTRY_KEY);
+    const map = raw ? ((JSON.parse(raw) as Record<string, RememberedUser>) ?? {}) : {};
+    const emailKey = normalized.email.trim().toLowerCase();
+    if (emailKey) {
+      map[`${normalized.role}:${emailKey}`] = normalized;
+    }
+    if (normalized.childNickname) {
+      map[`${normalized.role}:nick:${normalized.childNickname.trim().toLowerCase()}`] = normalized;
+    }
+    await AsyncStorage.setItem(ACCOUNTS_REGISTRY_KEY, JSON.stringify(map));
+  } catch {
+    // storage unavailable
+  }
+  return normalized;
+}
+
+export async function findAccountByEmail(email: string, role: UserRole): Promise<RememberedUser | null> {
+  const cleanEmail = email.trim().toLowerCase();
+  if (!cleanEmail) return null;
+  try {
+    const raw = await AsyncStorage.getItem(ACCOUNTS_REGISTRY_KEY);
+    if (!raw) return null;
+    const map = JSON.parse(raw) as Record<string, RememberedUser>;
+    return map[`${role}:${cleanEmail}`] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// QR Code Pairing (Child <-> Parent, supporting multiple children per parent)
+// ---------------------------------------------------------------------------
+
+export interface MainQuestQrPayload {
+  app: 'mainquest';
+  role: UserRole;
+  id: string;
+  nicknameOrName: string;
+}
+
+export interface PairedChildLink {
+  childId: string;
+  nickname: string;
+  level: number;
+  coins: number;
+  streakDays: number;
+  pairedAt: string;
+}
+
+export interface PairedParentLink {
+  parentId: string;
+  name: string;
+  pairedAt: string;
+}
+
+interface QrLinksStore {
+  childrenByParent: Record<string, PairedChildLink[]>;
+  parentsByChild: Record<string, PairedParentLink[]>;
+}
+
+export async function getOrCreateAccountId(role: UserRole): Promise<string> {
+  try {
+    const raw = await AsyncStorage.getItem(ACCOUNT_IDS_KEY);
+    const map = raw ? ((JSON.parse(raw) as Record<string, string>) ?? {}) : {};
+    if (map[role]) return map[role];
+    const nextId = uid();
+    map[role] = nextId;
+    await AsyncStorage.setItem(ACCOUNT_IDS_KEY, JSON.stringify(map));
+    return nextId;
+  } catch {
+    return uid();
+  }
+}
+
+export function parseMainQuestQr(raw: string): MainQuestQrPayload | null {
+  try {
+    const parsed = JSON.parse(raw) as Partial<MainQuestQrPayload>;
+    if (
+      parsed &&
+      parsed.app === 'mainquest' &&
+      (parsed.role === 'child' || parsed.role === 'parent') &&
+      typeof parsed.id === 'string' &&
+      parsed.id.trim() &&
+      typeof parsed.nicknameOrName === 'string' &&
+      parsed.nicknameOrName.trim()
+    ) {
+      return {
+        app: 'mainquest',
+        role: parsed.role,
+        id: parsed.id.trim(),
+        nicknameOrName: parsed.nicknameOrName.trim(),
+      };
+    }
+  } catch {
+    // non-MainQuest QR payload
+  }
+  return null;
+}
+
+async function loadQrLinksStore(): Promise<QrLinksStore> {
+  try {
+    const raw = await AsyncStorage.getItem(QR_LINKS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<QrLinksStore>;
+      return {
+        childrenByParent: parsed.childrenByParent ?? {},
+        parentsByChild: parsed.parentsByChild ?? {},
+      };
+    }
+  } catch {
+    // ignore
+  }
+  return { childrenByParent: {}, parentsByChild: {} };
+}
+
+export async function pairChildAndParent(input: {
+  parentId: string;
+  parentName: string;
+  childId: string;
+  childNickname: string;
+  childLevel?: number;
+  childCoins?: number;
+  childStreak?: number;
+}): Promise<void> {
+  const store = await loadQrLinksStore();
+  const now = new Date().toISOString();
+
+  const existingChildren = store.childrenByParent[input.parentId] ?? [];
+  const nextChild: PairedChildLink = {
+    childId: input.childId,
+    nickname: input.childNickname,
+    level: input.childLevel ?? 1,
+    coins: input.childCoins ?? 0,
+    streakDays: input.childStreak ?? 0,
+    pairedAt: now,
+  };
+  store.childrenByParent[input.parentId] = [
+    nextChild,
+    ...existingChildren.filter((c) => c.childId !== input.childId && c.nickname.toLowerCase() !== input.childNickname.toLowerCase()),
+  ];
+
+  const existingParents = store.parentsByChild[input.childId] ?? [];
+  const nextParent: PairedParentLink = {
+    parentId: input.parentId,
+    name: input.parentName,
+    pairedAt: now,
+  };
+  store.parentsByChild[input.childId] = [
+    nextParent,
+    ...existingParents.filter((p) => p.parentId !== input.parentId),
+  ];
+
+  await AsyncStorage.setItem(QR_LINKS_KEY, JSON.stringify(store));
+}
+
+export async function getPairedChildrenForParent(parentId: string): Promise<PairedChildLink[]> {
+  const store = await loadQrLinksStore();
+  return store.childrenByParent[parentId] ?? [];
+}
+
+export async function getPairedParentsForChild(childId: string): Promise<PairedParentLink[]> {
+  const store = await loadQrLinksStore();
+  return store.parentsByChild[childId] ?? [];
 }
 
 export type GoogleSignInResult =
@@ -977,11 +1187,17 @@ export async function loadRememberedUser(): Promise<RememberedUser | null> {
       (parsed.role === 'child' || parsed.role === 'parent')
     ) {
       return {
+        id: typeof parsed.id === 'string' ? parsed.id : undefined,
         name: parsed.name,
         email: parsed.email,
         role: parsed.role,
         provider: parsed.provider === 'google' ? 'google' : 'local',
         childNickname: typeof parsed.childNickname === 'string' ? parsed.childNickname : undefined,
+        age: typeof parsed.age === 'number' ? parsed.age : undefined,
+        phoneNumber: typeof parsed.phoneNumber === 'string' ? parsed.phoneNumber : undefined,
+        numChildren: typeof parsed.numChildren === 'number' ? parsed.numChildren : undefined,
+        parentPin: typeof parsed.parentPin === 'string' ? parsed.parentPin : undefined,
+        profileComplete: typeof parsed.profileComplete === 'boolean' ? parsed.profileComplete : undefined,
         updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
       };
     }
