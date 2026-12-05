@@ -25,10 +25,7 @@ import {
 } from 'react-native';
 import { FantasyMapColors as C } from '../../theme/storyMapTheme';
 import { fonts } from '../../theme/hudTheme';
-import {
-  Checkpoint,
-  MonsterAvatar,
-} from '../../components/story/FantasyMapSprites';
+import { Checkpoint } from '../../components/story/FantasyMapSprites';
 import {
   AvatarVariant,
   directionFromJoystick,
@@ -60,6 +57,7 @@ const AVATAR_SPEED_PX = 225;
 const CHECKPOINT_RADIUS_PX = 48;
 const BACK_ARROW_IMG = require('../../../assets/back_arrow_button.png');
 const PARCHMENT_SCROLL_IMG = require('../../../assets/parchment_scroll_pixel8.png');
+const WIZARD_BOSS_IMG = require('../../../assets/sprites/wizard_front_clean.png');
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
@@ -447,12 +445,12 @@ export function ChapterBuildingScreen({
             );
           })}
 
-          {/* Boss gate at the end of the vertical trail */}
+          {/* Boss gate (wizard standing on the green carpet at the bottom) */}
           <View
             style={{
               position: 'absolute',
               left: bossSpot.x - 68,
-              top: bossSpot.y - 48,
+              top: bossSpot.y - 74,
               width: 136,
               alignItems: 'center',
               zIndex: nearSubId === 'boss' ? 18 : 15,
@@ -463,7 +461,7 @@ export function ChapterBuildingScreen({
                 pointerEvents="none"
                 style={{
                   position: 'absolute',
-                  top: -14,
+                  top: 4,
                   width: (CHECKPOINT_RADIUS_PX + 4) * 2,
                   height: (CHECKPOINT_RADIUS_PX + 4) * 2,
                   borderRadius: CHECKPOINT_RADIUS_PX + 4,
@@ -475,8 +473,12 @@ export function ChapterBuildingScreen({
               />
             ) : null}
             {dwell?.subId === 'boss' ? <DwellProgress progress={dwell.progress} /> : null}
-            <MonsterAvatar size={50} />
-            <View style={{ marginTop: 4 }}>
+            <Image
+              source={WIZARD_BOSS_IMG}
+              resizeMode="contain"
+              style={{ width: 54, height: 82 }}
+            />
+            <View style={{ marginTop: 2 }}>
               <View
                 style={{
                   backgroundColor: bossDefeated
