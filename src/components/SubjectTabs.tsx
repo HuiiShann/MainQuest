@@ -96,7 +96,7 @@ export function SubjectBoard({
 
   return (
     <View style={{ flexDirection: 'row' }}>
-      <View style={{ width: RAIL_WIDTH, gap: 6, paddingTop: 4, zIndex: 1 }} accessibilityRole="tablist">
+      <View style={{ width: RAIL_WIDTH, gap: 6, zIndex: 1 }} accessibilityRole="tablist">
         {SUBJECT_TABS.map((s) => {
           const active = subject === s;
           const tone = toneOf(s);
@@ -108,7 +108,7 @@ export function SubjectBoard({
               accessibilityLabel={`${s}, ${countFor(s)} quests`}
               accessibilityState={{ selected: active }}
               style={{
-                width: active ? RAIL_WIDTH + 2 : RAIL_WIDTH - 6,
+                width: active ? RAIL_WIDTH : RAIL_WIDTH - 6,
                 height: 52,
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -118,9 +118,23 @@ export function SubjectBoard({
                 borderRightWidth: active ? 0 : 2,
                 borderColor: active ? tone.fg : tone.border,
                 backgroundColor: active ? theme.panel : tone.bg,
+                overflow: 'visible',
                 ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null),
               }}
             >
+              {active ? (
+                <View
+                  pointerEvents="none"
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    bottom: 0,
+                    right: -2,
+                    width: 4,
+                    backgroundColor: theme.panel,
+                  }}
+                />
+              ) : null}
               <SubjectGlyph subject={s} size={active ? 24 : 20} />
               <Text style={{ fontFamily: type.button.fontFamily, fontSize: 11, color: tone.fg, marginTop: 2 }}>{countFor(s)}</Text>
             </Pressable>
@@ -132,7 +146,7 @@ export function SubjectBoard({
         style={{
           flex: 1,
           minWidth: 0,
-          minHeight: 5 * 58,
+          minHeight: 5 * 58 + 6,
           marginLeft: -2,
           borderWidth: 2,
           borderColor: activeTone.fg,
