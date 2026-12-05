@@ -23,6 +23,7 @@ import { HudNav, HudScreen } from './src/components/hud';
 import { fonts } from './src/theme/hudTheme';
 import { DEFAULT_THEME_ID, THEMES, ThemeProvider, useAppTheme } from './src/theme/ThemeContext';
 import { UserRole } from './src/types/database';
+import { initTimerManager } from './src/services/timerManager';
 import {
   PairedChildLink,
   RememberedUser,
@@ -130,6 +131,7 @@ export default function App() {
 
   useEffect(() => {
     void loadThemeId().then(setThemeId);
+    void initTimerManager();
   }, []);
 
   const setTheme = useCallback((id: string) => {

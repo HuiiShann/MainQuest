@@ -119,6 +119,9 @@ export const ChildQuestScreen = function ChildQuestScreen(
 
   useEffect(() => {
     void Promise.resolve().then(refresh);
+  }, [view, refresh]);
+
+  useEffect(() => {
     // Sync Child's authoritative quest list to Supabase (pruning any previously
     // deleted stale rows and pushing current statuses) so Parent stays 100% in step.
     void reconcileChildQuestsToSupabase();
@@ -172,7 +175,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
    * Parent Mode and other devices see it, then trigger the lock overlay when
    * the balance is exhausted. No-op backend-wise when offline.
    */
-  const finishGameSession = async (minutesSpent: number) => {
+  const finishGameSession = useCallback(async (minutesSpent: number) => {
     const result = await syncPlaytimeToBackend('com.mainquest.playtime', 'MainQuest Game Time', minutesSpent);
     await refresh();
     if (result?.should_lock) {
@@ -180,7 +183,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
       if (isNativeMonitorAvailable()) void triggerOvertimeLockOverlay(childName);
       notice("TIME'S UP", "You've used your game time. Finish more quests to earn more — your parent can see today's usage.", 'info');
     }
-  };
+  }, [childName, notice, refresh]);
 
   // ---------------- Homework quests ----------------
   const generateQuests = async () => {
