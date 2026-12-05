@@ -174,7 +174,10 @@ export function useParentDashboard({
     setChildXpBonus(data.profile.xp_bonus ?? 0);
     const todayMins = await getTodayGameMinutes(primaryLimit);
     const todayLogs = await getTodayGameLogs(primaryLimit);
-    const summary = await fetchParentAnalytics(data.profile.id, analyticsRange);
+    // No cloud (offline / demo) or the RPC failed: summarise from the local quest list.
+    const summary =
+      (await fetchParentAnalytics(data.profile.id, analyticsRange)) ??
+      buildLocalAnalytics(data.quests, data.redemptions ?? [], analyticsRange);
     const needsPerm = isNativeMonitorAvailable() && !(await hasUsagePermission());
     if (seq !== refreshSeqRef.current) return;
     setGameMinutes(todayMins);
@@ -283,7 +286,9 @@ export function useParentDashboard({
         if (!cancelled) setAnalytics(buildLocalAnalytics(child.quests, child.redemptions, analyticsRange));
         return;
       }
-      const summary = await fetchParentAnalytics(data.profile.id, analyticsRange);
+      const summary =
+        (await fetchParentAnalytics(data.profile.id, analyticsRange)) ??
+        buildLocalAnalytics(data.quests, data.redemptions ?? [], analyticsRange);
       if (!cancelled) setAnalytics(summary);
     });
     return () => {

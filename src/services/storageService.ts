@@ -33,15 +33,29 @@ import {
   sanitizeEquippedSkin,
   sanitizeUnlockedSkins,
 } from '../constants/avatarSkins';
-import { CHECKIN_XP, LEVEL_UP_COIN_REWARD, getLevel, totalXpFromQuests } from './questRules';
+import { DEMO_HERO_ID, DEMO_PARENT_ID, DEMO_HERO_NAME, DEMO_PARENT_NAME, demoScopedKey, isDemoActive, setDemoActive, setProfileScope } from './demoMode';
+import { buildDemoAppData as buildLegacyDemoAppData } from './demoData';
+import { CHECKIN_XP, LEVEL_UP_COIN_REWARD, cleanQuestTitle, getLevel, totalXpFromQuests } from './questRules';
+import { APP_VARIANT, IS_DEMO_MODE, scopedKey } from '../config/appVariant';
+import {
+  buildDemoAppData,
+  buildDemoExtraChildRecords,
+} from '../data/demoSeedData';
+
+/** Older/AI-generated quests may carry "[QUEST 1]"-style noise: strip it once at the data layer so every screen agrees. */
+function withCleanTitles(quests: Quest[] | undefined): Quest[] {
+  return (quests ?? []).map((q) => {
+    const title = cleanQuestTitle(q.title);
+    return title && title !== q.title ? { ...q, title } : q;
+  });
+}
 
 WebBrowser.maybeCompleteAuthSession();
 
-const STORAGE_KEY = 'mainquest_app_data_v1';
-const ACTIVE_CHILD_PROFILE_ID_KEY = 'mainquest_active_child_profile_id_v1';
-const LEGACY_DEMO_CLAIMED_BY_KEY = 'mainquest_legacy_demo_claimed_by_v1';
-const LAST_REMEMBERED_USER_KEY = 'mainquest_last_remembered_user_v1';
-const PENDING_OAUTH_ROLE_KEY = 'mainquest_pending_oauth_role_v1';
+const STORAGE_KEY = scopedKey('mainquest_app_data_v1');
+const ACTIVE_CHILD_PROFILE_ID_KEY = scopedKey('mainquest_active_child_profile_id_v1');
+const LAST_REMEMBERED_USER_KEY = scopedKey('mainquest_last_remembered_user_v1');
+const PENDING_OAUTH_ROLE_KEY = scopedKey('mainquest_pending_oauth_role_v1');
 export const DEMO_PROFILE_ID = '00000000-0000-0000-0000-000000000001';
 
 /** Active child profile UUID on this device (Gmail-derived when signed in with Gmail, else DEMO_PROFILE_ID). */
@@ -85,12 +99,19 @@ const SUPABASE_ANON_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || '';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** Isolates Supabase's own `sb-*-auth-token` session between `demo` and `clean` in Expo Go. */
+const scopedAuthStorage = {
+  getItem: (key: string) => AsyncStorage.getItem(scopedKey(key)),
+  setItem: (key: string, value: string) => AsyncStorage.setItem(scopedKey(key), value),
+  removeItem: (key: string) => AsyncStorage.removeItem(scopedKey(key)),
+};
+
 function initSupabase(): SupabaseClient | null {
   if (SUPABASE_URL && SUPABASE_ANON_KEY) {
     try {
       return createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
         auth: {
-          storage: AsyncStorage,
+          storage: scopedAuthStorage,
           autoRefreshToken: true,
           persistSession: true,
           detectSessionInUrl: Platform.OS === 'web',
@@ -104,7 +125,9 @@ function initSupabase(): SupabaseClient | null {
   return null;
 }
 
-const supabase = initSupabase();
+const realSupabase = initSupabase();
+/** Switched to null while the sample demo runs so nothing is ever sent to the cloud. */
+let supabase: SupabaseClient | null = realSupabase;
 
 export function isSupabaseConfigured(): boolean {
   return supabase !== null;
@@ -147,15 +170,15 @@ function todayISO(): string {
 
 function defaultProfile(): Profile {
   return {
-    id: DEMO_PROFILE_ID,
-    child_name: 'Little Bro',
-    parent_pin: '1234',
-    coins: 60,
-    unlocked_playtime_mins: 30,
-    streak_days: 5,
+    id: IS_DEMO_MODE ? DEMO_PROFILE_ID : uid(),
+    child_name: IS_DEMO_MODE ? 'tan' : 'Hero',
+    parent_pin: IS_DEMO_MODE ? '1234' : '',
+    coins: IS_DEMO_MODE ? 240 : 0,
+    unlocked_playtime_mins: IS_DEMO_MODE ? 45 : 0,
+    streak_days: IS_DEMO_MODE ? 5 : 0,
     daily_game_limit_mins: 60,
     active_theme: 'pixel_dark',
-    xp_bonus: 0,
+    xp_bonus: IS_DEMO_MODE ? 120 : 0,
     avatar_gender: 'boy',
     equipped_outfit: DEFAULT_SKIN_ID,
     unlocked_outfits: DEFAULT_UNLOCKED_SKINS.slice(),
@@ -196,68 +219,59 @@ function mergeCuratedArticles(existing: ExpertArticle[]): ExpertArticle[] {
 }
 
 function defaultData(): AppData {
+  if (IS_DEMO_MODE) {
+    return buildDemoAppData(defaultArticles());
+  }
   return {
     profile: defaultProfile(),
     quests: [],
     chapters: [],
-    rewards: [
-      {
-        id: uid(),
-        profile_id: DEMO_PROFILE_ID,
-        title: '30 Extra Minutes of Weekend Gaming',
-        cost_coins: 40,
-        reward_type: 'playtime',
-        playtime_mins: 30,
-        is_active: true,
-        created_at: new Date().toISOString(),
-      },
-      {
-        id: uid(),
-        profile_id: DEMO_PROFILE_ID,
-        title: 'Movie Night with the Family',
-        cost_coins: 80,
-        reward_type: 'real_world',
-        playtime_mins: null,
-        is_active: true,
-        created_at: new Date().toISOString(),
-      },
-      {
-        id: uid(),
-        profile_id: DEMO_PROFILE_ID,
-        title: 'Choose Friday Dinner Menu',
-        cost_coins: 25,
-        reward_type: 'real_world',
-        playtime_mins: null,
-        is_active: true,
-        created_at: new Date().toISOString(),
-      },
-    ],
+    rewards: [],
     articles: defaultArticles(),
     redemptions: [],
     rewardRequests: [],
   };
 }
 
-/** Strip local-only Quest fields (`subtasks`, `pending_proofs`, `verified_at`) before upserting to Supabase. */
-function toCloudQuestRow(q: Quest): Omit<Quest, 'subtasks' | 'pending_proofs' | 'verified_at'> {
+/** Strip local-only Quest fields (`pending_proofs`, `verified_at`) before upserting to Supabase. */
+function toCloudQuestRow(q: Quest): Omit<Quest, 'pending_proofs' | 'verified_at'> {
+  const { pending_proofs: _p, verified_at: _v, ...row } = q;
+  return { ...row, subtasks: q.subtasks ?? [] };
+}
+
+function toLegacyCloudQuestRow(q: Quest): Omit<Quest, 'subtasks' | 'pending_proofs' | 'verified_at'> {
   const { subtasks: _s, pending_proofs: _p, verified_at: _v, ...row } = q;
   return row;
 }
 
 /**
- * Fire-and-forget Supabase mirror; never blocks or throws. Cloud errors are
- * logged (not swallowed) so misconfigurations are visible in the console.
+ * Fire-and-forget Supabase mirror; never blocks or throws. Short-circuited in
+ * `demo` mode so reviewer actions stay inside the isolated local sandbox.
  */
 async function mirrorToSupabase(data: AppData): Promise<void> {
-  if (!supabase) return;
+  if (!supabase || IS_DEMO_MODE) return;
   try {
-    const { error: profileError } = await supabase.from('profiles').upsert(data.profile);
-    if (profileError) logSupabaseError('mirror:profiles', profileError);
+    const computedLevel = getLevel(totalXpFromQuests(data.quests, data.profile.xp_bonus)).level;
+    const { error: profileError } = await supabase
+      .from('profiles')
+      .upsert({ ...data.profile, level: computedLevel });
+    if (profileError) {
+      // Fallback if migration_complete_sync.sql (`profiles.level`) hasn't been run yet.
+      const { error: legacyProfileError } = await supabase.from('profiles').upsert(data.profile);
+      if (legacyProfileError) logSupabaseError('mirror:profiles', legacyProfileError);
+    }
 
     if (data.quests.length) {
       const { error } = await supabase.from('quests').upsert(data.quests.map(toCloudQuestRow));
       if (error) {
-        logSupabaseError('mirror:quests', error);
+        const { error: legacyQuestError } = await supabase
+          .from('quests')
+          .upsert(data.quests.map(toLegacyCloudQuestRow));
+        if (legacyQuestError) {
+          logSupabaseError('mirror:quests', legacyQuestError);
+        } else {
+          await clearUnsyncedQuestIds(data.quests.map((q) => q.id));
+        }
       } else {
         await clearUnsyncedQuestIds(data.quests.map((q) => q.id));
       }
@@ -269,6 +283,14 @@ async function mirrorToSupabase(data: AppData): Promise<void> {
     if (data.rewards.length) {
       const { error } = await supabase.from('reward_rules').upsert(data.rewards);
       if (error) logSupabaseError('mirror:reward_rules', error);
+    }
+    if ((data.redemptions ?? []).length) {
+      const { error } = await supabase.from('redemptions').upsert(data.redemptions);
+      if (error) logSupabaseError('mirror:redemptions', error);
+    }
+    if ((data.rewardRequests ?? []).length) {
+      const { error } = await supabase.from('reward_requests').upsert(data.rewardRequests ?? []);
+      if (error) logSupabaseError('mirror:reward_requests', error);
     }
     const { error: articlesError } = await supabase.from('expert_articles').upsert(data.articles);
     if (articlesError) logSupabaseError('mirror:expert_articles', articlesError);
@@ -318,13 +340,25 @@ async function persist(data: AppData): Promise<void> {
 
 let cache: AppData | null = null;
 
+/**
+ * Coin / profile mutations are read-modify-write on one shared snapshot, so two
+ * quick taps (double-tap redeem, check-in while a quest verifies) could both read
+ * the same balance and lose an update. Chain them so each sees the previous result.
+ */
+let writeChain: Promise<unknown> = Promise.resolve();
+function serializeWrites<T>(task: () => Promise<T>): Promise<T> {
+  const run = writeChain.then(task, task);
+  writeChain = run.catch(() => undefined);
+  return run;
+}
+
 /** True when the string is a valid UUID (safe to upsert into Supabase pk columns). */
 function isUuid(value: string): boolean {
   return UUID_RE.test(value);
 }
 
-const DELETED_QUEST_IDS_KEY = 'mainquest_deleted_quest_ids_v1';
-const UNSYNCED_QUEST_IDS_KEY = 'mainquest_unsynced_quest_ids_v1';
+const DELETED_QUEST_IDS_KEY = scopedKey('mainquest_deleted_quest_ids_v1');
+const UNSYNCED_QUEST_IDS_KEY = scopedKey('mainquest_unsynced_quest_ids_v1');
 
 async function loadDeletedQuestIds(): Promise<Set<string>> {
   try {
@@ -469,7 +503,7 @@ export function subscribeCloudQuests(profileId: string, onChange: () => void): (
  */
 export async function syncFromSupabase(options?: { readOnlyCloud?: boolean }): Promise<AppData> {
   const data = await loadAppData();
-  if (!supabase) return data;
+  if (!supabase || IS_DEMO_MODE) return data;
   const readOnlyCloud = Boolean(options?.readOnlyCloud);
   try {
     const [
@@ -478,12 +512,16 @@ export async function syncFromSupabase(options?: { readOnlyCloud?: boolean }): P
       { data: chapters, error: chaptersError },
       { data: rewards, error: rewardsError },
       { data: articles, error: articlesError },
+      { data: redemptions },
+      { data: rewardRequests },
     ] = await Promise.all([
       supabase.from('profiles').select('*').eq('id', data.profile.id).maybeSingle(),
       supabase.from('quests').select('*').eq('profile_id', data.profile.id),
       supabase.from('npc_chapters').select('*').eq('profile_id', data.profile.id),
       supabase.from('reward_rules').select('*').eq('profile_id', data.profile.id),
       supabase.from('expert_articles').select('*'),
+      supabase.from('redemptions').select('*').eq('profile_id', data.profile.id),
+      supabase.from('reward_requests').select('*').eq('profile_id', data.profile.id),
     ]);
     if (profileError) logSupabaseError('sync:profiles', profileError);
     if (questsError) logSupabaseError('sync:quests', questsError);
@@ -538,15 +576,22 @@ export async function syncFromSupabase(options?: { readOnlyCloud?: boolean }): P
         ? []
         : data.rewards.filter((r) => isUuid(r.id) && !cloudRewardIds.has(r.id));
 
+      const cloudRedemptions = (redemptions ?? []) as Redemption[];
+      const cloudRedemptionIds = new Set(cloudRedemptions.map((r) => r.id));
+      const localOnlyRedemptions = (data.redemptions ?? []).filter((r) => !cloudRedemptionIds.has(r.id));
+
+      const cloudRequests = (rewardRequests ?? []) as RewardRequest[];
+      const cloudRequestIds = new Set(cloudRequests.map((r) => r.id));
+      const localOnlyRequests = (data.rewardRequests ?? []).filter((r) => !cloudRequestIds.has(r.id));
+
       cache = {
         profile: normalizeProfileAvatarFields(profile as Profile),
         quests: [...localOnlyQuests, ...cloudQuests],
         chapters: [...localOnlyChapters, ...cloudChapters],
         rewards: [...localOnlyRewards, ...cloudRewards],
         articles: mergeCuratedArticles((articles ?? data.articles) as ExpertArticle[]),
-        // Redemptions are local-only history — never overwritten by cloud rows.
-        redemptions: data.redemptions ?? [],
-        rewardRequests: data.rewardRequests ?? [],
+        redemptions: [...localOnlyRedemptions, ...cloudRedemptions],
+        rewardRequests: [...localOnlyRequests, ...cloudRequests],
       };
       await AsyncStorage.setItem(storageKeyForProfile(cache.profile.id), JSON.stringify(cache));
       notifyAppDataChanged();
@@ -572,8 +617,8 @@ export async function activateChildProfileByEmail(email: string, nickname?: stri
   if (!norm) return loadAppData();
 
   const targetId = profileIdForEmail(norm);
-  const prevActiveId = activeProfileId ?? (await AsyncStorage.getItem(ACTIVE_CHILD_PROFILE_ID_KEY));
   activeProfileId = targetId;
+  setProfileScope(targetId);
   await AsyncStorage.setItem(ACTIVE_CHILD_PROFILE_ID_KEY, targetId);
 
   // Already loaded in memory for this exact Gmail profile.
@@ -653,51 +698,11 @@ export async function activateChildProfileByEmail(email: string, nickname?: stri
     }
   }
 
-  // 3) First time seeing this Gmail: migrate legacy DEMO_PROFILE_ID data ONLY if
-  //    no Gmail has claimed it yet AND it clearly belongs to this same child
-  //    (matching nickname or previously active demo user). A brand-new 2nd child
-  //    with a different Gmail gets a clean fresh profile!
-  try {
-    const claimedBy = await AsyncStorage.getItem(LEGACY_DEMO_CLAIMED_BY_KEY);
-    if (!claimedBy && (!prevActiveId || prevActiveId === DEMO_PROFILE_ID)) {
-      const legacyRaw = await AsyncStorage.getItem(STORAGE_KEY);
-      if (legacyRaw) {
-        const legacy = JSON.parse(legacyRaw) as AppData;
-        const legacyName = (legacy.profile?.child_name ?? '').trim().toLowerCase();
-        const nickLower = (nickname ?? '').trim().toLowerCase();
-        const remembered = await loadRememberedUser();
-        const sameRememberedEmail =
-          Boolean(remembered?.email) && remembered!.email.trim().toLowerCase() === norm;
-        const shouldMigrateLegacy =
-          legacy.quests.length > 0 &&
-          ((nickLower.length > 0 && legacyName === nickLower) || sameRememberedEmail);
+  // 3) First time seeing this Gmail: never inherit another profile's data (the old
+  //    shared local slot used to be migrated here, which leaked sample quests into
+  //    brand-new accounts). A new Gmail always starts completely empty.
 
-        if (shouldMigrateLegacy) {
-          const migrated: AppData = {
-            profile: normalizeProfileAvatarFields({
-              ...legacy.profile,
-              id: targetId,
-              child_name: nickname?.trim() || legacy.profile.child_name,
-            }),
-            quests: legacy.quests.map((q) => ({ ...q, id: uid(), profile_id: targetId })),
-            chapters: (legacy.chapters ?? []).map((c) => ({ ...c, id: uid(), profile_id: targetId })),
-            rewards: (legacy.rewards ?? []).map((r) => ({ ...r, id: uid(), profile_id: targetId })),
-            articles: mergeCuratedArticles(legacy.articles ?? []),
-            redemptions: (legacy.redemptions ?? []).map((r) => ({ ...r, profile_id: targetId })),
-            rewardRequests: (legacy.rewardRequests ?? []).map((r) => ({ ...r, profile_id: targetId })),
-          };
-          await AsyncStorage.setItem(LEGACY_DEMO_CLAIMED_BY_KEY, norm);
-          cache = migrated;
-          await persist(migrated);
-          return migrated;
-        }
-      }
-    }
-  } catch {
-    // fall through to fresh profile
-  }
-
-  // 4) Brand-new child Gmail: create a clean, completely isolated profile.
+  // 4) Create a clean, completely isolated profile.
   const freshName = nickname?.trim() || norm.split('@')[0] || 'Hero';
   const freshProfile: Profile = {
     ...defaultProfile(),
@@ -733,6 +738,7 @@ export async function loadAppData(): Promise<AppData> {
     } catch {
       activeProfileId = DEMO_PROFILE_ID;
     }
+    setProfileScope(activeProfileId === DEMO_PROFILE_ID ? null : activeProfileId);
   }
   const targetId = activeProfileId;
   const key = storageKeyForProfile(targetId);
@@ -743,6 +749,7 @@ export async function loadAppData(): Promise<AppData> {
       cache = {
         ...parsed,
         profile: normalizeProfileAvatarFields(parsed.profile),
+        quests: withCleanTitles(parsed.quests),
         articles: mergeCuratedArticles(parsed.articles ?? []),
         // Older snapshots predate the redemptions feature — default to [].
         redemptions: parsed.redemptions ?? [],
@@ -752,39 +759,6 @@ export async function loadAppData(): Promise<AppData> {
     }
   } catch {
     // corrupted storage — rebuild below
-  }
-  if (supabase) {
-    try {
-      const [{ data: profile, error: profileError }, { data: quests, error: questsError }, { data: chapters, error: chaptersError }, { data: rewards, error: rewardsError }, { data: articles, error: articlesError }] =
-        await Promise.all([
-          supabase.from('profiles').select('*').eq('id', targetId).maybeSingle(),
-          supabase.from('quests').select('*').eq('profile_id', targetId),
-          supabase.from('npc_chapters').select('*').eq('profile_id', targetId),
-          supabase.from('reward_rules').select('*').eq('profile_id', targetId),
-          supabase.from('expert_articles').select('*'),
-        ]);
-      if (profileError) logSupabaseError('bootstrap:profiles', profileError);
-      if (questsError) logSupabaseError('bootstrap:quests', questsError);
-      if (chaptersError) logSupabaseError('bootstrap:npc_chapters', chaptersError);
-      if (rewardsError) logSupabaseError('bootstrap:reward_rules', rewardsError);
-      if (articlesError) logSupabaseError('bootstrap:expert_articles', articlesError);
-      if (profile) {
-        cache = {
-          profile: normalizeProfileAvatarFields(profile as Profile),
-          quests: (quests ?? []) as Quest[],
-          chapters: (chapters ?? []) as NpcChapter[],
-          rewards: (rewards ?? []) as RewardRule[],
-          articles: (articles?.length ? articles : defaultArticles()) as ExpertArticle[],
-          redemptions: [],
-          rewardRequests: [],
-        };
-        await AsyncStorage.setItem(key, JSON.stringify(cache));
-        return cache;
-      }
-    } catch (err) {
-      logSupabaseError('bootstrap', err);
-      // fall through to defaults
-    }
   }
   cache = {
     ...defaultData(),
@@ -800,25 +774,31 @@ export async function loadAppData(): Promise<AppData> {
 // ---------------------------------------------------------------------------
 
 export async function updateProfile(patch: Partial<Profile>): Promise<Profile> {
+  return serializeWrites(async () => {
   const data = await loadAppData();
   data.profile = { ...data.profile, ...patch };
   await persist(data);
   return data.profile;
+  });
 }
 
 export async function awardCoinsAndMinutes(coins: number, minutes: number): Promise<Profile> {
+  return serializeWrites(async () => {
   const data = await loadAppData();
   data.profile.coins += coins;
   data.profile.unlocked_playtime_mins += minutes;
   await persist(data);
   return data.profile;
+  });
 }
 
 export async function spendCoins(coins: number): Promise<Profile> {
+  return serializeWrites(async () => {
   const data = await loadAppData();
   data.profile.coins = Math.max(0, data.profile.coins - coins);
   await persist(data);
   return data.profile;
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -836,15 +816,17 @@ export async function awardCheckInXp(): Promise<{
   levelsGained: number;
   coinsAwarded: number;
 }> {
-  const data = await loadAppData();
-  const before = getLevel(totalXpFromQuests(data.quests, data.profile.xp_bonus));
-  const after = getLevel(totalXpFromQuests(data.quests, data.profile.xp_bonus + CHECKIN_XP));
-  const levelsGained = Math.max(0, after.level - before.level);
-  const coinsAwarded = levelsGained * LEVEL_UP_COIN_REWARD;
-  data.profile.xp_bonus += CHECKIN_XP;
-  if (coinsAwarded > 0) data.profile.coins += coinsAwarded;
-  await persist(data);
-  return { profile: data.profile, levelsGained, coinsAwarded };
+  return serializeWrites(async () => {
+    const data = await loadAppData();
+    const before = getLevel(totalXpFromQuests(data.quests, data.profile.xp_bonus));
+    const after = getLevel(totalXpFromQuests(data.quests, data.profile.xp_bonus + CHECKIN_XP));
+    const levelsGained = Math.max(0, after.level - before.level);
+    const coinsAwarded = levelsGained * LEVEL_UP_COIN_REWARD;
+    data.profile.xp_bonus += CHECKIN_XP;
+    if (coinsAwarded > 0) data.profile.coins += coinsAwarded;
+    await persist(data);
+    return { profile: data.profile, levelsGained, coinsAwarded };
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -853,10 +835,12 @@ export async function awardCheckInXp(): Promise<{
 
 /** Switch hero gender — equipped skin stays valid (skins are per-gender files). */
 export async function setAvatarGender(gender: 'boy' | 'girl'): Promise<Profile> {
+  return serializeWrites(async () => {
   const data = await loadAppData();
   data.profile.avatar_gender = gender === 'girl' ? 'girl' : 'boy';
   await persist(data);
   return data.profile;
+  });
 }
 
 /**
@@ -864,6 +848,7 @@ export async function setAvatarGender(gender: 'boy' | 'girl'): Promise<Profile> 
  * still-locked ids are rejected with an error message instead of throwing.
  */
 export async function equipAvatarSkin(skinId: string): Promise<{ ok: true; profile: Profile } | { ok: false; error: string }> {
+  return serializeWrites(async () => {
   const skin = findSkin(skinId);
   if (!skin) return { ok: false, error: 'Unknown outfit.' };
   const data = await loadAppData();
@@ -873,6 +858,7 @@ export async function equipAvatarSkin(skinId: string): Promise<{ ok: true; profi
   data.profile.equipped_outfit = skin.id;
   await persist(data);
   return { ok: true, profile: data.profile };
+  });
 }
 
 /**
@@ -881,6 +867,7 @@ export async function equipAvatarSkin(skinId: string): Promise<{ ok: true; profi
  * deducts the price once — re-unlocks are free no-ops.
  */
 export async function unlockAvatarSkin(skinId: string): Promise<{ ok: true; profile: Profile } | { ok: false; error: string }> {
+  return serializeWrites(async () => {
   const skin = findSkin(skinId);
   if (!skin) return { ok: false, error: 'Unknown outfit.' };
   const data = await loadAppData();
@@ -905,6 +892,7 @@ export async function unlockAvatarSkin(skinId: string): Promise<{ ok: true; prof
   data.profile.equipped_outfit = skin.id;
   await persist(data);
   return { ok: true, profile: data.profile };
+  });
 }
 
 /**
@@ -914,6 +902,7 @@ export async function unlockAvatarSkin(skinId: string): Promise<{ ok: true; prof
  * are insufficient.
  */
 export async function redeemReward(rule: RewardRule): Promise<{ ok: true; profile: Profile } | { ok: false; error: string }> {
+  return serializeWrites(async () => {
   const data = await loadAppData();
   if (data.profile.coins < rule.cost_coins) {
     return { ok: false, error: `You need ${rule.cost_coins - data.profile.coins} more coins. Defeat more quests first!` };
@@ -935,6 +924,7 @@ export async function redeemReward(rule: RewardRule): Promise<{ ok: true; profil
   data.redemptions = [redemption, ...(data.redemptions ?? [])];
   await persist(data);
   return { ok: true, profile: data.profile };
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -1026,7 +1016,7 @@ export async function deleteQuest(questId: string): Promise<void> {
     // non-fatal
   }
 
-  if (supabase && isUuid(questId)) {
+  if (supabase && !IS_DEMO_MODE && isUuid(questId)) {
     try {
       const { error } = await supabase.from('quests').delete().eq('id', questId);
       if (error) logSupabaseError('quest:delete', error);
@@ -1173,7 +1163,7 @@ export async function updateRewardRule(
   const data = await loadAppData();
   data.rewards = data.rewards.map((r) => (r.id === ruleId ? { ...r, ...patch } : r));
   await persistLocal(data);
-  if (supabase) {
+  if (supabase && !IS_DEMO_MODE) {
     const { error } = await supabase.from('reward_rules').update(patch).eq('id', ruleId);
     if (error) logSupabaseError('update:reward_rules', error);
   }
@@ -1184,7 +1174,7 @@ export async function deactivateRewardRule(ruleId: string): Promise<void> {
   const data = await loadAppData();
   data.rewards = data.rewards.map((r) => (r.id === ruleId ? { ...r, is_active: false } : r));
   await persistLocal(data);
-  if (supabase) {
+  if (supabase && !IS_DEMO_MODE) {
     const { error } = await supabase.from('reward_rules').update({ is_active: false }).eq('id', ruleId);
     if (error) logSupabaseError('deactivate:reward_rules', error);
   }
@@ -1210,7 +1200,7 @@ export async function submitRewardRequest(input: {
     reviewed_at: null,
   };
   data.rewardRequests = [created, ...(data.rewardRequests ?? [])];
-  await persistLocal(data);
+  await persist(data);
   return created;
 }
 
@@ -1251,7 +1241,7 @@ export async function reviewRewardRequest(
     data.rewards = [newRule, ...data.rewards];
     await persist(data);
   } else {
-    await persistLocal(data);
+    await persist(data);
   }
   return updated;
 }
@@ -1280,8 +1270,8 @@ export async function syncPlaytimeToBackend(
   if (durationMins <= 0) return null;
   const data = await loadAppData();
 
-  if (!supabase) {
-    // Offline mode: the local deduction is authoritative.
+  if (!supabase || IS_DEMO_MODE) {
+    // Offline / demo mode: the local deduction is authoritative.
     const prevRemaining = data.profile.unlocked_playtime_mins;
     const localRemaining = Math.max(0, prevRemaining - Math.round(durationMins));
     const localOvertime = localRemaining <= 0;
@@ -1377,7 +1367,7 @@ export interface RememberedUser {
   updatedAt: string;
 }
 
-const USED_CHILD_NICKNAMES_KEY = 'mainquest_used_child_nicknames_v1';
+const USED_CHILD_NICKNAMES_KEY = scopedKey('mainquest_used_child_nicknames_v1');
 
 interface RegisteredHero {
   name: string;
@@ -1464,11 +1454,11 @@ export async function renameChildNickname(
 // Gmail OTP & Account Registry
 // ---------------------------------------------------------------------------
 
-const ACCOUNTS_REGISTRY_KEY = 'mainquest_accounts_v1';
-const ACCOUNT_IDS_KEY = 'mainquest_account_ids_v1';
-const QR_LINKS_KEY = 'mainquest_qr_links_v1';
+const ACCOUNTS_REGISTRY_KEY = scopedKey('mainquest_accounts_v1');
+const ACCOUNT_IDS_KEY = scopedKey('mainquest_account_ids_v1');
+const QR_LINKS_KEY = scopedKey('mainquest_qr_links_v1');
 
-/** Send a 6-digit OTP PIN to the user's Gmail via Supabase Auth. */
+/** Send an OTP PIN to the user's Gmail via Supabase Auth. */
 export async function sendGmailOtp(email: string): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!supabase) {
     return { ok: false, error: 'Supabase is not configured. Check your .env file.' };
@@ -1488,7 +1478,7 @@ export async function sendGmailOtp(email: string): Promise<{ ok: true } | { ok: 
   return { ok: true };
 }
 
-/** Verify the 6-digit OTP PIN sent to the user's Gmail via Supabase Auth. */
+/** Verify the OTP PIN sent to the user's Gmail via Supabase Auth. */
 export async function verifyGmailOtp(
   email: string,
   token: string,
@@ -1499,7 +1489,7 @@ export async function verifyGmailOtp(
   const cleanEmail = email.trim().toLowerCase();
   const cleanToken = token.trim();
   if (!cleanToken) {
-    return { ok: false, error: 'Enter the 6-digit PIN from your Gmail.' };
+    return { ok: false, error: 'Enter the PIN from your Gmail.' };
   }
   const { error } = await supabase.auth.verifyOtp({
     email: cleanEmail,
@@ -1530,6 +1520,21 @@ export async function saveAccountRecord(user: RememberedUser): Promise<Remembere
   } catch {
     // storage unavailable
   }
+  if (normalized.role === 'parent' && supabase && !IS_DEMO_MODE) {
+    try {
+      const { error } = await supabase.from('parents').upsert({
+        id,
+        name: normalized.name,
+        email: normalized.email || null,
+        provider: normalized.provider ?? 'local',
+        parent_pin: normalized.parentPin ?? null,
+        updated_at: normalized.updatedAt ?? new Date().toISOString(),
+      });
+      if (error) logSupabaseError('parents:upsert', error);
+    } catch (err) {
+      logSupabaseError('parents:upsert', err);
+    }
+  }
   return normalized;
 }
 
@@ -1557,7 +1562,7 @@ export async function findAccountByEmail(email: string, role: UserRole): Promise
 // shows. This is a local-first partition — testers/demo can exercise the
 // multi-child dashboard without cloud rows per child.
 
-const CHILD_DATA_KEY = 'mainquest_child_data_v1';
+const CHILD_DATA_KEY = scopedKey('mainquest_child_data_v1');
 
 export interface ChildProfileStats {
   level: number;
@@ -1962,6 +1967,7 @@ interface QrLinksStore {
 }
 
 export async function getOrCreateAccountId(role: UserRole): Promise<string> {
+  if (isDemoActive()) return role === 'parent' ? DEMO_PARENT_ID : DEMO_HERO_ID;
   try {
     const raw = await AsyncStorage.getItem(ACCOUNT_IDS_KEY);
     const map = raw ? ((JSON.parse(raw) as Record<string, string>) ?? {}) : {};
@@ -2003,7 +2009,7 @@ export function parseMainQuestQr(raw: string): MainQuestQrPayload | null {
 
 async function loadQrLinksStore(): Promise<QrLinksStore> {
   try {
-    const raw = await AsyncStorage.getItem(QR_LINKS_KEY);
+    const raw = await AsyncStorage.getItem(demoScopedKey(QR_LINKS_KEY));
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<QrLinksStore>;
       return {
@@ -2061,27 +2067,82 @@ export async function pairChildAndParent(input: {
     ...existingParents.filter((p) => p.parentId !== input.parentId),
   ];
 
-  await AsyncStorage.setItem(QR_LINKS_KEY, JSON.stringify(store));
+  await AsyncStorage.setItem(demoScopedKey(QR_LINKS_KEY), JSON.stringify(store));
+  if (supabase && !IS_DEMO_MODE) {
+    try {
+      const { error } = await supabase.from('parent_child_links').upsert({
+        parent_id: input.parentId,
+        child_id: input.childId,
+        parent_name: input.parentName,
+        child_nickname: input.childNickname,
+        child_level: input.childLevel ?? 1,
+        child_coins: input.childCoins ?? 0,
+        child_streak_days: input.childStreak ?? 0,
+        paired_at: now,
+      });
+      if (error) logSupabaseError('pairing:upsert', error);
+    } catch (err) {
+      logSupabaseError('pairing:upsert', err);
+    }
+  }
 }
 
 export async function getPairedChildrenForParent(parentId: string): Promise<PairedChildLink[]> {
   const store = await loadQrLinksStore();
-  const children = store.childrenByParent[parentId] ?? [];
+  let children = store.childrenByParent[parentId] ?? [];
+  if (!IS_DEMO_MODE && supabase) {
+    try {
+      const { data: rows, error } = await supabase
+        .from('parent_child_links')
+        .select('*')
+        .eq('parent_id', parentId);
+      if (!error && rows && rows.length > 0) {
+        const localById = new Map(children.map((c) => [c.childId, c]));
+        for (const r of rows as {
+          child_id: string;
+          child_nickname: string;
+          child_level: number;
+          child_coins: number;
+          child_streak_days: number;
+          paired_at: string;
+        }[]) {
+          localById.set(r.child_id, {
+            childId: r.child_id,
+            nickname: r.child_nickname,
+            level: r.child_level ?? 1,
+            coins: r.child_coins ?? 0,
+            streakDays: r.child_streak_days ?? 0,
+            pairedAt: r.paired_at,
+          });
+        }
+        children = Array.from(localById.values());
+        store.childrenByParent[parentId] = children;
+        await AsyncStorage.setItem(demoScopedKey(QR_LINKS_KEY), JSON.stringify(store));
+      }
+    } catch (err) {
+      logSupabaseError('pairing:fetch_children', err);
+    }
+  }
   if (children.length > 0) return children;
-  // Beta default: a fresh parent account (or one with every child unpaired
-  // but tan never explicitly removed) is pre-seeded with "tan" — a paired
-  // child pointing at the existing primary child AppData (quests, coins,
-  // streak, rewards). Unpairing tan sets has_unpaired_default so it stays gone.
+  if (!IS_DEMO_MODE) return [];
+
+  // Demo mode: pre-seed 3 paired children (tan linked to primary AppData,
+  // plus mei_ling and amir_99 with their own isolated records).
   const tanRemoved = await AsyncStorage.getItem(DEFAULT_CHILD_UNPAIRED_KEY);
   if (tanRemoved === 'true') return [];
   const defaultChild = await buildDefaultChildLink(parentId);
-  store.childrenByParent[parentId] = [defaultChild];
-  await AsyncStorage.setItem(QR_LINKS_KEY, JSON.stringify(store));
-  return [defaultChild];
+  const extras = buildDemoExtraChildRecords();
+  const seededLinks = [defaultChild, ...extras.map((e) => e.link)];
+  store.childrenByParent[parentId] = seededLinks;
+  await AsyncStorage.setItem(demoScopedKey(QR_LINKS_KEY), JSON.stringify(store));
+  for (const extra of extras) {
+    await saveChildData(extra.record);
+  }
+  return seededLinks;
 }
 
 /** AsyncStorage flag: parent explicitly unpaired "tan" — do not re-seed it. */
-const DEFAULT_CHILD_UNPAIRED_KEY = 'mainquest_has_unpaired_default_v1';
+const DEFAULT_CHILD_UNPAIRED_KEY = scopedKey('mainquest_has_unpaired_default_v1');
 
 /** Nickname of the beta default child, connected to the existing profile. */
 export const DEFAULT_CHILD_NICKNAME = 'tan';
@@ -2102,8 +2163,7 @@ async function buildDefaultChildLink(parentId: string): Promise<PairedChildLink>
 /**
  * Remove a paired child from a parent's list (and the parent from the child's
  * side), plus the child's isolated per-child data. Returns false when the
- * child was not paired with this parent. Unpairing the default child "tan"
- * sets has_unpaired_default so it is never re-seeded automatically.
+ * child was not paired with this parent.
  */
 export async function unpairChildFromParent(parentId: string, childId: string): Promise<boolean> {
   const store = await loadQrLinksStore();
@@ -2115,8 +2175,20 @@ export async function unpairChildFromParent(parentId: string, childId: string): 
   const parents = store.parentsByChild[childId] ?? [];
   store.parentsByChild[childId] = parents.filter((p) => p.parentId !== parentId);
 
-  await AsyncStorage.setItem(QR_LINKS_KEY, JSON.stringify(store));
+  await AsyncStorage.setItem(demoScopedKey(QR_LINKS_KEY), JSON.stringify(store));
   await clearChildData(childId);
+  if (supabase && !IS_DEMO_MODE) {
+    try {
+      const { error } = await supabase
+        .from('parent_child_links')
+        .delete()
+        .eq('parent_id', parentId)
+        .eq('child_id', childId);
+      if (error) logSupabaseError('pairing:delete', error);
+    } catch (err) {
+      logSupabaseError('pairing:delete', err);
+    }
+  }
   if (target.nickname.toLowerCase() === DEFAULT_CHILD_NICKNAME) {
     try {
       await AsyncStorage.setItem(DEFAULT_CHILD_UNPAIRED_KEY, 'true');
@@ -2129,7 +2201,31 @@ export async function unpairChildFromParent(parentId: string, childId: string): 
 
 export async function getPairedParentsForChild(childId: string): Promise<PairedParentLink[]> {
   const store = await loadQrLinksStore();
-  return store.parentsByChild[childId] ?? [];
+  let parents = store.parentsByChild[childId] ?? [];
+  if (!IS_DEMO_MODE && supabase) {
+    try {
+      const { data: rows, error } = await supabase
+        .from('parent_child_links')
+        .select('*')
+        .eq('child_id', childId);
+      if (!error && rows && rows.length > 0) {
+        const localById = new Map(parents.map((p) => [p.parentId, p]));
+        for (const r of rows as { parent_id: string; parent_name: string; paired_at: string }[]) {
+          localById.set(r.parent_id, {
+            parentId: r.parent_id,
+            name: r.parent_name,
+            pairedAt: r.paired_at,
+          });
+        }
+        parents = Array.from(localById.values());
+        store.parentsByChild[childId] = parents;
+        await AsyncStorage.setItem(QR_LINKS_KEY, JSON.stringify(store));
+      }
+    } catch (err) {
+      logSupabaseError('pairing:fetch_parents', err);
+    }
+  }
+  return parents;
 }
 
 export type GoogleSignInResult =
@@ -2457,7 +2553,7 @@ export async function uploadHomeworkProof(
   base64?: string,
   mimeType?: string,
 ): Promise<string> {
-  if (supabase) {
+  if (supabase && !IS_DEMO_MODE) {
     try {
       const fileBody: ArrayBuffer = base64
         ? base64ToArrayBuffer(base64)
@@ -2499,4 +2595,108 @@ export async function resetLocalData(): Promise<AppData> {
   cache = defaultData();
   await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(cache));
   return cache;
+}
+
+// ---------------------------------------------------------------------------
+// Demo mode ("Try Demo") — sample data in an isolated, offline sandbox
+// ---------------------------------------------------------------------------
+
+/**
+ * Switch to the sample demo: cloud off, a separate hero profile slot, and a
+ * pre-paired demo parent. Real accounts are untouched; call `exitDemoSession`
+ * to go back. Story and check-in data are seeded by `demoSession.ts`.
+ */
+export async function startDemoSession(): Promise<AppData> {
+  setDemoActive(true);
+  supabase = null;
+  activeProfileId = DEMO_HERO_ID;
+  cache = null;
+  const data = buildLegacyDemoAppData(defaultArticles());
+  await AsyncStorage.setItem(storageKeyForProfile(DEMO_HERO_ID), JSON.stringify(data));
+  const now = new Date().toISOString();
+  const store: QrLinksStore = {
+    childrenByParent: {
+      [DEMO_PARENT_ID]: [
+        {
+          childId: DEMO_HERO_ID,
+          nickname: DEMO_HERO_NAME,
+          level: getLevel(totalXpFromQuests(data.quests, data.profile.xp_bonus)).level,
+          coins: data.profile.coins,
+          streakDays: data.profile.streak_days,
+          pairedAt: now,
+        },
+      ],
+    },
+    parentsByChild: {
+      [DEMO_HERO_ID]: [{ parentId: DEMO_PARENT_ID, name: DEMO_PARENT_NAME, pairedAt: now }],
+    },
+  };
+  await AsyncStorage.setItem(demoScopedKey(QR_LINKS_KEY), JSON.stringify(store));
+  cache = data;
+  notifyAppDataChanged();
+  return data;
+}
+
+/** Leave the demo and restore the real (possibly cloud-connected) session state. */
+export async function exitDemoSession(): Promise<void> {
+  setDemoActive(false);
+  supabase = realSupabase;
+  activeProfileId = null;
+  cache = null;
+  notifyAppDataChanged();
+}
+
+/**
+ * Wipe all demo-scoped AsyncStorage keys and re-hydrate fresh sample data
+ * without logging out or touching real Supabase cloud data.
+ */
+export async function resetDemoData(): Promise<AppData> {
+  const prefix = `${APP_VARIANT}_`;
+  try {
+    const keys = await AsyncStorage.getAllKeys();
+    const scopedKeys = keys.filter((k) => k.startsWith(prefix));
+    if (scopedKeys.length > 0) {
+      await AsyncStorage.multiRemove(scopedKeys);
+    }
+  } catch {
+    await AsyncStorage.removeItem(STORAGE_KEY).catch(() => {});
+  }
+  cache = null;
+  const fresh = await loadAppData();
+  const parentId = await getOrCreateAccountId('parent');
+  await getPairedChildrenForParent(parentId);
+  notifyAppDataChanged();
+  return fresh;
+}
+
+/** Sync a daily check-in date to Supabase `daily_checkins` (no-op in demo/offline mode). */
+export async function syncDailyCheckInToCloud(dateStr: string, xpAwarded = 15): Promise<void> {
+  if (!supabase || IS_DEMO_MODE) return;
+  try {
+    const data = await loadAppData();
+    const { error } = await supabase.from('daily_checkins').upsert({
+      profile_id: data.profile.id,
+      checkin_date: dateStr,
+      xp_awarded: xpAwarded,
+    });
+    if (error) logSupabaseError('checkin:upsert', error);
+  } catch (err) {
+    logSupabaseError('checkin:upsert', err);
+  }
+}
+
+/** Fetch check-in dates for the active profile from Supabase `daily_checkins`. */
+export async function fetchDailyCheckInsFromCloud(): Promise<string[]> {
+  if (!supabase || IS_DEMO_MODE) return [];
+  try {
+    const data = await loadAppData();
+    const { data: rows, error } = await supabase
+      .from('daily_checkins')
+      .select('checkin_date')
+      .eq('profile_id', data.profile.id);
+    if (error || !rows) return [];
+    return (rows as { checkin_date: string }[]).map((r) => r.checkin_date);
+  } catch {
+    return [];
+  }
 }

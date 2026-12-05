@@ -63,7 +63,7 @@ export function QuestForgeCard({ homeworkInput, onChangeHomework, hasPhoto, onRe
           }}
         >
           <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-            <PixelIcon name="camera" size={14} style={{ marginRight: theme.spacing.xs }} />
+            <PixelIcon name="camera" size={14} style={{ marginRight: theme.spacing.sm }} />
             <Text style={[captionText, { flex: 1 }]} numberOfLines={2}>
               Homework photo added — AI will read it when forging.
             </Text>

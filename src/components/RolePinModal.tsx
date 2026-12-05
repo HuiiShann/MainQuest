@@ -255,7 +255,7 @@ export function RolePinModal({
             }}
           >
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <PixelIcon name="shield" size={16} style={{ marginRight: theme.spacing.xs }} />
+              <PixelIcon name="shield" size={16} style={{ marginRight: theme.spacing.sm }} />
               <Text style={hudTitleText}>RESET PARENT PIN</Text>
             </View>
             <Text style={[hudLabelText, { marginTop: theme.spacing.xs, marginBottom: theme.spacing.md }]}>
@@ -389,7 +389,7 @@ export function RolePinModal({
           }}
         >
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <PixelIcon name="shield" size={16} style={{ marginRight: theme.spacing.xs }} />
+            <PixelIcon name="shield" size={16} style={{ marginRight: theme.spacing.sm }} />
             <Text style={hudTitleText}>{title}</Text>
           </View>
           <Text style={[hudLabelText, { marginTop: theme.spacing.xs, marginBottom: theme.spacing.md }]}>

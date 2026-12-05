@@ -1,14 +1,22 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { scopedKey } from '../config/appVariant';
 import { PixelButton, PixelCard, PixelProgressBar, usePixelStyles } from './PixelCard';
 import { PixelChest, ChestTier } from './PixelChest';
 import { useAppTheme } from '../theme/ThemeContext';
 import { readableInk } from '../theme/hudTheme';
-import { awardCheckInXp, awardCoinsAndMinutes, updateProfile } from '../services/storageService';
+import {
+  awardCheckInXp,
+  awardCoinsAndMinutes,
+  fetchDailyCheckInsFromCloud,
+  syncDailyCheckInToCloud,
+  updateProfile,
+} from '../services/storageService';
 import { LEVEL_UP_COIN_REWARD } from '../services/questRules';
+import { profileScopedKey } from '../services/demoMode';
 
-const CHECKIN_KEY_PREFIX = 'mainquest_checkin_';
+export const CHECKIN_KEY_PREFIX = scopedKey('mainquest_checkin_');
 
 /** Monthly milestone chest: check-in day threshold → coin reward. */
 interface Milestone {
@@ -36,7 +44,7 @@ export function isoDay(d: Date): string {
 
 export async function loadMonth(key: string): Promise<CheckInMonth> {
   try {
-    const raw = await AsyncStorage.getItem(CHECKIN_KEY_PREFIX + key);
+    const raw = await AsyncStorage.getItem(profileScopedKey(CHECKIN_KEY_PREFIX + key));
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<CheckInMonth>;
       return {
@@ -52,7 +60,7 @@ export async function loadMonth(key: string): Promise<CheckInMonth> {
 
 async function saveMonth(key: string, data: CheckInMonth): Promise<void> {
   try {
-    await AsyncStorage.setItem(CHECKIN_KEY_PREFIX + key, JSON.stringify(data));
+    await AsyncStorage.setItem(profileScopedKey(CHECKIN_KEY_PREFIX + key), JSON.stringify(data));
   } catch {
     // storage unavailable — check-ins just won't persist
   }
@@ -107,8 +115,19 @@ export function DailyCheckInModal({ visible, onClose, onChanged, onLevelUp }: Da
   useEffect(() => {
     if (!visible) return;
     let cancelled = false;
-    void loadMonth(key).then((data) => {
-      if (!cancelled) setMonth(data);
+    void Promise.all([loadMonth(key), fetchDailyCheckInsFromCloud()]).then(([localData, cloudDays]) => {
+      if (cancelled) return;
+      const monthCloudDays = cloudDays.filter((d) => d.startsWith(`${key}-`));
+      if (monthCloudDays.length > 0) {
+        const merged = Array.from(new Set([...localData.days, ...monthCloudDays]));
+        if (merged.length !== localData.days.length) {
+          const updated: CheckInMonth = { ...localData, days: merged };
+          void saveMonth(key, updated);
+          setMonth(updated);
+          return;
+        }
+      }
+      setMonth(localData);
     });
     return () => {
       cancelled = true;
@@ -140,6 +159,7 @@ export function DailyCheckInModal({ visible, onClose, onChanged, onLevelUp }: Da
       const next: CheckInMonth = { ...month, days: [...month.days, today] };
       setMonth(next);
       await saveMonth(key, next);
+      void syncDailyCheckInToCloud(today, 1);
       const streak = await computeStreak();
       // +1 XP per check-in; every level gained pays LEVEL_UP_COIN_REWARD coins.
       const { levelsGained, coinsAwarded } = await awardCheckInXp();
@@ -280,7 +300,9 @@ export function DailyCheckInModal({ visible, onClose, onChanged, onLevelUp }: Da
                 label={checkedToday ? 'Checked in today' : 'Check in today'}
                 onPress={() => void checkInToday()}
                 color={checkedToday ? theme.slotSurface : theme.gold}
-                textStyle={{ color: checkedToday ? theme.textMuted : theme.onAccent }}
+                // The 'gold' variant is a tinted panel with its own gold label colour;
+                // forcing onAccent here made the label vanish (dark-on-dark / white-on-white).
+                textStyle={checkedToday ? { color: theme.textMuted } : undefined}
                 disabled={checkedToday || busy}
               />
             </View>

@@ -8,10 +8,11 @@
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { PixelButton } from '../../components/PixelCard';
+import { useNotice } from '../../components/PixelNoticeModal';
 import { AnimatedPixelHourglass } from '../../components/PixelStatIcons';
 import { FantasyMapColors as C } from '../../theme/storyMapTheme';
 
@@ -101,6 +102,7 @@ function DownloadingOverlay({ progress, statusText, failed }: { progress: number
 }
 
 export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) => void }) {
+  const { notice, noticeElement } = useNotice();
   const [maps, setMaps] = useState<SubjectMap[]>([]);
   const [jobs, setJobs] = useState<GenerationJobList>([]);
   const [sheet, setSheet] = useState<UploadSheetState>({ visible: false, mapId: null });
@@ -206,7 +208,7 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
         setNotes(extracted.text.slice(0, 120_000));
       }
     } catch {
-      Alert.alert('PICK FAILED', 'Could not read that PDF. Try another file or snap a photo instead.');
+      notice('PICK FAILED', 'Could not read that PDF. Try another file or snap a photo instead.', 'error');
     }
   };
 
@@ -220,7 +222,7 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
       if (res.canceled || !res.assets?.[0]) return;
       const asset = res.assets[0];
       if (!asset.base64) {
-        Alert.alert('SNAP FAILED', 'Could not read image data. Retake the photo.');
+        notice('SNAP FAILED', 'Could not read image data. Retake the photo.', 'error');
         return;
       }
       setPhotos((prev) => [
@@ -233,7 +235,7 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
         },
       ]);
     } catch {
-      Alert.alert('SNAP FAILED', 'Something went wrong. Try again.');
+      notice('SNAP FAILED', 'Something went wrong. Try again.', 'error');
     }
   };
 
@@ -250,7 +252,7 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
       if (res.canceled || !res.assets?.length) return;
       const validAssets = res.assets.filter((a) => Boolean(a.base64));
       if (validAssets.length === 0) {
-        Alert.alert('PICK FAILED', 'Could not read image data from the selected pictures.');
+        notice('PICK FAILED', 'Could not read image data from the selected pictures.', 'error');
         return;
       }
       setPhotos((prev) => [
@@ -263,7 +265,7 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
         })),
       ]);
     } catch {
-      Alert.alert('PICK FAILED', 'Could not pick pictures. Try again.');
+      notice('PICK FAILED', 'Could not pick pictures. Try again.', 'error');
     }
   };
 
@@ -279,7 +281,7 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
   const confirmUpload = async () => {
     const subject = (subjectName.trim() || 'New Subject').slice(0, 24);
     if (!typedNotes.trim() && !notes.trim() && photos.length === 0 && !pdfInfo) {
-      Alert.alert('CONTENT NEEDED', 'Type notes, pick a PDF, snap a page, or choose pictures first.');
+      notice('CONTENT NEEDED', 'Type notes, pick a PDF, snap a page, or choose pictures first.', 'error');
       return;
     }
     // Snapshot inputs, close the sheet immediately, and let the placeholder
@@ -325,7 +327,7 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
     if (!renamingMap) return;
     const trimmed = renameText.trim().slice(0, 24);
     if (!trimmed) {
-      Alert.alert('SUBJECT NEEDED', 'Enter a subject name.');
+      notice('SUBJECT NEEDED', 'Enter a subject name.', 'error');
       return;
     }
     const targetId = renamingMap.id;
@@ -418,13 +420,12 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
                   onPress={() => {
                     if (job.status === 'error') {
                       // Full reason + remedies, with Retry / Dismiss actions.
-                      Alert.alert(
+                      notice(
                         '⚠️ MAP NOT CREATED',
                         job.errorMessage ?? 'Generation failed.',
-                        [
-                          { text: 'DISMISS', style: 'cancel', onPress: () => dismissGenerationJob(job.id) },
-                          { text: 'RETRY', onPress: () => retryGenerationJob(job.id) },
-                        ],
+                        'error',
+                        () => dismissGenerationJob(job.id),
+                        { label: 'RETRY', onPress: () => retryGenerationJob(job.id) },
                       );
                     }
                   }}
@@ -772,8 +773,10 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
               </View>
             </View>
           </View>
+        {sheet.visible ? noticeElement : null}
         </KeyboardAvoidingView>
       </Modal>
+      {sheet.visible ? null : noticeElement}
 
       {/* 3-dot map options modal: Rename or Delete */}
       <Modal visible={optionsMap !== null} transparent animationType="fade" onRequestClose={() => setOptionsMap(null)}>

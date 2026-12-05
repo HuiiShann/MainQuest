@@ -18,7 +18,9 @@ import {
   loadAppData,
   loadRememberedUser,
   renameChildNickname,
+  resetDemoData,
 } from '../services/storageService';
+import { IS_DEMO_MODE } from '../config/appVariant';
 import { readableInk } from '../theme/hudTheme';
 import { useAppTheme } from '../theme/ThemeContext';
 import { displayName } from '../services/format';
@@ -27,6 +29,8 @@ import { displayName } from '../services/format';
 interface ChildSettingsScreenProps {
   childName: string;
   onLogOut: () => void;
+  /** Demo only: rebuild the sample data. Hidden when omitted. */
+  onResetDemo?: () => void;
   /** Currently active theme id ('pixel_dark' | 'pixel_pink'). */
   activeThemeId: string;
   onThemeChange: (id: string) => void;
@@ -39,7 +43,7 @@ interface ChildSettingsScreenProps {
   onChildNameChange?: (nextName: string) => void;
 }
 
-export function ChildSettingsScreen({ childName, onLogOut, activeThemeId, onThemeChange, avatarConfig, onSelectAvatar, onGoToDashboard, onGoToStory, onChildNameChange }: ChildSettingsScreenProps) {
+export function ChildSettingsScreen({ childName, onLogOut, onResetDemo, activeThemeId, onThemeChange, avatarConfig, onSelectAvatar, onGoToDashboard, onGoToStory, onChildNameChange }: ChildSettingsScreenProps) {
   const theme = useAppTheme();
   const { hudLabelText, hudValueText, bodyText, captionText } = usePixelStyles();
   const { notice, noticeElement } = useNotice();
@@ -63,6 +67,13 @@ export function ChildSettingsScreen({ childName, onLogOut, activeThemeId, onThem
   useEffect(() => {
     void Promise.resolve().then(refreshPairing);
   }, [refreshPairing]);
+
+  const handleResetDemoData = useCallback(async () => {
+    const fresh = await resetDemoData();
+    onChildNameChange?.(fresh.profile.child_name);
+    await refreshPairing();
+    notice('DEMO DATA RESET', 'Restored all sample quests, rewards, analytics, and paired profiles.', 'success');
+  }, [notice, onChildNameChange, refreshPairing]);
 
   const avatarOptions: { variant: AvatarVariant; label: string }[] = [
     { variant: 'girl', label: 'GIRL' },
@@ -279,7 +290,17 @@ export function ChildSettingsScreen({ childName, onLogOut, activeThemeId, onThem
             Anti-gaming-addiction companion: turn homework into quests, earn game minutes, level up.
           </Text>
         </PixelSlot>
-        <PixelButton label="Log out" onPress={onLogOut} color={theme.danger} />
+        {IS_DEMO_MODE ? (
+          <PixelButton
+            label="Reset Demo Data"
+            onPress={handleResetDemoData}
+            color={theme.enchanted}
+            style={{ marginBottom: theme.spacing.sm }}
+          />
+        ) : onResetDemo ? (
+          <PixelButton label="Reset demo data" onPress={onResetDemo} color={theme.diamond} />
+        ) : null}
+        <PixelButton label={onResetDemo ? 'Exit demo' : 'Log out'} onPress={onLogOut} color={theme.danger} />
       </PixelCard>
       <QrPairingModal
         visible={qrVisible}

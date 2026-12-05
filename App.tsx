@@ -4,8 +4,11 @@ import { Image, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, ScrollV
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   Inter_400Regular,
+  Inter_400Regular_Italic,
   Inter_500Medium,
   Inter_600SemiBold,
+  Inter_700Bold,
+  Inter_700Bold_Italic,
 } from '@expo-google-fonts/inter';
 import {
   ChakraPetch_500Medium,
@@ -18,10 +21,11 @@ import { RolePinModal } from './src/components/RolePinModal';
 import { ChildQuickActions } from './src/components/ChildQuickActions';
 import { ChildResourceBar } from './src/components/ChildResourceBar';
 import { usePixelStyles } from './src/components/PixelCard';
-import { PixelIcon, PixelIconName } from './src/components/PixelIcon';
+import { PixelIcon } from './src/components/PixelIcon';
 import { HudNav, HudScreen } from './src/components/hud';
 import { fonts } from './src/theme/hudTheme';
 import { DEFAULT_THEME_ID, THEMES, ThemeProvider, useAppTheme } from './src/theme/ThemeContext';
+import { IS_DEMO_MODE, scopedKey } from './src/config/appVariant';
 import { UserRole } from './src/types/database';
 import { initTimerManager } from './src/services/timerManager';
 import {
@@ -54,13 +58,15 @@ import { QuickReauthScreen } from './src/screens/QuickReauthScreen';
 import { SignInFormScreen } from './src/screens/SignInFormScreen';
 import { useAvatar } from './src/hooks/useAvatar';
 import { displayName } from './src/services/format';
+import { enterDemo, leaveDemo, resetDemo } from './src/services/demoSession';
+import { DEMO_HERO_NAME } from './src/services/demoMode';
 
 
 type ChildTab = 'dashboard' | 'timer' | 'story' | 'reward' | 'logs' | 'settings';
 type ParentTab = 'dashboard' | 'summary' | 'reward' | 'guides' | 'settings';
 type EntryStage = 'splash' | 'roleSelection' | 'quickConfirm' | 'signInForm' | 'mainApp';
 
-const SESSION_KEY = 'mainquest_session_v1';
+const SESSION_KEY = scopedKey('mainquest_session_v1');
 const DASHBOARD_BG = require('./assets/background/dashboardBackground.jpeg');
 const PARENT_BG = require('./assets/background/parentBackground.jpeg');
 
@@ -97,7 +103,7 @@ async function clearSession(): Promise<void> {
   }
 }
 
-const THEME_KEY = 'mainquest_theme_v1';
+const THEME_KEY = scopedKey('mainquest_theme_v1');
 
 async function loadThemeId(): Promise<string> {
   try {
@@ -125,8 +131,11 @@ export default function App() {
     ChakraPetch_600SemiBold,
     ChakraPetch_700Bold,
     Inter_400Regular,
+    Inter_400Regular_Italic,
     Inter_500Medium,
     Inter_600SemiBold,
+    Inter_700Bold,
+    Inter_700Bold_Italic,
   });
 
   useEffect(() => {
@@ -177,16 +186,18 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
   const [storyNavVisible, setStoryNavVisible] = useState(true);
   const [parentTab, setParentTab] = useState<ParentTab>('dashboard');
   const [ready, setReady] = useState(false);
-  const [parentAccountId, setParentAccountId] = useState<string | null>(null);
   const [pairedChildren, setPairedChildren] = useState<PairedChildLink[]>([]);
   const [selectedChildId, setSelectedChildId] = useState<string | null>(null);
   const { config: avatarConfig, selectAvatar } = useAvatar();
+  /** Sample "Try Demo" sandbox: isolated, offline, never saved as a session. */
+  const [demoMode, setDemoMode] = useState(false);
+  /** Bumped on demo reset so every screen reloads the rebuilt sample data. */
+  const [demoEpoch, setDemoEpoch] = useState(0);
 
   // Parent Mode: load the QR-paired child list once the parent enters, so the
   // header switcher pills and the dashboard sections share one selection.
   const refreshParentPairing = useCallback(async () => {
     const id = await getOrCreateAccountId('parent');
-    setParentAccountId(id);
     const list = await getPairedChildrenForParent(id);
     setPairedChildren(list);
     setSelectedChildId((prev) => (prev && list.some((c) => c.childId === prev) ? prev : list[0]?.childId ?? null));
@@ -201,7 +212,8 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
   }, []);
 
   useEffect(() => {
-    if (role === 'parent') void refreshParentPairing();
+    // Deferred so the state updates inside don't run synchronously in the effect body.
+    if (role === 'parent') void Promise.resolve().then(refreshParentPairing);
   }, [role, refreshParentPairing]);
 
   const init = useCallback(async () => {
@@ -221,6 +233,35 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
     setChildName(data.profile.child_name);
     setParentPin(data.profile.parent_pin);
     setDailyLimitMins(data.profile.daily_game_limit_mins);
+
+    if (IS_DEMO_MODE) {
+      const demoRemembered: RememberedUser = savedRemembered ?? {
+        role: 'child',
+        name: data.profile.child_name,
+        email: 'demo@mainquest.app',
+        provider: 'local',
+        parentPin: data.profile.parent_pin,
+        childNickname: data.profile.child_name,
+        profileComplete: true,
+        updatedAt: new Date().toISOString(),
+      };
+      setRememberedUser(demoRemembered);
+      const existingSession = await loadSession();
+      const resolvedRole: UserRole = existingSession?.role === 'parent' ? 'parent' : 'child';
+      if (!existingSession) {
+        await saveSession({ role: 'child', childName: data.profile.child_name });
+      }
+      setRole('child');
+      setChildName(existingSession?.childName || data.profile.child_name);
+      setEntryStage('mainApp');
+      if (resolvedRole === 'parent') {
+        setPinFlowUser(demoRemembered);
+        setPinModalMode('verify');
+        setPinModalVisible(true);
+      }
+      setReady(true);
+      return;
+    }
 
     // Complete Web OAuth redirect if returning from Google sign-in.
     const pendingOAuthRole = await consumePendingOAuthRole();
@@ -291,7 +332,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
   }, []);
 
   useEffect(() => {
-    init();
+    void Promise.resolve().then(init);
   }, [init]);
 
   /**
@@ -431,14 +472,52 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
 
   const handleSignInBack = useCallback(() => setEntryStage('roleSelection'), []);
 
+  /** Open the sample account for `target` role. No sign-in, no PIN, nothing persisted. */
+  const handleTryDemo = useCallback(async (target: UserRole) => {
+    await enterDemo();
+    setDemoMode(true);
+    setChildName(DEMO_HERO_NAME);
+    setParentPin('1234');
+    setDailyLimitMins(60);
+    setChildTab('dashboard');
+    setParentTab('dashboard');
+    setDemoEpoch((n) => n + 1);
+    setRole(target);
+    setEntryStage('mainApp');
+  }, []);
+
+  const resetDemoSession = useCallback(async () => {
+    await resetDemo();
+    setChildTab('dashboard');
+    setParentTab('dashboard');
+    setDemoEpoch((n) => n + 1);
+  }, []);
+
   const logOut = useCallback(() => {
+    if (demoMode) {
+      // Leaving the sample: restore the real state; the real session and cloud login stay untouched.
+      void leaveDemo();
+      setDemoMode(false);
+      setRole('child');
+      setChildTab('dashboard');
+      setParentTab('dashboard');
+      setPairedChildren([]);
+      setSelectedChildId(null);
+      setEntryStage('roleSelection');
+      void loadAppData().then((data) => {
+        setChildName(data.profile.child_name);
+        setParentPin(data.profile.parent_pin);
+        setDailyLimitMins(data.profile.daily_game_limit_mins);
+      });
+      return;
+    }
     void clearSession();
     void signOutSupabaseSession();
     setRole('child');
     setChildTab('dashboard');
     setParentTab('dashboard');
     setEntryStage('roleSelection');
-  }, []);
+  }, [demoMode]);
 
   const enterParentMode = useCallback(async () => {
     // Switch role synchronously before awaiting cloud sync so Child UI never flashes.
@@ -472,7 +551,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
     return <LogoSplashScreen onFinished={handleSplashFinished} />;
   }
   if (entryStage === 'roleSelection') {
-    return <RoleSelectionScreen onSelectRole={handleSelectRole} />;
+    return <RoleSelectionScreen onSelectRole={handleSelectRole} onTryDemo={handleTryDemo} />;
   }
   if (entryStage === 'quickConfirm' && rememberedUser) {
     return (
@@ -557,16 +636,24 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
           <View style={{ flexDirection: 'column', flex: 1, marginRight: theme.spacing.sm }}>
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <PixelIcon name={role === 'child' ? 'pixel_monster' : 'sword'} size={18} style={{ marginRight: theme.spacing.xs }} />
+              <PixelIcon name={role === 'child' ? 'pixel_monster' : 'sword'} size={18} style={{ marginRight: theme.spacing.sm }} />
               {/* Child Mode keeps the header to one line: the resource bar sits below it. */}
               <Text
-                style={[hudTitleText, { flexShrink: 1 }, role === 'child' ? { fontSize: 16, lineHeight: 24 } : null]}
+                style={[hudTitleText, { flexShrink: 1 }, role === 'child' ? { fontSize: 16, lineHeight: 24, textTransform: 'none' } : null]}
                 numberOfLines={role === 'child' ? 1 : 2}
               >
                 {role === 'child' ? `${greeting}, ${displayName(childName)}` : 'PARENT COMMAND CENTER'}
               </Text>
             </View>
-            {role === 'parent' ? (
+            {demoMode ? (
+              <Text
+                style={{ fontFamily: fonts.px, fontSize: 11, color: theme.diamond, marginTop: 1, marginLeft: 18 + theme.spacing.xs }}
+                numberOfLines={1}
+              >
+                DEMO · SAMPLE DATA
+              </Text>
+            ) : null}
+            {role === 'parent' && !demoMode ? (
               <Text
                 style={{ fontFamily: fonts.px, fontSize: 11, color: theme.textMuted, marginTop: 1, marginLeft: 18 + theme.spacing.xs }}
                 numberOfLines={1}
@@ -647,7 +734,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
       </View>
 
       {/* Screens */}
-      <View style={{ flex: 1 }}>
+      <View key={`screens-${demoEpoch}`} style={{ flex: 1 }}>
         {/* Translucent pixel-art backdrop: village for Child tabs, island castle for Parent tabs */}
         {(role === 'child' && childTab !== 'story') || role === 'parent' ? (
           <Image
@@ -694,7 +781,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
               }}
             />
           ) : (
-            <ChildSettingsScreen childName={childName} onLogOut={logOut} activeThemeId={activeThemeId} onThemeChange={onThemeChange} avatarConfig={avatarConfig} onSelectAvatar={selectAvatar} onGoToDashboard={() => setChildTab('dashboard')} onGoToStory={() => setChildTab('story')} onChildNameChange={(next) => { setChildName(next); setRememberedUser((prev) => (prev ? { ...prev, childNickname: next } : prev)); }} />
+            <ChildSettingsScreen childName={childName} onLogOut={logOut} onResetDemo={demoMode ? () => void resetDemoSession() : undefined} activeThemeId={activeThemeId} onThemeChange={onThemeChange} avatarConfig={avatarConfig} onSelectAvatar={selectAvatar} onGoToDashboard={() => setChildTab('dashboard')} onGoToStory={() => setChildTab('story')} onChildNameChange={(next) => { setChildName(next); setRememberedUser((prev) => (prev ? { ...prev, childNickname: next } : prev)); }} />
           )
         ) : (
           <ParentDashboardScreen
@@ -702,6 +789,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
             childName={childName}
             activeSection={parentTab}
             onLogOut={logOut}
+            onResetDemo={demoMode ? () => void resetDemoSession() : undefined}
             onDailyLimitChange={setDailyLimitMins}
             activeThemeId={activeThemeId}
             onThemeChange={onThemeChange}

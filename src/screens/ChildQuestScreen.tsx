@@ -553,6 +553,11 @@ export const ChildQuestScreen = function ChildQuestScreen(
       // Upload the last photo for the cloud proof record (local-first storage).
       const lastPhoto = allPhotos[allPhotos.length - 1];
       const proofUrl = await uploadHomeworkProof(lastPhoto.uri, quest.id, lastPhoto.base64);
+      // uploadHomeworkProof falls back to the on-device path when the cloud upload
+      // fails — tell the child instead of silently leaving the parent without a photo.
+      const uploadNote = /^https?:/i.test(proofUrl)
+        ? ''
+        : '\n\nHeads up: your photo could not be uploaded, so your parent may not be able to see it.';
       await updateQuest(quest.id, {
         status: verdict.verified ? 'verified' : 'rejected',
         proof_image_url: proofUrl,
@@ -568,8 +573,8 @@ export const ChildQuestScreen = function ChildQuestScreen(
         notice(
           reward.isOverdue ? 'OVERDUE QUEST CLEARED!' : 'QUEST VERIFIED!',
           reward.isOverdue
-            ? `${verdict.feedback}\n\nOverdue catch-up (50% coins): +${reward.coins} coins unlocked!`
-            : `${verdict.feedback}\n\n+${reward.coins} coins, +${reward.mins} game minutes unlocked!`,
+            ? `${verdict.feedback}\n\nOverdue catch-up (50% coins): +${reward.coins} coins unlocked!${uploadNote}`
+            : `${verdict.feedback}\n\n+${reward.coins} coins, +${reward.mins} game minutes unlocked!${uploadNote}`,
           'success',
         );
       } else {
@@ -578,7 +583,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
           setStagedProofs((prev) => ({ ...prev, [quest.id]: savedOffline }));
         }
         await refresh();
-        notice('NOT VERIFIED', `${verdict.feedback}\n\nYou can add or retake photos and submit again.`, 'error');
+        notice('NOT VERIFIED', `${verdict.feedback}\n\nYou can add or retake photos and submit again.${uploadNote}`, 'error');
       }
     } catch {
       notice('VERIFY FAILED', 'Something went wrong. Try submitting again.', 'error');
