@@ -600,7 +600,7 @@ export function ChapterBuildingScreen({
           zIndex: 28,
         }}
       >
-        <Text style={{ fontFamily: fonts.px, fontSize: 10, color: C.pathCream }} numberOfLines={3}>
+        <Text style={{ fontFamily: fonts.px, fontSize: 11, color: C.pathCream }} numberOfLines={3}>
           {bossHint ??
             (bossUnlocked
               ? '⚔️ Boss unlocked — walk to the bottom monster and stand 2s to fight!'

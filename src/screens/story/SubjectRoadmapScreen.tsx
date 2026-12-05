@@ -19,6 +19,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Alert,
   Image,
+  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -736,7 +737,7 @@ export function SubjectRoadmapScreen({
 
       {/* Upload-append modal */}
       <Modal visible={upload.visible} transparent animationType="slide">
-        <View style={{ flex: 1, backgroundColor: 'rgba(20,10,4,0.9)', justifyContent: 'flex-end' }}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, backgroundColor: 'rgba(20,10,4,0.9)', justifyContent: 'flex-end' }}>
           <View style={{ backgroundColor: C.parchment, borderWidth: 4, borderColor: C.umberOutline, padding: 16 }}>
             <Text style={{ fontFamily: fonts.px, fontSize: 16, fontWeight: '700', color: C.signText, marginBottom: 10 }}>
               ➕ ADD CHAPTERS TO {map.subject.toUpperCase()}
@@ -1015,7 +1016,7 @@ export function SubjectRoadmapScreen({
               </View>
             </View>
           ) : null}
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Standalone themed no-text prompt when upload sheet already closed (partial success) */}

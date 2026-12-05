@@ -259,7 +259,7 @@ export function ChildRewardStoreScreen() {
                         marginLeft: theme.spacing.xs,
                       }}
                     >
-                      <Text style={[hudLabelText, { color: readableInk(statusColor), fontSize: 10 }]}>
+                      <Text style={[hudLabelText, { color: readableInk(statusColor), fontSize: 11 }]}>
                         {req.status.toUpperCase()}
                       </Text>
                     </View>

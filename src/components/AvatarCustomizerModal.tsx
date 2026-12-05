@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Image, ImageStyle, Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { HudButton } from './hud';
-import { makeType } from '../theme/hudTheme';
+import { fonts, makeType } from '../theme/hudTheme';
 import { usePixelStyles } from './PixelCard';
 import { PixelCoin } from './PixelCoin';
 import { useAppTheme } from '../theme/ThemeContext';
@@ -317,6 +317,20 @@ export function AvatarCustomizerModal({ visible, config, onClose, onGoEarnCoins,
   );
 }
 
+/** 8-bit padlock drawn from square Views (no asset needed), crisp on every platform. */
+function PixelLock({ color, keyhole }: { color: string; keyhole: string }) {
+  return (
+    <View style={{ width: 12, height: 14, alignItems: 'center' }}>
+      {/* shackle */}
+      <View style={{ width: 8, height: 6, borderWidth: 2, borderBottomWidth: 0, borderColor: color }} />
+      {/* body */}
+      <View style={{ width: 12, height: 8, backgroundColor: color, alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ width: 2, height: 3, backgroundColor: keyhole }} />
+      </View>
+    </View>
+  );
+}
+
 function SkinSlot({
   skin,
   gender,
@@ -380,36 +394,39 @@ function SkinSlot({
         <View style={{ position: 'absolute', top: 3, left: 3, right: 3, flexDirection: 'row', justifyContent: 'space-between' }}>
           {equipped ? (
             <View style={{ backgroundColor: theme.gold, borderWidth: 1, borderColor: theme.outline, paddingHorizontal: 4, paddingVertical: 1 }}>
-              <Text style={[typeStyles.muted, { fontSize: 8, color: theme.onAccent }]}>EQUIPPED</Text>
+              <Text style={{ fontFamily: fonts.px, fontSize: 10, color: theme.onAccent }}>EQUIPPED</Text>
             </View>
           ) : owned ? (
             <View style={{ backgroundColor: theme.primary, borderWidth: 1, borderColor: theme.outline, paddingHorizontal: 4, paddingVertical: 1 }}>
-              <Text style={[typeStyles.muted, { fontSize: 8, color: theme.onAccent }]}>EQUIP</Text>
+              <Text style={{ fontFamily: fonts.px, fontSize: 10, color: theme.onAccent }}>EQUIP</Text>
             </View>
           ) : (
-            <View style={{ backgroundColor: theme.slotSurface, borderWidth: 1, borderColor: theme.outline, paddingHorizontal: 4, paddingVertical: 1 }}>
-              <Text style={[typeStyles.muted, { fontSize: 9 }]}>Locked</Text>
+            <View style={{ backgroundColor: theme.slotSurface, borderWidth: 1, borderColor: theme.outline, paddingHorizontal: 4, paddingVertical: 2 }}>
+              <PixelLock color={theme.textPrimary} keyhole={theme.slotSurface} />
             </View>
           )}
           {!owned && skin.price > 0 ? (
-            <View style={{ backgroundColor: theme.gold, borderWidth: 1, borderColor: theme.outline, paddingHorizontal: 4, paddingVertical: 1, flexDirection: 'row', alignItems: 'center' }}>
-              <Text style={[typeStyles.muted, { fontSize: 8, color: theme.onAccent }]}>{skin.price}</Text>
-              <Text style={{ fontSize: 8, color: theme.onAccent, marginLeft: 2 }}>©</Text>
+            <View style={{ backgroundColor: theme.slotSurface, borderWidth: 1, borderColor: theme.goldBorder, paddingHorizontal: 4, paddingVertical: 1, flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start' }}>
+              <Text style={{ fontFamily: fonts.px, fontSize: 11, color: theme.goldText }}>{skin.price}</Text>
+              <View style={{ marginLeft: 3 }}>
+                <PixelCoin size={12} />
+              </View>
             </View>
           ) : null}
         </View>
         {skin.legendary ? (
           <View style={{ position: 'absolute', bottom: 3, alignSelf: 'center', backgroundColor: theme.enchanted, borderWidth: 1, borderColor: theme.gold, paddingHorizontal: 4, paddingVertical: 1 }}>
-            <Text style={[typeStyles.muted, { fontSize: 8, color: theme.onAccent }]}>LEGENDARY</Text>
+            <Text style={{ fontFamily: fonts.px, fontSize: 10, color: theme.onAccent }}>LEGENDARY</Text>
           </View>
         ) : null}
       </View>
       <Text
-        numberOfLines={1}
+        numberOfLines={2}
         style={[
           captionStyle,
           {
-            fontSize: 9,
+            fontSize: 11,
+            minHeight: 28,
             textAlign: 'center',
             marginTop: 3,
             color: equipped ? theme.textHeading : owned ? theme.textPrimary : theme.textMuted,

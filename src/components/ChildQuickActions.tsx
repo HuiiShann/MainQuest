@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
+  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -202,8 +203,11 @@ export function ChildQuickActions() {
     <>
       <MentorFloatingButton onPress={() => setChatVisible(true)} />
 
-      <Modal visible={chatVisible} transparent animationType="slide">
-        <View style={{ flex: 1, backgroundColor: theme.overlayScrim, paddingTop: 60, paddingBottom: 20, paddingHorizontal: theme.spacing.md }}>
+      <Modal visible={chatVisible} transparent animationType="slide" onRequestClose={() => setChatVisible(false)}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={{ flex: 1, backgroundColor: theme.overlayScrim, paddingTop: 60, paddingBottom: 20, paddingHorizontal: theme.spacing.md }}
+        >
           <View style={{ flex: 1 }}>
             <PixelCard icon="wizard" title="HOMEWORK MENTOR" badge="AI TUTOR" badgeColor={theme.enchanted} style={{ flex: 1, marginBottom: 0 }}>
               <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: theme.spacing.sm }}>
@@ -278,7 +282,7 @@ export function ChildQuickActions() {
           </View>
           {/* Fires from the chat's SEND, so it renders inside the chat Modal. */}
           {noticeElement}
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </>
   );

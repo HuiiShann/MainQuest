@@ -122,7 +122,7 @@ export function SubjectBoard({
               }}
             >
               <SubjectGlyph subject={s} size={active ? 24 : 20} />
-              <Text style={{ fontFamily: type.button.fontFamily, fontSize: 10, color: tone.fg, marginTop: 2 }}>{countFor(s)}</Text>
+              <Text style={{ fontFamily: type.button.fontFamily, fontSize: 11, color: tone.fg, marginTop: 2 }}>{countFor(s)}</Text>
             </Pressable>
           );
         })}

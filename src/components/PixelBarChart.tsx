@@ -84,7 +84,7 @@ export function PixelBarChart({
             <Text
               style={{
                 fontFamily: theme.typography.mono,
-                fontSize: 9,
+                fontSize: 11,
                 color: item.alert ? alertBarColor : theme.textSecondary,
               }}
               numberOfLines={1}
