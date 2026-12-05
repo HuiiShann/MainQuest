@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { usePixelStyles, PixelButton,
   PixelCard,
   PixelSlot,
@@ -8,6 +8,9 @@ import { StudentAvatar, AvatarVariant } from '../components/StudentAvatar';
 import { AvatarConfig } from '../constants/avatarSkins';
 import { AvatarCustomizerModal } from '../components/AvatarCustomizerModal';
 import { ThemePickerSlot } from '../components/ThemePickerSlot';
+import { useNotice } from '../components/PixelNoticeModal';
+import { renameChildNickname } from '../services/storageService';
+import { readableInk } from '../theme/hudTheme';
 import { useAppTheme } from '../theme/ThemeContext';
 import { displayName } from '../services/format';
 
@@ -24,12 +27,16 @@ interface ChildSettingsScreenProps {
   /** "Go earn coins" from the outfit shop jumps to the dashboard quests or story. */
   onGoToDashboard?: () => void;
   onGoToStory?: () => void;
+  onChildNameChange?: (nextName: string) => void;
 }
 
-export function ChildSettingsScreen({ childName, onLogOut, activeThemeId, onThemeChange, avatarConfig, onSelectAvatar, onGoToDashboard, onGoToStory }: ChildSettingsScreenProps) {
+export function ChildSettingsScreen({ childName, onLogOut, activeThemeId, onThemeChange, avatarConfig, onSelectAvatar, onGoToDashboard, onGoToStory, onChildNameChange }: ChildSettingsScreenProps) {
   const theme = useAppTheme();
   const { hudLabelText, hudValueText, bodyText, captionText } = usePixelStyles();
+  const { notice, noticeElement } = useNotice();
   const [customizerVisible, setCustomizerVisible] = useState(false);
+  const [editingNick, setEditingNick] = useState(false);
+  const [nickDraft, setNickDraft] = useState(childName);
   const avatar = avatarConfig.variant;
 
   const avatarOptions: { variant: AvatarVariant; label: string }[] = [
@@ -41,12 +48,87 @@ export function ChildSettingsScreen({ childName, onLogOut, activeThemeId, onThem
     <ScrollView style={{ flex: 1, backgroundColor: 'transparent' }} contentContainerStyle={{ padding: theme.spacing.md, paddingBottom: 96 }}>
       <PixelCard icon="pixel_monster" title="HERO PROFILE" badge="PLAYER" badgeColor={theme.primary}>
         <PixelSlot>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <Text style={hudLabelText}>HERO NAME</Text>
-            <Text style={[hudValueText, { color: theme.primary, fontSize: theme.typography.body }]}>
-              {displayName(childName)}
-            </Text>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <View style={{ flex: 1 }}>
+              <Text style={hudLabelText}>HERO NICKNAME</Text>
+              {!editingNick ? (
+                <Text style={[hudValueText, { color: theme.primary, fontSize: theme.typography.body }]}>
+                  {displayName(childName)}
+                </Text>
+              ) : null}
+            </View>
+            {!editingNick ? (
+              <Pressable
+                onPress={() => {
+                  setNickDraft(childName);
+                  setEditingNick(true);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Edit hero nickname"
+                style={{
+                  backgroundColor: theme.diamond,
+                  paddingHorizontal: 10,
+                  paddingVertical: 4,
+                  borderWidth: 1,
+                  borderColor: theme.diamondDeep,
+                }}
+              >
+                <Text style={[hudLabelText, { color: readableInk(theme.diamond), fontSize: 10 }]}>
+                  EDIT
+                </Text>
+              </Pressable>
+            ) : null}
           </View>
+          {editingNick ? (
+            <View style={{ marginTop: theme.spacing.xs }}>
+              <TextInput
+                value={nickDraft}
+                onChangeText={setNickDraft}
+                placeholder="Enter new nickname"
+                placeholderTextColor={theme.textMuted}
+                autoCapitalize="none"
+                autoCorrect={false}
+                style={[
+                  bodyText,
+                  {
+                    backgroundColor: theme.canvas,
+                    borderWidth: 2,
+                    borderColor: theme.outline,
+                    color: theme.textPrimary,
+                    paddingHorizontal: theme.spacing.sm,
+                    paddingVertical: theme.spacing.xs,
+                    marginBottom: theme.spacing.xs,
+                  },
+                ]}
+              />
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <View style={{ flex: 1 }}>
+                  <HudButton
+                    label="SAVE"
+                    variant="verify"
+                    onPress={() => {
+                      void renameChildNickname(childName, nickDraft).then((res) => {
+                        if (!res.ok) {
+                          notice('CANNOT RENAME', res.error, 'error');
+                          return;
+                        }
+                        onChildNameChange?.(res.nickname);
+                        setEditingNick(false);
+                        notice('NICKNAME UPDATED', `Your hero nickname is now "${res.nickname}".`, 'success');
+                      });
+                    }}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <HudButton
+                    label="CANCEL"
+                    variant="secondary"
+                    onPress={() => setEditingNick(false)}
+                  />
+                </View>
+              </View>
+            </View>
+          ) : null}
         </PixelSlot>
         <PixelSlot>
           <Text style={hudLabelText}>AVATAR</Text>
@@ -135,6 +217,7 @@ export function ChildSettingsScreen({ childName, onLogOut, activeThemeId, onThem
         </PixelSlot>
         <PixelButton label="Log out" onPress={onLogOut} color={theme.danger} />
       </PixelCard>
+      {noticeElement}
     </ScrollView>
   );
 }

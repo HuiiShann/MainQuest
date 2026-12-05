@@ -241,9 +241,10 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
       setRememberedUser(remembered);
       void saveRememberedUser(remembered);
 
+      const displayChildName = remembered.childNickname?.trim() || nextName;
       if (pendingRole === 'child') {
-        setChildName(nextName);
-        void updateProfile({ child_name: nextName });
+        setChildName(displayChildName);
+        void updateProfile({ child_name: displayChildName });
         setRole('child');
         setEntryStage('mainApp');
       } else if (extra?.parentPin) {
@@ -258,7 +259,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
         setEntryStage('mainApp');
         setPinModalVisible(true);
       }
-      void saveSession({ role: pendingRole, childName: pendingRole === 'child' ? nextName : childName });
+      void saveSession({ role: pendingRole, childName: pendingRole === 'child' ? displayChildName : childName });
     },
     [pendingRole, childName, rememberedUser],
   );
@@ -481,7 +482,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
               }}
             />
           ) : (
-            <ChildSettingsScreen childName={childName} onLogOut={logOut} activeThemeId={activeThemeId} onThemeChange={onThemeChange} avatarConfig={avatarConfig} onSelectAvatar={selectAvatar} onGoToDashboard={() => setChildTab('dashboard')} onGoToStory={() => setChildTab('story')} />
+            <ChildSettingsScreen childName={childName} onLogOut={logOut} activeThemeId={activeThemeId} onThemeChange={onThemeChange} avatarConfig={avatarConfig} onSelectAvatar={selectAvatar} onGoToDashboard={() => setChildTab('dashboard')} onGoToStory={() => setChildTab('story')} onChildNameChange={(next) => { setChildName(next); setRememberedUser((prev) => (prev ? { ...prev, childNickname: next } : prev)); }} />
           )
         ) : (
           <ParentDashboardScreen
