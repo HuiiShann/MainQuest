@@ -7,17 +7,17 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CHECKIN_KEY_PREFIX } from '../components/DailyCheckInModal';
 import { buildDemoCheckIns, buildDemoStoryData } from './demoData';
-import { demoScopedKey } from './demoMode';
+import { profileScopedKey } from './demoMode';
 import { exitDemoSession, startDemoSession } from './storageService';
 import { STORY_KEY } from './storyService';
 
 /** (Re)create a fresh copy of the sample data and switch the app into the demo sandbox. */
 export async function enterDemo(): Promise<void> {
   await startDemoSession();
-  await AsyncStorage.setItem(demoScopedKey(STORY_KEY), JSON.stringify(buildDemoStoryData()));
+  await AsyncStorage.setItem(profileScopedKey(STORY_KEY), JSON.stringify(buildDemoStoryData()));
   const months = buildDemoCheckIns();
   for (const [key, value] of Object.entries(months)) {
-    await AsyncStorage.setItem(demoScopedKey(CHECKIN_KEY_PREFIX + key), JSON.stringify(value));
+    await AsyncStorage.setItem(profileScopedKey(CHECKIN_KEY_PREFIX + key), JSON.stringify(value));
   }
 }
 

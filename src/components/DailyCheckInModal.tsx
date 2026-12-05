@@ -7,7 +7,7 @@ import { useAppTheme } from '../theme/ThemeContext';
 import { readableInk } from '../theme/hudTheme';
 import { awardCheckInXp, awardCoinsAndMinutes, updateProfile } from '../services/storageService';
 import { LEVEL_UP_COIN_REWARD } from '../services/questRules';
-import { demoScopedKey } from '../services/demoMode';
+import { profileScopedKey } from '../services/demoMode';
 
 export const CHECKIN_KEY_PREFIX = 'mainquest_checkin_';
 
@@ -37,7 +37,7 @@ export function isoDay(d: Date): string {
 
 export async function loadMonth(key: string): Promise<CheckInMonth> {
   try {
-    const raw = await AsyncStorage.getItem(demoScopedKey(CHECKIN_KEY_PREFIX + key));
+    const raw = await AsyncStorage.getItem(profileScopedKey(CHECKIN_KEY_PREFIX + key));
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<CheckInMonth>;
       return {
@@ -53,7 +53,7 @@ export async function loadMonth(key: string): Promise<CheckInMonth> {
 
 async function saveMonth(key: string, data: CheckInMonth): Promise<void> {
   try {
-    await AsyncStorage.setItem(demoScopedKey(CHECKIN_KEY_PREFIX + key), JSON.stringify(data));
+    await AsyncStorage.setItem(profileScopedKey(CHECKIN_KEY_PREFIX + key), JSON.stringify(data));
   } catch {
     // storage unavailable — check-ins just won't persist
   }

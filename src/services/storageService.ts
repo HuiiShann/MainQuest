@@ -33,7 +33,7 @@ import {
   sanitizeEquippedSkin,
   sanitizeUnlockedSkins,
 } from '../constants/avatarSkins';
-import { DEMO_HERO_ID, DEMO_PARENT_ID, DEMO_HERO_NAME, DEMO_PARENT_NAME, demoScopedKey, isDemoActive, setDemoActive } from './demoMode';
+import { DEMO_HERO_ID, DEMO_PARENT_ID, DEMO_HERO_NAME, DEMO_PARENT_NAME, demoScopedKey, isDemoActive, setDemoActive, setProfileScope } from './demoMode';
 import { buildDemoAppData } from './demoData';
 import { CHECKIN_XP, LEVEL_UP_COIN_REWARD, cleanQuestTitle, getLevel, totalXpFromQuests } from './questRules';
 
@@ -49,7 +49,6 @@ WebBrowser.maybeCompleteAuthSession();
 
 const STORAGE_KEY = 'mainquest_app_data_v1';
 const ACTIVE_CHILD_PROFILE_ID_KEY = 'mainquest_active_child_profile_id_v1';
-const LEGACY_DEMO_CLAIMED_BY_KEY = 'mainquest_legacy_demo_claimed_by_v1';
 const LAST_REMEMBERED_USER_KEY = 'mainquest_last_remembered_user_v1';
 const PENDING_OAUTH_ROLE_KEY = 'mainquest_pending_oauth_role_v1';
 export const DEMO_PROFILE_ID = '00000000-0000-0000-0000-000000000001';
@@ -162,9 +161,9 @@ function defaultProfile(): Profile {
     id: DEMO_PROFILE_ID,
     child_name: 'Little Bro',
     parent_pin: '1234',
-    coins: 60,
-    unlocked_playtime_mins: 30,
-    streak_days: 5,
+    coins: 0,
+    unlocked_playtime_mins: 0,
+    streak_days: 0,
     daily_game_limit_mins: 60,
     active_theme: 'pixel_dark',
     xp_bonus: 0,
@@ -596,8 +595,8 @@ export async function activateChildProfileByEmail(email: string, nickname?: stri
   if (!norm) return loadAppData();
 
   const targetId = profileIdForEmail(norm);
-  const prevActiveId = activeProfileId ?? (await AsyncStorage.getItem(ACTIVE_CHILD_PROFILE_ID_KEY));
   activeProfileId = targetId;
+  setProfileScope(targetId);
   await AsyncStorage.setItem(ACTIVE_CHILD_PROFILE_ID_KEY, targetId);
 
   // Already loaded in memory for this exact Gmail profile.
@@ -677,51 +676,11 @@ export async function activateChildProfileByEmail(email: string, nickname?: stri
     }
   }
 
-  // 3) First time seeing this Gmail: migrate legacy DEMO_PROFILE_ID data ONLY if
-  //    no Gmail has claimed it yet AND it clearly belongs to this same child
-  //    (matching nickname or previously active demo user). A brand-new 2nd child
-  //    with a different Gmail gets a clean fresh profile!
-  try {
-    const claimedBy = await AsyncStorage.getItem(LEGACY_DEMO_CLAIMED_BY_KEY);
-    if (!claimedBy && (!prevActiveId || prevActiveId === DEMO_PROFILE_ID)) {
-      const legacyRaw = await AsyncStorage.getItem(STORAGE_KEY);
-      if (legacyRaw) {
-        const legacy = JSON.parse(legacyRaw) as AppData;
-        const legacyName = (legacy.profile?.child_name ?? '').trim().toLowerCase();
-        const nickLower = (nickname ?? '').trim().toLowerCase();
-        const remembered = await loadRememberedUser();
-        const sameRememberedEmail =
-          Boolean(remembered?.email) && remembered!.email.trim().toLowerCase() === norm;
-        const shouldMigrateLegacy =
-          legacy.quests.length > 0 &&
-          ((nickLower.length > 0 && legacyName === nickLower) || sameRememberedEmail);
+  // 3) First time seeing this Gmail: never inherit another profile's data (the old
+  //    shared local slot used to be migrated here, which leaked sample quests into
+  //    brand-new accounts). A new Gmail always starts completely empty.
 
-        if (shouldMigrateLegacy) {
-          const migrated: AppData = {
-            profile: normalizeProfileAvatarFields({
-              ...legacy.profile,
-              id: targetId,
-              child_name: nickname?.trim() || legacy.profile.child_name,
-            }),
-            quests: legacy.quests.map((q) => ({ ...q, id: uid(), profile_id: targetId })),
-            chapters: (legacy.chapters ?? []).map((c) => ({ ...c, id: uid(), profile_id: targetId })),
-            rewards: (legacy.rewards ?? []).map((r) => ({ ...r, id: uid(), profile_id: targetId })),
-            articles: mergeCuratedArticles(legacy.articles ?? []),
-            redemptions: (legacy.redemptions ?? []).map((r) => ({ ...r, profile_id: targetId })),
-            rewardRequests: (legacy.rewardRequests ?? []).map((r) => ({ ...r, profile_id: targetId })),
-          };
-          await AsyncStorage.setItem(LEGACY_DEMO_CLAIMED_BY_KEY, norm);
-          cache = migrated;
-          await persist(migrated);
-          return migrated;
-        }
-      }
-    }
-  } catch {
-    // fall through to fresh profile
-  }
-
-  // 4) Brand-new child Gmail: create a clean, completely isolated profile.
+  // 4) Create a clean, completely isolated profile.
   const freshName = nickname?.trim() || norm.split('@')[0] || 'Hero';
   const freshProfile: Profile = {
     ...defaultProfile(),
@@ -757,6 +716,7 @@ export async function loadAppData(): Promise<AppData> {
     } catch {
       activeProfileId = DEMO_PROFILE_ID;
     }
+    setProfileScope(activeProfileId === DEMO_PROFILE_ID ? null : activeProfileId);
   }
   const targetId = activeProfileId;
   const key = storageKeyForProfile(targetId);

@@ -122,10 +122,13 @@ export function QuestCard(props: Props) {
             </View>
           </View>
         </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <PixelIcon name={statusIcon} size={14} />
-          {props.inSheet ? null : <Text style={[hudLabelText, { color: theme.textMuted }]}>▸</Text>}
-        </View>
+        {/* In the Add Proof sheet the status is already spelled out below and the sheet has its own close X. */}
+        {props.inSheet ? null : (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <PixelIcon name={statusIcon} size={14} />
+            <Text style={[hudLabelText, { color: theme.textMuted }]}>▸</Text>
+          </View>
+        )}
       </Pressable>
 
       {quest.ai_feedback ? <Text style={[captionText, { color: theme.textSecondary, marginTop: 8 }]}>{quest.ai_feedback}</Text> : null}

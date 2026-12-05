@@ -7,6 +7,8 @@
 
 import { Quest, Redemption } from '../types/database';
 import { DEMO_PROFILE_ID, getSupabaseClient, logSupabaseError } from './storageService';
+import { demoPlaytimeFor } from './demoData';
+import { isDemoActive } from './demoMode';
 
 export interface DailyAnalytics {
   day: string;
@@ -105,11 +107,15 @@ export function buildLocalAnalytics(
   days: 7 | 30 = 7,
 ): AnalyticsSummary {
   const dayKeys: string[] = [];
+  const daysBackByKey = new Map<string, number>();
   for (let i = days - 1; i >= 0; i--) {
     const d = new Date();
     d.setDate(d.getDate() - i);
-    dayKeys.push(d.toISOString().slice(0, 10));
+    const key = d.toISOString().slice(0, 10);
+    dayKeys.push(key);
+    daysBackByKey.set(key, i);
   }
+  const demo = isDemoActive();
   const questCountByDay = new Map<string, { total: number; verified: number }>();
   for (const q of quests) {
     const day = (q.due_date ?? q.created_at ?? '').slice(0, 10);
@@ -124,13 +130,15 @@ export function buildLocalAnalytics(
   }
   const rows = dayKeys.map((day) => {
     const counts = questCountByDay.get(day) ?? { total: 0, verified: 0 };
+    // Real analytics report 0 without logs; the demo shows sample playtime instead.
+    const sample = demo ? demoPlaytimeFor(daysBackByKey.get(day) ?? 0) : null;
     return {
       day,
       quests_total: counts.total,
       quests_verified: counts.verified,
       completion_rate: counts.total ? counts.verified / counts.total : 0,
-      playtime_mins: 0,
-      overtime_alerts: 0,
+      playtime_mins: sample?.mins ?? 0,
+      overtime_alerts: sample?.overtime ? 1 : 0,
     };
   });
   const summary = summarize(rows);
