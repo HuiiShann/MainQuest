@@ -7,6 +7,7 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StoryChapter, StoryData, StoryQuizQuestion, SubjectMap } from '../types/story';
+import { cleanNoteText } from '../utils/cleanNoteText';
 
 const STORY_KEY = 'mainquest_story_data_v1';
 
@@ -58,23 +59,77 @@ function subSectionNumberFromTitle(title: string): string | null {
   return m ? m[1] : null;
 }
 
-/** Repair legacy data: empty ids, duplicate chapters, empty shells, and mismatched labels. */
+/** Extract numeric index from a saved `Chap N` label. */
+function labelNumber(label?: string): number | null {
+  if (!label) return null;
+  const m = /(\d+)/.exec(label);
+  if (!m) return null;
+  const n = parseInt(m[1], 10);
+  return Number.isNaN(n) ? null : n;
+}
+
+/** Strip a leading "Chapter N:" prefix when re-numbering a colliding uploaded chapter. */
+function stripChapterPrefix(title: string): string {
+  const stripped = title
+    .trim()
+    .replace(/^(?:chapter|chap\.?|ch\.?|unit|lesson|module|part|bab)\s*[.-]?\s*\d+\s*[:.\-–—]?\s*/i, '')
+    .trim();
+  return stripped || title.trim();
+}
+
+/** Strip a leading "N.M" section prefix when re-numbering sub-chapters under a new chapter number. */
+function stripSubSectionPrefix(title: string): string {
+  const stripped = title
+    .trim()
+    .replace(/^\d+\.\d+(?:\.\d+)?\s*[:.\-–—]?\s*/, '')
+    .trim();
+  return stripped || title.trim();
+}
+
+/**
+ * Repair legacy data: empty ids, empty shells, and missing labels.
+ * IMPORTANT: Never merge already-saved chapters together on load — each saved
+ * chapter (including ones added via "Add Chapter") must remain isolated.
+ */
 function sanitizeStoryData(data: StoryData): StoryData {
   data.maps = data.maps.map((m) => {
     const nonEmpty = m.chapters.filter((c) => c.subChapters.length > 0 || (c.quiz?.length ?? 0) > 0);
     return {
       ...m,
       id: m.id || uid(),
-      chapters: dedupeStoredChapters(nonEmpty).map((c, i) => {
-        const chapNum = chapterNumberFromTitle(c.title) ?? i + 1;
+      chapters: nonEmpty.map((c, i) => {
+        const chapNum = labelNumber(c.label) ?? chapterNumberFromTitle(c.title) ?? i + 1;
+        const label = c.label?.trim() ? c.label : `Chap ${chapNum}`;
         return {
           ...c,
           id: c.id || uid(),
-          label: `Chap ${chapNum}`,
+          label,
+          title: cleanNoteText(c.title),
+          topics: (c.topics ?? []).map((t) => cleanNoteText(t)).filter(Boolean),
           subChapters: c.subChapters.map((s, si) => ({
             ...s,
             id: s.id || uid(),
-            label: subSectionNumberFromTitle(s.title) ?? `${chapNum}.${si + 1}`,
+            label: s.label?.trim() ? s.label : (subSectionNumberFromTitle(s.title) ?? `${chapNum}.${si + 1}`),
+            title: cleanNoteText(s.title),
+            explanation: cleanNoteText(s.explanation),
+            keyPoints: s.keyPoints ? s.keyPoints.map((kp) => cleanNoteText(kp)).filter(Boolean) : undefined,
+            example: s.example ? cleanNoteText(s.example) : undefined,
+            diagram: {
+              ...s.diagram,
+              equation: s.diagram?.equation ? cleanNoteText(s.diagram.equation) : undefined,
+              caption: s.diagram?.caption ? cleanNoteText(s.diagram.caption) : '',
+            },
+          })),
+          quiz: (c.quiz ?? []).map((q) => ({
+            ...q,
+            prompt: cleanNoteText(q.prompt),
+            options: [
+              cleanNoteText(q.options[0] ?? ''),
+              cleanNoteText(q.options[1] ?? ''),
+              cleanNoteText(q.options[2] ?? ''),
+              cleanNoteText(q.options[3] ?? ''),
+            ] as [string, string, string, string],
+            explanation: cleanNoteText(q.explanation),
           })),
         };
       }),
@@ -179,7 +234,11 @@ function dedupeStoredChapters<T extends { title: string; label?: string; subChap
   });
 }
 
-/** Append chapters (parsed from an upload) to an existing subject map. */
+/**
+ * Append chapters (parsed from an upload) to an existing subject map.
+ * Existing chapters are strictly preserved untouched — newly uploaded notes are
+ * NEVER merged into or mixed with old chapters.
+ */
 export async function appendChapters(
   mapId: string,
   chapters: Omit<StoryChapter, 'id' | 'bossDefeated'>[],
@@ -188,43 +247,84 @@ export async function appendChapters(
     // Reject empty shells up front (including default empty starter chapter).
     const existingValid = map.chapters.filter((c) => c.subChapters.length > 0 || (c.quiz?.length ?? 0) > 0);
     const valid = chapters.filter((c) => c.subChapters.length > 0 || (c.quiz && c.quiz.length > 0));
-    const start = existingValid.length;
-    const incoming = valid.map((c, i) => {
-      const chapNum = chapterNumberFromTitle(c.title) ?? start + i + 1;
-      return {
-        ...c,
-        id: uid(),
-        label: `Chap ${chapNum}`,
-        subChapters: (c.subChapters.length > 0
+    if (valid.length === 0) return map;
+
+    // Deduplicate ONLY within the newly uploaded batch (e.g. TOC + body in one PDF),
+    // never across existing chapters.
+    const dedupedIncoming = dedupeStoredChapters(valid);
+
+    const usedChapNums = new Set<number>();
+    let maxExistingNum = existingValid.length;
+    existingValid.forEach((c, idx) => {
+      const n = labelNumber(c.label) ?? chapterNumberFromTitle(c.title) ?? idx + 1;
+      usedChapNums.add(n);
+      if (n > maxExistingNum) maxExistingNum = n;
+    });
+
+    const incoming: StoryChapter[] = dedupedIncoming.map((c, i) => {
+      const explicitNum = chapterNumberFromTitle(c.title);
+      let chapNum: number;
+      let renumbered = false;
+
+      if (existingValid.length === 0) {
+        // Brand-new map: preserve real textbook chapter numbers when present.
+        chapNum = explicitNum ?? i + 1;
+        while (usedChapNums.has(chapNum)) {
+          chapNum += 1;
+          renumbered = true;
+        }
+      } else if (explicitNum !== null && !usedChapNums.has(explicitNum)) {
+        // Adding to existing map with a non-colliding textbook chapter number.
+        chapNum = explicitNum;
+      } else {
+        // Adding to existing map with no number or a colliding chapter number:
+        // assign a strictly new chapter number so it stays completely separate.
+        maxExistingNum += 1;
+        chapNum = maxExistingNum;
+        renumbered = true;
+      }
+
+      usedChapNums.add(chapNum);
+      if (chapNum > maxExistingNum) maxExistingNum = chapNum;
+
+      const cleanTitle = renumbered ? stripChapterPrefix(c.title) : c.title;
+      const rawSubs =
+        c.subChapters.length > 0
           ? c.subChapters
           : [
               {
                 label: `${chapNum}.1`,
-                title: `${c.title} — Overview`,
-                explanation: `This chapter covers ${c.title}. Read it slowly and try the examples in your book.`,
+                title: `${cleanTitle} — Overview`,
+                explanation: `This chapter covers ${cleanTitle}. Read it slowly and try the examples in your book.`,
                 diagram: { caption: 'Overview of the chapter.' },
                 studied: false,
               },
-            ]
-        ).map((s, si) => ({
-          ...s,
-          id: uid(),
-          label: subSectionNumberFromTitle(s.title) ?? s.label ?? `${chapNum}.${si + 1}`,
-        })),
+            ];
+
+      return {
+        ...c,
+        title: cleanTitle,
+        id: uid(),
+        label: `Chap ${chapNum}`,
+        subChapters: rawSubs.map((s, si) => {
+          const cleanSubTitle = renumbered ? stripSubSectionPrefix(s.title) : s.title;
+          const explicitSubLabel = renumbered ? null : subSectionNumberFromTitle(cleanSubTitle);
+          const aiSubLabel = s.label?.trim();
+          const matchingAiSubLabel =
+            !renumbered && aiSubLabel && aiSubLabel.startsWith(`${chapNum}.`) ? aiSubLabel : null;
+          return {
+            ...s,
+            title: cleanSubTitle,
+            id: uid(),
+            label: explicitSubLabel ?? matchingAiSubLabel ?? `${chapNum}.${si + 1}`,
+          };
+        }),
         bossDefeated: false,
       };
     });
-    map.chapters = dedupeStoredChapters([...existingValid, ...incoming]).map((c, i) => {
-      const chapNum = chapterNumberFromTitle(c.title) ?? i + 1;
-      return {
-        ...c,
-        label: `Chap ${chapNum}`,
-        subChapters: c.subChapters.map((s, si) => ({
-          ...s,
-          label: subSectionNumberFromTitle(s.title) ?? `${chapNum}.${si + 1}`,
-        })),
-      };
-    });
+
+    // Pure append: old chapters stay untouched and new chapters only appear as newly created chapters.
+    map.chapters = [...existingValid, ...incoming];
     return map;
   });
 }
