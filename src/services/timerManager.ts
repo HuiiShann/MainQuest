@@ -11,6 +11,7 @@
 import { useSyncExternalStore } from 'react';
 import { AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { scopedKey } from '../config/appVariant';
 import {
   isNativeMonitorAvailable,
   setFocusDoNotDisturb,
@@ -33,7 +34,7 @@ import {
   stopAmbientSound,
 } from './pomodoroAudio';
 
-const ACTIVE_GAME_TIME_KEY = 'mainquest_active_gametime_v1';
+const ACTIVE_GAME_TIME_KEY = scopedKey('mainquest_active_gametime_v1');
 
 export interface PersistedGameTimeState {
   startSeconds: number;
