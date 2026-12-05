@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { usePixelStyles, PixelButton,
   PixelCard,
   PixelSlot,
@@ -9,6 +8,8 @@ import { StudentAvatar, AvatarVariant } from '../components/StudentAvatar';
 import { AvatarConfig } from '../constants/avatarSkins';
 import { AvatarCustomizerModal } from '../components/AvatarCustomizerModal';
 import { QrPairingModal } from '../components/QrPairingModal';
+import { IconQrScan } from '../components/IconQrScan';
+import { IconEdit } from '../components/IconEdit';
 import { ThemePickerSlot } from '../components/ThemePickerSlot';
 import { useNotice } from '../components/PixelNoticeModal';
 import {
@@ -78,21 +79,7 @@ export function ChildSettingsScreen({ childName, onLogOut, activeThemeId, onThem
               ) : null}
             </View>
             {!editingNick ? (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Pressable
-                  onPress={() => setQrVisible(true)}
-                  accessibilityRole="button"
-                  accessibilityLabel="Show or scan pairing QR code"
-                  style={{
-                    backgroundColor: theme.slotSurface,
-                    paddingHorizontal: 8,
-                    paddingVertical: 4,
-                    borderWidth: 1,
-                    borderColor: theme.outline,
-                  }}
-                >
-                  <Ionicons name="qr-code-outline" size={16} color={theme.primary} />
-                </Pressable>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                 <Pressable
                   onPress={() => {
                     setNickDraft(childName);
@@ -108,9 +95,7 @@ export function ChildSettingsScreen({ childName, onLogOut, activeThemeId, onThem
                     borderColor: theme.diamondDeep,
                   }}
                 >
-                  <Text style={[hudLabelText, { color: readableInk(theme.diamond), fontSize: 10 }]}>
-                    EDIT
-                  </Text>
+                  <IconEdit size={16} color={readableInk(theme.diamond)} />
                 </Pressable>
               </View>
             ) : null}
@@ -167,10 +152,26 @@ export function ChildSettingsScreen({ childName, onLogOut, activeThemeId, onThem
           ) : null}
         </PixelSlot>
         <PixelSlot>
-          <Text style={hudLabelText}>PAIRED PARENT STATUS</Text>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <Text style={hudLabelText}>PAIRED PARENT STATUS</Text>
+            <Pressable
+              onPress={() => setQrVisible(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Show or scan pairing QR code"
+              style={{
+                backgroundColor: theme.slotSurface,
+                paddingHorizontal: 8,
+                paddingVertical: 4,
+                borderWidth: 1,
+                borderColor: theme.outline,
+              }}
+            >
+              <IconQrScan size={16} color={theme.primary} />
+            </Pressable>
+          </View>
           {pairedParents.length === 0 ? (
             <Text style={[captionText, { color: theme.textMuted, marginTop: 2 }]}>
-              Not paired yet — tap the QR icon above to show your QR or scan your parent&apos;s QR.
+              Not paired yet — tap the QR icon to show your QR or scan your parent&apos;s QR.
             </Text>
           ) : (
             pairedParents.map((p) => (

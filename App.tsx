@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { Image, Platform, Pressable, SafeAreaView, Text, View } from 'react-native';
+import { Image, Platform, Pressable, SafeAreaView, ScrollView, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   Inter_400Regular,
@@ -20,15 +20,18 @@ import { ChildResourceBar } from './src/components/ChildResourceBar';
 import { usePixelStyles } from './src/components/PixelCard';
 import { PixelIcon, PixelIconName } from './src/components/PixelIcon';
 import { HudNav, HudScreen } from './src/components/hud';
-import { fonts } from './src/theme/hudTheme';
+import { fonts, readableInk } from './src/theme/hudTheme';
 import { DEFAULT_THEME_ID, THEMES, ThemeProvider, useAppTheme } from './src/theme/ThemeContext';
 import { UserRole } from './src/types/database';
 import {
+  PairedChildLink,
   RememberedUser,
   clearRememberedUser,
   consumePendingOAuthRole,
   findAccountByEmail,
   getActiveGoogleUser,
+  getOrCreateAccountId,
+  getPairedChildrenForParent,
   loadAppData,
   loadRememberedUser,
   saveAccountRecord,
@@ -150,7 +153,7 @@ export default function App() {
 
 function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: string) => void; activeThemeId: string }) {
   const theme = useAppTheme();
-  const { hudTitleText } = usePixelStyles();
+  const { hudTitleText, hudLabelText } = usePixelStyles();
   const [entryStage, setEntryStage] = useState<EntryStage>('splash');
   const [pendingRole, setPendingRole] = useState<UserRole>('child');
   const [signInMode, setSignInMode] = useState<'choose' | 'new' | 'existing' | 'google_onboarding'>('choose');
@@ -161,13 +164,42 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
   const [parentPin, setParentPin] = useState('1234');
   const [dailyLimitMins, setDailyLimitMins] = useState(60);
   const [pinModalVisible, setPinModalVisible] = useState(false);
+  /** Which RolePinModal mode the gate is in: verify existing or capture a new PIN. */
+  const [pinModalMode, setPinModalMode] = useState<'verify' | 'set_pin'>('verify');
+  /** RememberedUser context for the active PIN flow (email for reset, PIN persist). */
+  const [pinFlowUser, setPinFlowUser] = useState<RememberedUser | null>(null);
   const [childTab, setChildTab] = useState<ChildTab>('dashboard');
   const [focusQuestId, setFocusQuestId] = useState<string | null>(null);
   /** STORY tab hides the bottom pixel nav while inside a map (Sketch 2). */
   const [storyNavVisible, setStoryNavVisible] = useState(true);
   const [parentTab, setParentTab] = useState<ParentTab>('dashboard');
   const [ready, setReady] = useState(false);
+  const [parentAccountId, setParentAccountId] = useState<string | null>(null);
+  const [pairedChildren, setPairedChildren] = useState<PairedChildLink[]>([]);
+  const [selectedChildId, setSelectedChildId] = useState<string | null>(null);
   const { config: avatarConfig, selectAvatar } = useAvatar();
+
+  // Parent Mode: load the QR-paired child list once the parent enters, so the
+  // header switcher pills and the dashboard sections share one selection.
+  const refreshParentPairing = useCallback(async () => {
+    const id = await getOrCreateAccountId('parent');
+    setParentAccountId(id);
+    const list = await getPairedChildrenForParent(id);
+    setPairedChildren(list);
+    setSelectedChildId((prev) => (prev && list.some((c) => c.childId === prev) ? prev : list[0]?.childId ?? null));
+  }, []);
+
+  // Reconcile the header selection when the pairing list changes (e.g. a child
+  // was unpaired in Parent Settings): keep a still-valid selection, otherwise
+  // fall back to the first remaining child or none.
+  const handlePairedChildrenChange = useCallback((list: PairedChildLink[]) => {
+    setPairedChildren(list);
+    setSelectedChildId((prev) => (prev && list.some((c) => c.childId === prev) ? prev : list[0]?.childId ?? null));
+  }, []);
+
+  useEffect(() => {
+    if (role === 'parent') void refreshParentPairing();
+  }, [role, refreshParentPairing]);
 
   const init = useCallback(async () => {
     const data = await loadAppData();
@@ -204,7 +236,11 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
           childName: resolvedRole === 'child' ? displayChildName : data.profile.child_name,
         });
         setEntryStage('mainApp');
-        if (resolvedRole === 'parent') setPinModalVisible(true);
+        if (resolvedRole === 'parent') {
+          setPinFlowUser(existing);
+          setPinModalMode(existing.parentPin ? 'verify' : 'set_pin');
+          setPinModalVisible(true);
+        }
         setReady(true);
         return;
       }
@@ -229,7 +265,13 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
         setChildName(session.childName);
       }
       setEntryStage('mainApp');
-      if (session.role === 'parent') setPinModalVisible(true);
+      if (session.role === 'parent') {
+        setPinFlowUser(savedRemembered);
+        // No PIN yet (never set / pre-migration account): capture one instead
+        // of verifying against a PIN that doesn't exist.
+        setPinModalMode(savedRemembered?.parentPin ? 'verify' : 'set_pin');
+        setPinModalVisible(true);
+      }
     }
     setReady(true);
   }, []);
@@ -237,6 +279,30 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
   useEffect(() => {
     init();
   }, [init]);
+
+  /**
+   * Persist a freshly set parent PIN: profile.parent_pin + RememberedUser +
+   * account registry, then switch straight into Parent Mode.
+   */
+  const applyNewParentPin = useCallback(
+    async (pin: string, user: RememberedUser | null) => {
+      setParentPin(pin);
+      await updateProfile({ parent_pin: pin });
+      if (user) {
+        const updated: RememberedUser = { ...user, parentPin: pin, profileComplete: true };
+        setRememberedUser(updated);
+        await saveRememberedUser(updated);
+        await saveAccountRecord(updated);
+      }
+      setRole('parent');
+      setEntryStage('mainApp');
+    },
+    [],
+  );
+
+  // Supabase password-recovery is now fully in-app: the FORGOT PIN button in
+  // RolePinModal sends/verifies a 6-digit Gmail OTP and captures the new PIN
+  // without leaving the app, so no deep-link listener is needed here.
 
   const completeSignIn = useCallback(
     (payload: Omit<RememberedUser, 'updatedAt'>) => {
@@ -257,12 +323,23 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
         void updateProfile({ child_name: displayChildName });
         setRole('child');
         setEntryStage('mainApp');
-      } else if (remembered.parentPin && remembered.profileComplete && signInMode !== 'choose') {
-        // Initial parent sign-in or freshly verified parent onboarding: set PIN & enter Parent Mode.
-        setParentPin(remembered.parentPin);
-        void updateProfile({ parent_pin: remembered.parentPin });
-        setRole('parent');
-        setEntryStage('mainApp');
+      } else if (remembered.profileComplete && signInMode !== 'choose') {
+        // Parent sign-in just completed. A returning parent with a saved PIN
+        // goes through the normal verify gate; one without a PIN yet (the
+        // sign-in form no longer collects it) sets it right here, once.
+        if (remembered.parentPin) {
+          setParentPin(remembered.parentPin);
+          setPinFlowUser(remembered);
+          setPinModalMode('verify');
+          setRole('parent');
+          setEntryStage('mainApp');
+        } else {
+          setPinFlowUser(remembered);
+          setPinModalMode('set_pin');
+          setPinModalVisible(true);
+          setRole('parent');
+          setEntryStage('mainApp');
+        }
       } else {
         // Returning parent session: require PIN gate before entering Parent Mode.
         if (remembered.parentPin) setParentPin(remembered.parentPin);
@@ -304,7 +381,15 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
       return;
     }
     if (rememberedUser.role === 'parent') {
-      if (rememberedUser.parentPin) setParentPin(rememberedUser.parentPin);
+      if (rememberedUser.parentPin) {
+        setParentPin(rememberedUser.parentPin);
+        setPinModalMode('verify');
+      } else {
+        // Returning parent who never set a PIN: capture one instead of gating
+        // against a PIN that doesn't exist.
+        setPinModalMode('set_pin');
+      }
+      setPinFlowUser(rememberedUser);
       setRole('child');
       setEntryStage('mainApp');
       setPinModalVisible(true);
@@ -394,6 +479,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
   // Show the outside entry backdrop (RoleSelectionScreen) behind the Parent PIN
   // gate rather than exposing the Child dashboard while verifying.
   if (pinModalVisible) {
+    const isSetPin = pinModalMode === 'set_pin';
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: theme.bgTop }}>
         <StatusBar style={theme.statusBar} />
@@ -401,12 +487,27 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
         <RolePinModal
           visible
           expectedPin={parentPin}
+          mode={pinModalMode}
+          parentEmail={pinFlowUser?.email}
+          title={isSetPin ? 'SET YOUR 4-DIGIT PARENT PIN' : 'PARENT AUTHORIZATION'}
+          prompt={isSetPin ? 'ENTER A NEW 4-DIGIT PIN' : 'ENTER 4-DIGIT PARENT PIN'}
           onCancel={() => {
             setPinModalVisible(false);
-            logOut();
+            if (isSetPin) {
+              // Canceling first-time setup: stay signed in as child mode for now.
+              setPinModalMode('verify');
+              setRole('child');
+            } else {
+              logOut();
+            }
           }}
-          onSuccess={() => {
+          onSuccess={(pin?: string) => {
             setPinModalVisible(false);
+            setPinModalMode('verify');
+            if (isSetPin && pin) {
+              void applyNewParentPin(pin, pinFlowUser);
+              return;
+            }
             void enterParentMode();
           }}
         />
@@ -451,6 +552,52 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
             ) : null}
           </View>
         </View>
+        {/* Per-child switcher: switching here re-scopes DASH / SUM / REWARD to
+            that child's own data. Hidden while no child is paired, and on
+            Settings — PARENT SETTINGS stays independent of the switcher. */}
+        {role === 'parent' && parentTab !== 'settings' && pairedChildren.length > 0 ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            accessibilityRole="tablist"
+            style={{ marginTop: theme.spacing.xs, flexGrow: 0 }}
+            contentContainerStyle={{ gap: 6, paddingVertical: 2 }}
+          >
+            {pairedChildren.map((child) => {
+              const active = child.childId === selectedChildId;
+              return (
+                <Pressable
+                  key={child.childId}
+                  onPress={() => setSelectedChildId(child.childId)}
+                  accessibilityRole="tab"
+                  accessibilityLabel={`Switch to ${child.nickname}`}
+                  accessibilityState={{ selected: active }}
+                  style={{
+                    paddingHorizontal: 10,
+                    paddingVertical: 4,
+                    borderRadius: 6,
+                    borderWidth: 1,
+                    borderColor: active ? theme.diamondDeep : theme.outline,
+                    backgroundColor: active ? theme.diamond : 'transparent',
+                  }}
+                >
+                  <Text
+                    style={[
+                      hudLabelText,
+                      {
+                        fontSize: 10,
+                        color: active ? readableInk(theme.diamond) : theme.textSecondary,
+                      },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {displayName(child.nickname)}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        ) : null}
         {/* Streak / coins / game time, visible on every Child Mode tab */}
         {role === 'child' ? (
           <ChildResourceBar
@@ -520,6 +667,8 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
             activeThemeId={activeThemeId}
             onThemeChange={onThemeChange}
             onParentPinChange={setParentPin}
+            selectedChildId={selectedChildId}
+            onPairedChildrenChange={handlePairedChildrenChange}
           />
         )}
 

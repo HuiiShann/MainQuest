@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Alert, Platform, SafeAreaView, ScrollView, Text, TextInput, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Alert, Platform, Pressable, SafeAreaView, ScrollView, Text, TextInput, TextInputInstance, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import {
   PixelButton,
@@ -62,8 +62,9 @@ export function SignInFormScreen({
   const [numChildren, setNumChildren] = useState('1');
   const [gmail, setGmail] = useState(prefillEmail);
   const [phone, setPhone] = useState('');
-  const [pin, setPin] = useState('');
   const [otpCode, setOtpCode] = useState('');
+  /** Hidden numeric input behind the 6-slot masked OTP display. */
+  const otpInputRef = useRef<TextInputInstance>(null);
   const [resendCooldown, setResendCooldown] = useState(0);
   const [pendingPayload, setPendingPayload] = useState<Omit<RememberedUser, 'updatedAt'> | null>(null);
   const [busy, setBusy] = useState(false);
@@ -152,11 +153,8 @@ export function SignInFormScreen({
       notify('INVALID COUNT', 'Enter number of children (at least 1).');
       return null;
     }
-    const cleanPin = pin.trim();
-    if (!/^\d{4}$/.test(cleanPin)) {
-      notify('INVALID PIN', 'Set a 4-digit Parent PIN (e.g. 1234).');
-      return null;
-    }
+    // PIN is NOT set here anymore — the RolePinModal set_pin flow handles it
+    // right after sign-in (App.tsx), so the form never collects it.
     return {
       name: trimmedName,
       email: trimmedEmail,
@@ -164,7 +162,7 @@ export function SignInFormScreen({
       provider,
       numChildren: parsedChildren,
       phoneNumber: trimmedPhone || undefined,
-      parentPin: cleanPin,
+      parentPin: undefined,
       profileComplete: true,
     };
   };
@@ -234,8 +232,8 @@ export function SignInFormScreen({
   const handleVerifyOtp = async () => {
     const cleanCode = otpCode.trim();
     const targetEmail = (pendingPayload?.email ?? gmail).trim().toLowerCase();
-    if (!/^\d{6}$/.test(cleanCode)) {
-      notify('INVALID CODE', 'Enter the 6-digit verification PIN sent to your Gmail.');
+    if (!/^\d{6,8}$/.test(cleanCode)) {
+      notify('INVALID CODE', 'Enter the verification PIN sent to your Gmail.');
       return;
     }
     setBusy(true);
@@ -347,13 +345,13 @@ export function SignInFormScreen({
           <PixelCard
             icon="shield"
             title="GMAIL VERIFICATION"
-            badge="6-DIGIT PIN"
+            badge="8-DIGIT PIN"
             badgeColor={theme.diamond}
           >
             <PixelSlot>
               <Text style={hudLabelText}>CHECK YOUR GMAIL INBOX</Text>
               <Text style={[captionText, { color: theme.textSecondary, marginTop: 4 }]}>
-                We sent a 6-digit verification PIN to {targetEmail}. Enter it below to continue.
+                We sent an 8-digit verification PIN to {targetEmail}. Enter it below to continue.
               </Text>
             </PixelSlot>
 
@@ -363,15 +361,62 @@ export function SignInFormScreen({
               </Text>
             ) : null}
 
-            <Text style={[hudLabelText, { marginBottom: theme.spacing.xs }]}>6-DIGIT PIN</Text>
+            <Text style={[hudLabelText, { marginBottom: theme.spacing.xs }]}>VERIFICATION PIN</Text>
+            {/* Tappable masked display: the TextInput itself is invisible and
+                zero-sized; tapping anywhere on the row focuses it, and each
+                digit lights one slot (1******* -> 12****** ... back to ********). */}
+            <Pressable onPress={() => otpInputRef.current?.focus()}>
+              <View
+                style={{
+                  flexDirection: 'row',
+                  justifyContent: 'space-between',
+                  gap: 5,
+                  marginBottom: theme.spacing.sm,
+                }}
+                accessibilityLabel="Verification PIN"
+              >
+                {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => {
+                  const digit = otpCode[i];
+                  return (
+                    <View
+                      key={i}
+                      style={{
+                        flex: 1,
+                        minHeight: 48,
+                        justifyContent: 'center',
+                        alignItems: 'center',
+                        backgroundColor: theme.slotSurface,
+                        borderWidth: 2,
+                        borderTopColor: theme.slotShadowBorder,
+                        borderLeftColor: theme.slotShadowBorder,
+                        borderBottomColor: theme.slotHighlightBorder,
+                        borderRightColor: theme.slotHighlightBorder,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontFamily: theme.typography.monoBold,
+                          fontSize: 22,
+                          color: digit ? theme.textPrimary : theme.textMuted,
+                        }}
+                      >
+                        {digit ?? '*'}
+                      </Text>
+                    </View>
+                  );
+                })}
+              </View>
+            </Pressable>
+            {/* Real input: drives the display but never shows itself. */}
             <TextInput
+              ref={otpInputRef}
               value={otpCode}
-              onChangeText={(v) => setOtpCode(v.replace(/\D/g, '').slice(0, 6))}
-              placeholder="123456"
-              placeholderTextColor={theme.textMuted}
+              onChangeText={(v) => setOtpCode(v.replace(/\D/g, '').slice(0, 8))}
               keyboardType="number-pad"
-              maxLength={6}
-              style={[bodyText, slotInputStyle(theme), { textAlign: 'center', letterSpacing: 6, fontSize: 20 }]}
+              maxLength={8}
+              caretHidden
+              style={{ position: 'absolute', width: 1, height: 1, opacity: 0 }}
+              accessibilityLabel="Enter verification PIN"
             />
 
             <PixelButton
@@ -429,8 +474,8 @@ export function SignInFormScreen({
                 : mode === 'google_onboarding'
                   ? 'Google verified! Complete your profile details below.'
                   : isChild
-                    ? 'Enter your profile details. We will send a 6-digit PIN to your Gmail.'
-                    : 'Enter your parent details and set a 4-digit PIN. We will verify your Gmail.'}
+                      ? 'Enter your profile details. We will send a 6-digit PIN to your Gmail.'
+                    : 'Enter your parent details. We will verify your Gmail — you will set your Parent PIN next.'}
             </Text>
           </PixelSlot>
 
@@ -499,17 +544,6 @@ export function SignInFormScreen({
                     placeholderTextColor={theme.textMuted}
                     keyboardType="number-pad"
                     maxLength={2}
-                    style={[bodyText, slotInputStyle(theme)]}
-                  />
-                  <Text style={[hudLabelText, { marginBottom: theme.spacing.xs }]}>SET 4-DIGIT PARENT PIN</Text>
-                  <TextInput
-                    value={pin}
-                    onChangeText={(v) => setPin(v.replace(/\D/g, '').slice(0, 4))}
-                    placeholder="e.g. 1234"
-                    placeholderTextColor={theme.textMuted}
-                    keyboardType="number-pad"
-                    maxLength={4}
-                    secureTextEntry
                     style={[bodyText, slotInputStyle(theme)]}
                   />
                 </View>

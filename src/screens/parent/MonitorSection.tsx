@@ -2,14 +2,24 @@ import React from 'react';
 import { Text, View } from 'react-native';
 import { PixelCoin } from '../../components/PixelCoin';
 import { PixelButton, PixelCard, PixelIcon, PixelSlot } from '../../components/PixelCard';
+import { HudButton } from '../../components/hud';
+import { IconQrScan } from '../../components/IconQrScan';
 import { StudentAvatar } from '../../components/StudentAvatar';
 import { openUsageAccessSettings } from '../../native/androidMonitor';
 import { ParentDashboardCtx } from './useParentDashboard';
 import { ParentQuestBoard } from './ParentQuestBoard';
 import { displayName } from '../../services/format';
 
-export function MonitorSection({ ctx }: { ctx: ParentDashboardCtx }) {
+export function MonitorSection({
+  ctx,
+  onScanChildQr,
+}: {
+  ctx: ParentDashboardCtx;
+  /** Opens the QR pairing modal directly on the SCAN tab (empty state). */
+  onScanChildQr: () => void;
+}) {
   const {
+    isChildPaired,
     dailyLimitMins,
     childName,
     coins,
@@ -37,6 +47,30 @@ export function MonitorSection({ ctx }: { ctx: ParentDashboardCtx }) {
     verified,
     openQuestDetail,
   } = ctx;
+
+  // No child paired yet (or all unpaired): one clean prompt instead of
+  // sample status cards, usage bars or quests.
+  if (!isChildPaired) {
+    return (
+      <PixelCard title="NO HERO PAIRED" badge="PAIRING" badgeColor={theme.gold} style={{ paddingVertical: theme.spacing.sm }}>
+        <PixelSlot style={{ alignItems: 'center' }}>
+          <PixelIcon name="pixel_monster" size={26} style={{ opacity: 0.85, marginBottom: 6 }} />
+          <Text style={[hudLabelText, { textAlign: 'center' }]}>PAIR WITH A CHILD FIRST</Text>
+          <Text style={[captionText, { color: theme.textSecondary, textAlign: 'center', marginTop: 4 }]}>
+            Scan your child&apos;s MainQuest QR code to start monitoring their quests, game time and rewards.
+          </Text>
+        </PixelSlot>
+        <HudButton
+          label="SCAN CHILD QR"
+          variant="primary"
+          onPress={onScanChildQr}
+          icon={<IconQrScan size={18} color={theme.primaryInk} />}
+          style={{ marginBottom: 0 }}
+        />
+      </PixelCard>
+    );
+  }
+
   return (
     <>
         {/* Child quick status overview bar */}

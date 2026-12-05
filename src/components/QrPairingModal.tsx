@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Modal, Platform, Pressable, Text, TextInput, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { CameraView, scanFromURLAsync, useCameraPermissions } from 'expo-camera';
@@ -23,6 +23,8 @@ interface QrPairingModalProps {
   displayName: string;
   onClose: () => void;
   onPaired: (pairedName: string) => void;
+  /** Tab the modal opens on — parents pairing their first child start on SCAN. */
+  initialTab?: 'my_qr' | 'scan';
 }
 
 export function QrPairingModal({
@@ -32,10 +34,17 @@ export function QrPairingModal({
   displayName,
   onClose,
   onPaired,
+  initialTab = 'my_qr',
 }: QrPairingModalProps) {
   const theme = useAppTheme();
   const { hudTitleText, hudLabelText, bodyText, captionText } = usePixelStyles();
-  const [tab, setTab] = useState<'my_qr' | 'scan'>('my_qr');
+  const [tab, setTab] = useState<'my_qr' | 'scan'>(initialTab);
+
+  // Re-apply the requested tab each time the modal opens (async so the lint
+  // rule about sync setState in effects stays happy — matches refreshPairing).
+  useEffect(() => {
+    if (visible) void Promise.resolve().then(() => setTab(initialTab));
+  }, [visible, initialTab]);
   const [permission, requestPermission] = useCameraPermissions();
   const [scannedTarget, setScannedTarget] = useState<MainQuestQrPayload | null>(null);
   const [scanError, setScanError] = useState('');

@@ -1035,6 +1035,146 @@ export async function findAccountByEmail(email: string, role: UserRole): Promise
 }
 
 // ---------------------------------------------------------------------------
+// Per-child data partitioning (Parent Mode multi-child support)
+// ---------------------------------------------------------------------------
+//
+// The local AppData snapshot belongs to the primary child (the account on
+// this device). Every additional paired child gets an isolated record in a
+// separate registry keyed by childId. The primary child's record mirrors the
+// live AppData so switching to it keeps everything the child mode already
+// shows. This is a local-first partition — testers/demo can exercise the
+// multi-child dashboard without cloud rows per child.
+
+const CHILD_DATA_KEY = 'mainquest_child_data_v1';
+
+export interface ChildProfileStats {
+  level: number;
+  coins: number;
+  streakDays: number;
+  xpBonus: number;
+}
+
+export interface ChildDataRecord {
+  childId: string;
+  /** Data last synced for this child — falls back to today. */
+  updatedAt: string;
+  dailyLimitMins?: number;
+  stats: ChildProfileStats;
+  quests: Quest[];
+  rewards: RewardRule[];
+  rewardRequests: RewardRequest[];
+  redemptions: Redemption[];
+}
+
+async function loadChildDataMap(): Promise<Record<string, ChildDataRecord>> {
+  try {
+    const raw = await AsyncStorage.getItem(CHILD_DATA_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<ChildDataRecord>[];
+      const out: Record<string, ChildDataRecord> = {};
+      for (const item of Array.isArray(parsed) ? parsed : []) {
+        if (item && typeof item.childId === 'string' && item.childId.trim() && Array.isArray(item.quests)) {
+          out[item.childId] = {
+            childId: item.childId,
+            updatedAt: typeof item.updatedAt === 'string' ? item.updatedAt : new Date().toISOString(),
+            dailyLimitMins: typeof item.dailyLimitMins === 'number' ? item.dailyLimitMins : 60,
+            stats: {
+              level: Math.max(1, Math.floor(item.stats?.level ?? 1)),
+              coins: Math.max(0, Math.floor(item.stats?.coins ?? 0)),
+              streakDays: Math.max(0, Math.floor(item.stats?.streakDays ?? 0)),
+              xpBonus: Math.max(0, Math.floor(item.stats?.xpBonus ?? 0)),
+            },
+            quests: item.quests,
+            rewards: item.rewards ?? [],
+            rewardRequests: item.rewardRequests ?? [],
+            redemptions: item.redemptions ?? [],
+          };
+        }
+      }
+      return out;
+    }
+  } catch {
+    // corrupted registry — rebuild below
+  }
+  return {};
+}
+
+async function saveChildDataMap(map: Record<string, ChildDataRecord>): Promise<void> {
+  try {
+    await AsyncStorage.setItem(CHILD_DATA_KEY, JSON.stringify(Object.values(map)));
+  } catch {
+    // storage unavailable — per-child dashboard just won't persist
+  }
+}
+
+/**
+ * Read one child's isolated data. The primary child (matching the local
+ * profile id / demo profile) always reflects the live AppData snapshot; other
+ * children read their own record, seeded empty on first access.
+ */
+export async function getChildData(childId: string): Promise<ChildDataRecord> {
+  const data = await loadAppData();
+  if (childId === data.profile.id) {
+    return {
+      childId,
+      updatedAt: new Date().toISOString(),
+      dailyLimitMins: data.profile.daily_game_limit_mins,
+      stats: {
+        level: getLevel(totalXpFromQuests(data.quests, data.profile.xp_bonus)).level,
+        coins: data.profile.coins,
+        streakDays: data.profile.streak_days,
+        xpBonus: data.profile.xp_bonus,
+      },
+      quests: data.quests,
+      rewards: data.rewards,
+      rewardRequests: data.rewardRequests ?? [],
+      redemptions: data.redemptions ?? [],
+    };
+  }
+  const map = await loadChildDataMap();
+  return (
+    map[childId] ?? {
+      childId,
+      updatedAt: new Date().toISOString(),
+      dailyLimitMins: 60,
+      stats: { level: 1, coins: 0, streakDays: 0, xpBonus: 0 },
+      quests: [],
+      rewards: [],
+      rewardRequests: [],
+      redemptions: [],
+    }
+  );
+}
+
+/** Overwrite one child's isolated record (non-primary children only). */
+export async function saveChildData(record: ChildDataRecord): Promise<void> {
+  const data = await loadAppData();
+  if (record.childId === data.profile.id) return; // primary child = live AppData
+  const map = await loadChildDataMap();
+  map[record.childId] = { ...record, updatedAt: new Date().toISOString() };
+  await saveChildDataMap(map);
+}
+
+/** Drop one child's isolated record (used when unpairing). */
+export async function clearChildData(childId: string): Promise<void> {
+  const map = await loadChildDataMap();
+  if (!(childId in map)) return;
+  delete map[childId];
+  await saveChildDataMap(map);
+}
+
+/** Update max daily game limit for a specific child (primary or paired). */
+export async function updateChildDailyLimit(childId: string, mins: number): Promise<void> {
+  const data = await loadAppData();
+  if (childId === data.profile.id) {
+    await updateProfile({ daily_game_limit_mins: mins });
+    return;
+  }
+  const existing = await getChildData(childId);
+  await saveChildData({ ...existing, dailyLimitMins: mins });
+}
+
+// ---------------------------------------------------------------------------
 // QR Code Pairing (Child <-> Parent, supporting multiple children per parent)
 // ---------------------------------------------------------------------------
 
@@ -1162,7 +1302,65 @@ export async function pairChildAndParent(input: {
 
 export async function getPairedChildrenForParent(parentId: string): Promise<PairedChildLink[]> {
   const store = await loadQrLinksStore();
-  return store.childrenByParent[parentId] ?? [];
+  const children = store.childrenByParent[parentId] ?? [];
+  if (children.length > 0) return children;
+  // Beta default: a fresh parent account (or one with every child unpaired
+  // but tan never explicitly removed) is pre-seeded with "tan" — a paired
+  // child pointing at the existing primary child AppData (quests, coins,
+  // streak, rewards). Unpairing tan sets has_unpaired_default so it stays gone.
+  const tanRemoved = await AsyncStorage.getItem(DEFAULT_CHILD_UNPAIRED_KEY);
+  if (tanRemoved === 'true') return [];
+  const defaultChild = await buildDefaultChildLink(parentId);
+  store.childrenByParent[parentId] = [defaultChild];
+  await AsyncStorage.setItem(QR_LINKS_KEY, JSON.stringify(store));
+  return [defaultChild];
+}
+
+/** AsyncStorage flag: parent explicitly unpaired "tan" — do not re-seed it. */
+const DEFAULT_CHILD_UNPAIRED_KEY = 'mainquest_has_unpaired_default_v1';
+
+/** Nickname of the beta default child, connected to the existing profile. */
+export const DEFAULT_CHILD_NICKNAME = 'tan';
+
+async function buildDefaultChildLink(parentId: string): Promise<PairedChildLink> {
+  const data = await loadAppData();
+  const level = getLevel(totalXpFromQuests(data.quests, data.profile.xp_bonus)).level;
+  return {
+    childId: data.profile.id,
+    nickname: DEFAULT_CHILD_NICKNAME,
+    level,
+    coins: data.profile.coins,
+    streakDays: data.profile.streak_days,
+    pairedAt: new Date().toISOString(),
+  };
+}
+
+/**
+ * Remove a paired child from a parent's list (and the parent from the child's
+ * side), plus the child's isolated per-child data. Returns false when the
+ * child was not paired with this parent. Unpairing the default child "tan"
+ * sets has_unpaired_default so it is never re-seeded automatically.
+ */
+export async function unpairChildFromParent(parentId: string, childId: string): Promise<boolean> {
+  const store = await loadQrLinksStore();
+  const children = store.childrenByParent[parentId] ?? [];
+  const target = children.find((c) => c.childId === childId);
+  if (!target) return false;
+
+  store.childrenByParent[parentId] = children.filter((c) => c.childId !== childId);
+  const parents = store.parentsByChild[childId] ?? [];
+  store.parentsByChild[childId] = parents.filter((p) => p.parentId !== parentId);
+
+  await AsyncStorage.setItem(QR_LINKS_KEY, JSON.stringify(store));
+  await clearChildData(childId);
+  if (target.nickname.toLowerCase() === DEFAULT_CHILD_NICKNAME) {
+    try {
+      await AsyncStorage.setItem(DEFAULT_CHILD_UNPAIRED_KEY, 'true');
+    } catch {
+      // storage unavailable — flag simply won't persist this session
+    }
+  }
+  return true;
 }
 
 export async function getPairedParentsForChild(childId: string): Promise<PairedParentLink[]> {

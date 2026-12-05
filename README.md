@@ -19,7 +19,8 @@
 
 ## Live Link
 
-- **Demo / Live Link:** *(To be added)*
+- **Blank Version (For New Users):** *(To be added)*
+- **Sample Data Version (Full Demo):** *(To be added)*
 
 ---
 
@@ -40,6 +41,15 @@
 - **Backend & Auth:** Supabase
 - **AI:** ILMU AI API (quest breakdown & homework verification)
 - **Native Android Tracking:** Custom Expo Config Plugin (`plugins/withUsageStats.js`) using `UsageStatsManager`
+
+---
+
+## AI Tools Used (Other Than IlmuCode)
+
+| AI Name | Why Used |
+| :--- | :--- |
+| *AI Tool 1* | *e.g., ...* |
+| *AI Tool 2* | *e.g., ...* |
 
 ---
 
