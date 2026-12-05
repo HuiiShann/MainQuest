@@ -7,7 +7,7 @@ import { useNotice } from '../../components/PixelNoticeModal';
 import { AvatarGender } from '../../constants/avatarSkins';
 import { getLevel, totalXpFromQuests } from '../../services/questRules';
 import { ExpertArticle, Quest, Redemption, RewardRequest, RewardRule } from '../../types/database';
-import { activeRewardRules, addRewardRule, deactivateRewardRule, getOrCreateAccountId, getPairedChildrenForParent, getChildData, loadAppData, reviewRewardRequest, saveChildData, syncFromSupabase, updateProfile, updateRewardRule } from '../../services/storageService';
+import { activeRewardRules, addRewardRule, deactivateRewardRule, getOrCreateAccountId, getPairedChildrenForParent, getChildData, loadAppData, reviewRewardRequest, saveChildData, subscribeAppData, syncFromSupabase, updateProfile, updateRewardRule } from '../../services/storageService';
 import { AnalyticsSummary, buildLocalAnalytics, fetchParentAnalytics } from '../../services/analyticsService';
 import { getTodayGameLogs, getTodayGameMinutes, hasUsagePermission, isNativeMonitorAvailable } from '../../native/androidMonitor';
 
@@ -179,7 +179,16 @@ export function useParentDashboard({
 
   useEffect(() => {
     void Promise.resolve().then(refresh);
-  }, [refresh]);
+    return subscribeAppData(() => {
+      void loadAppData().then((data) => {
+        if (!selectedChildId || selectedChildId === data.profile.id) {
+          setQuests(data.quests);
+        } else {
+          void getChildData(selectedChildId).then((child) => setQuests(child.quests));
+        }
+      });
+    });
+  }, [refresh, selectedChildId]);
 
   // Tab switch should land at the top, not inherit the old scroll offset.
   useEffect(() => {

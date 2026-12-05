@@ -280,6 +280,29 @@ function isUuid(value: string): boolean {
   return UUID_RE.test(value);
 }
 
+const DELETED_QUEST_IDS_KEY = 'mainquest_deleted_quest_ids_v1';
+
+async function loadDeletedQuestIds(): Promise<Set<string>> {
+  try {
+    const raw = await AsyncStorage.getItem(DELETED_QUEST_IDS_KEY);
+    if (!raw) return new Set();
+    const list = JSON.parse(raw) as unknown;
+    return new Set(Array.isArray(list) ? list.filter((x): x is string => typeof x === 'string') : []);
+  } catch {
+    return new Set();
+  }
+}
+
+async function markQuestDeletedLocally(questId: string): Promise<void> {
+  try {
+    const set = await loadDeletedQuestIds();
+    set.add(questId);
+    await AsyncStorage.setItem(DELETED_QUEST_IDS_KEY, JSON.stringify(Array.from(set)));
+  } catch {
+    // storage unavailable
+  }
+}
+
 /**
  * Pull fresh state from Supabase into the local cache. Returns the updated
  * AppData, or the existing cache when offline / cloud is empty / the call
@@ -314,15 +337,18 @@ export async function syncFromSupabase(): Promise<AppData> {
       // Merge: cloud wins for rows that exist there; keep purely-local rows
       // whose ids are not UUIDs (they could never have been mirrored), and
       // preserve local-only fields (`subtasks`, `pending_proofs`) on merged quests.
+      const deletedIds = await loadDeletedQuestIds();
       const localQuestById = new Map(data.quests.map((q) => [q.id, q]));
-      const cloudQuests = ((quests ?? []) as Quest[]).map((cq) => {
-        const local = localQuestById.get(cq.id);
-        return {
-          ...cq,
-          subtasks: cq.subtasks ?? local?.subtasks,
-          pending_proofs: cq.pending_proofs ?? local?.pending_proofs,
-        };
-      });
+      const cloudQuests = ((quests ?? []) as Quest[])
+        .filter((cq) => !deletedIds.has(cq.id))
+        .map((cq) => {
+          const local = localQuestById.get(cq.id);
+          return {
+            ...cq,
+            subtasks: cq.subtasks ?? local?.subtasks,
+            pending_proofs: cq.pending_proofs ?? local?.pending_proofs,
+          };
+        });
       const cloudQuestIds = new Set(cloudQuests.map((q) => q.id));
       const localOnlyQuests = data.quests.filter((q) => isUuid(q.id) && !cloudQuestIds.has(q.id));
 
@@ -585,11 +611,29 @@ export async function updateQuest(questId: string, patch: Partial<Quest>): Promi
   await persist(data);
 }
 
-/** Remove a quest entirely (mirrors the delete to Supabase when configured). */
+/** Remove a quest entirely (mirrors the delete to Supabase & per-child snapshots). */
 export async function deleteQuest(questId: string): Promise<void> {
   const data = await loadAppData();
   data.quests = data.quests.filter((q) => q.id !== questId);
-  await persist(data);
+  await markQuestDeletedLocally(questId);
+  await persistLocal(data);
+
+  // Also strip the deleted quest from any cached per-child snapshot records.
+  try {
+    const map = await loadChildDataMap();
+    let changed = false;
+    for (const key of Object.keys(map)) {
+      const nextQuests = map[key].quests.filter((q) => q.id !== questId);
+      if (nextQuests.length !== map[key].quests.length) {
+        map[key] = { ...map[key], quests: nextQuests, updatedAt: new Date().toISOString() };
+        changed = true;
+      }
+    }
+    if (changed) await saveChildDataMap(map);
+  } catch {
+    // non-fatal
+  }
+
   if (supabase && isUuid(questId)) {
     try {
       const { error } = await supabase.from('quests').delete().eq('id', questId);
