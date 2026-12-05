@@ -4,9 +4,17 @@ import { HudButton } from '../../components/hud';
 import { readableInk } from '../../theme/hudTheme';
 import { PixelCoin } from '../../components/PixelCoin';
 import { PixelButton, PixelCard, PixelIcon, PixelSlot } from '../../components/PixelCard';
-import { RewardRule } from '../../types/database';
+import { PixelConfirmModal } from '../../components/PixelConfirmModal';
+import { RewardRequest, RewardRule } from '../../types/database';
 import { ParentDashboardCtx, slotInputStyle } from './useParentDashboard';
 import { EmptyState } from '../../components/EmptyState';
+
+/** A pending approve/reject verdict awaiting the confirmation dialog. */
+interface PendingDecision {
+  req: RewardRequest;
+  decision: 'approved' | 'rejected';
+  coins: number;
+}
 
 export function RewardsSection({ ctx }: { ctx: ParentDashboardCtx }) {
   const { theme, hudTitleText, hudLabelText, hudValueText, bodyText, captionText, rewards, rewardRequests, redemptions, ruleTitle, setRuleTitle, ruleCost, setRuleCost, ruleMins, setRuleMins, addRule, editRuleCoins, removeRule, handleRewardRequest, notice } = ctx;
@@ -14,6 +22,7 @@ export function RewardsSection({ ctx }: { ctx: ParentDashboardCtx }) {
   const [managingRule, setManagingRule] = useState<RewardRule | null>(null);
   const [manageCoins, setManageCoins] = useState('');
   const [confirmingRemove, setConfirmingRemove] = useState(false);
+  const [pendingDecision, setPendingDecision] = useState<PendingDecision | null>(null);
   const pendingCount = rewardRequests.filter((r) => r.status === 'pending').length;
   const orderedRequests = [...rewardRequests].sort((a, b) => {
     if (a.status === 'pending' && b.status !== 'pending') return -1;
@@ -97,14 +106,14 @@ export function RewardsSection({ ctx }: { ctx: ParentDashboardCtx }) {
                               notice('INVALID COINS', 'Enter a positive coin price before approving.', 'error');
                               return;
                             }
-                            void handleRewardRequest(req.id, 'approved', parsed);
+                            setPendingDecision({ req, decision: 'approved', coins: parsed });
                           }}
                           variant="verify"
                           style={{ flex: 1, marginRight: theme.spacing.xs }}
                         />
                         <HudButton
                           label="Reject"
-                          onPress={() => void handleRewardRequest(req.id, 'rejected')}
+                          onPress={() => setPendingDecision({ req, decision: 'rejected', coins: req.cost_coins })}
                           variant="danger"
                           style={{ flex: 1 }}
                         />
@@ -378,6 +387,35 @@ export function RewardsSection({ ctx }: { ctx: ParentDashboardCtx }) {
             </PixelCard>
           </View>
         </Modal>
+
+        {/* Approve / Reject confirmation — CONFIRM applies the verdict,
+            CANCEL keeps the request untouched. */}
+        <PixelConfirmModal
+          visible={pendingDecision !== null}
+          title={pendingDecision?.decision === 'approved' ? 'APPROVE REQUEST?' : 'REJECT REQUEST?'}
+          message={
+            pendingDecision
+              ? pendingDecision.decision === 'approved'
+                ? `Approve "${pendingDecision.req.title}" for ${pendingDecision.coins} coins? It will appear in the child's Reward Store.`
+                : `Reject "${pendingDecision.req.title}"? The child will see it was declined.`
+              : ''
+          }
+          confirmLabel="CONFIRM"
+          cancelLabel="CANCEL"
+          destructive={pendingDecision?.decision === 'rejected'}
+          onConfirm={() => {
+            const target = pendingDecision;
+            setPendingDecision(null);
+            if (target) {
+              void handleRewardRequest(
+                target.req.id,
+                target.decision,
+                target.decision === 'approved' ? target.coins : undefined,
+              );
+            }
+          }}
+          onCancel={() => setPendingDecision(null)}
+        />
     </>
   );
 }
