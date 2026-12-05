@@ -21,6 +21,7 @@ interface JobInputs {
   targetMapId: string | null;
   typedNotes: string;
   photoBase64?: string;
+  photoBase64s?: string[];
   pdfUri?: string;
   pdfFileName?: string;
   pdfSizeBytes?: number;
@@ -61,6 +62,7 @@ export function startGenerationJob(input: JobInputs): string {
   const id = `job-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   jobInputs.set(id, input);
   const hasPdfForGemini = Boolean((input.pdfUri || input.pdfBase64) && isGeminiConfigured());
+  const photoCount = input.photoBase64s?.length ?? (input.photoBase64 ? 1 : 0);
   jobs.set(id, {
     id,
     subject: input.subject,
@@ -69,9 +71,13 @@ export function startGenerationJob(input: JobInputs): string {
     progress: 4,
     statusText: hasPdfForGemini
       ? 'Preparing textbook for Gemini AI…'
-      : input.pdfDescription
-        ? `Reading ${input.pdfDescription}`
-        : 'Reading textbook…',
+      : photoCount > 1
+        ? `Scanning ${photoCount} textbook photos…`
+        : photoCount === 1
+          ? 'Scanning textbook photo…'
+          : input.pdfDescription
+            ? `Reading ${input.pdfDescription}`
+            : 'Reading textbook…',
   });
   emit();
 
@@ -116,10 +122,11 @@ export function startGenerationJob(input: JobInputs): string {
               base64: input.pdfBase64,
             }
           : undefined;
+      const photoInput = input.photoBase64s?.length ? input.photoBase64s : input.photoBase64;
       const parsed = await prepareTextbookChapters(
         input.subject,
         input.typedNotes,
-        input.photoBase64,
+        photoInput,
         input.pdfDescription,
         input.chapterHints ?? [],
         pdfSource,

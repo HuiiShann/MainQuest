@@ -14,6 +14,7 @@
 import { Platform } from 'react-native';
 import { File, UploadType } from 'expo-file-system';
 import { StoryChapter, StoryDiagramSpec, StoryQuizQuestion, StorySubChapter } from '../types/story';
+import { cleanNoteText } from '../utils/cleanNoteText';
 
 const ILMU_ORIGIN = process.env.EXPO_PUBLIC_ILMU_API_BASE_URL || 'https://api.ytlaimu.tech/v1'.replace('ytlaimu', 'ytlailabs');
 const BASE_URL = Platform.OS === 'web' ? '/v1' : ILMU_ORIGIN;
@@ -182,7 +183,7 @@ function isCountingBlocksRelevant(title: string, explanation: string, equation?:
 function validateChapter(raw: unknown): ParsedChapter | null {
   if (!raw || typeof raw !== 'object') return null;
   const c = raw as Partial<ParsedChapter>;
-  const title = typeof c.title === 'string' ? c.title.trim() : '';
+  const title = typeof c.title === 'string' ? cleanNoteText(c.title) : '';
   // Title must be meaningful readable words, not a placeholder/garbage shell.
   if (!title || !isTextReadable(title)) return null;
   const subs = Array.isArray(c.subChapters) ? c.subChapters : [];
@@ -190,25 +191,22 @@ function validateChapter(raw: unknown): ParsedChapter | null {
   for (const s of subs) {
     if (!s || typeof s !== 'object') continue;
     const so = s as Partial<ParsedSubChapter>;
-    const st = typeof so.title === 'string' ? so.title.trim() : '';
-    const ex = typeof so.explanation === 'string' ? so.explanation.trim() : '';
+    const st = typeof so.title === 'string' ? cleanNoteText(so.title) : '';
+    const ex = typeof so.explanation === 'string' ? cleanNoteText(so.explanation) : '';
     // Kid-friendly explanation must be readable normal words — never gibberish.
     if (!st || !ex || !isTextReadable(st) || !isTextReadable(ex)) continue;
     const keyPoints = Array.isArray(so.keyPoints)
       ? so.keyPoints
-          .filter((kp): kp is string => typeof kp === 'string' && kp.trim().length > 0 && isTextReadable(kp))
-          .map((kp) => kp.replace(/^[-•*]\s*/, '').trim())
+          .map((kp) => (typeof kp === 'string' ? cleanNoteText(kp.replace(/^[-•*]\s*/, '')) : ''))
+          .filter((kp) => kp.length > 0 && isTextReadable(kp))
           .slice(0, 6)
       : undefined;
-    const example =
-      typeof so.example === 'string' && so.example.trim() && isTextReadable(so.example)
-        ? so.example.trim()
-        : undefined;
-    const equation = typeof so.equation === 'string' && so.equation.trim() ? so.equation.trim() : undefined;
-    const caption =
-      typeof so.diagramCaption === 'string' && so.diagramCaption.trim()
-        ? so.diagramCaption.trim()
-        : undefined;
+    const cleanedExample = typeof so.example === 'string' ? cleanNoteText(so.example) : '';
+    const example = cleanedExample && isTextReadable(cleanedExample) ? cleanedExample : undefined;
+    const cleanedEquation = typeof so.equation === 'string' ? cleanNoteText(so.equation) : '';
+    const equation = cleanedEquation || undefined;
+    const cleanedCaption = typeof so.diagramCaption === 'string' ? cleanNoteText(so.diagramCaption) : '';
+    const caption = cleanedCaption || undefined;
     // Only keep counting dots when the topic genuinely uses small counting blocks.
     const rawDots = Array.isArray(so.dots)
       ? so.dots.filter((n) => typeof n === 'number' && n >= 1 && n <= 12).slice(0, 4)
@@ -226,21 +224,31 @@ function validateChapter(raw: unknown): ParsedChapter | null {
     });
   }
   if (cleanedSubs.length === 0) return null;
-  const quiz = (Array.isArray(c.quiz) ? c.quiz : []).filter(
-    (q) =>
-      q &&
-      typeof q.prompt === 'string' &&
-      q.prompt.trim() &&
-      isTextReadable(q.prompt) && // readable question only
-      Array.isArray(q.options) &&
-      q.options.filter((o) => typeof o === 'string' && o.trim() && isTextReadable(o)).length === 4 &&
-      typeof q.correctIndex === 'number' &&
-      q.correctIndex >= 0 &&
-      q.correctIndex <= 3,
-  );
+  const quiz = (Array.isArray(c.quiz) ? c.quiz : [])
+    .map((q) => {
+      if (!q || typeof q.prompt !== 'string' || !Array.isArray(q.options)) return null;
+      const prompt = cleanNoteText(q.prompt);
+      const options = q.options.map((o) => (typeof o === 'string' ? cleanNoteText(o) : ''));
+      const explanation = typeof q.explanation === 'string' ? cleanNoteText(q.explanation) : undefined;
+      if (
+        !prompt ||
+        !isTextReadable(prompt) ||
+        options.filter((o) => o.length > 0 && isTextReadable(o)).length !== 4 ||
+        typeof q.correctIndex !== 'number' ||
+        q.correctIndex < 0 ||
+        q.correctIndex > 3
+      ) {
+        return null;
+      }
+      return { prompt, options, correctIndex: q.correctIndex, explanation };
+    })
+    .filter((q): q is NonNullable<typeof q> => q !== null);
   return {
     title,
-    topics: (Array.isArray(c.topics) ? c.topics : []).filter((t) => typeof t === 'string' && t.trim() && isTextReadable(t)).slice(0, 4),
+    topics: (Array.isArray(c.topics) ? c.topics : [])
+      .map((t) => (typeof t === 'string' ? cleanNoteText(t) : ''))
+      .filter((t) => t.length > 0 && isTextReadable(t))
+      .slice(0, 4),
     subChapters: cleanedSubs,
     quiz,
   };
@@ -484,7 +492,7 @@ const GEMINI_PDF_SYSTEM_PROMPT =
   '4) "keyPoints": ALWAYS include 3 to 4 specific, memorable bullet-point takeaways directly from the textbook (key definitions, steps, rules, differences/comparisons, or exam facts). ' +
   '5) "example": include 1 concrete worked example or real-life application from the textbook section. ' +
   '6) "topics": 2 to 3 short keywords (1-3 words each) for map signposts. ' +
-  '7) "equation": optional concise formula, key rule, or memory equation (omit if not relevant). ' +
+  '7) "equation": optional concise formula, key rule, or memory equation written in PLAIN READABLE TEXT (omit if not relevant). NEVER use LaTeX or backslash commands like \\text{...}, \\frac{...}{...}, \\times, or $...$ — always use plain text and Unicode symbols (×, ÷, =, →, ≤, ≥, ≠, ±, ², ³, √, π, °) in ALL fields. ' +
   '8) "diagramCaption": optional 1-sentence study tip or memory trick. ' +
   '9) Do NOT generate "dots" or block arrays unless the lesson is specifically early-primary counting/addition. ' +
   '10) "quiz": 4 to 5 multiple-choice questions per chapter testing the actual PDF content, each with exactly 4 distinct options, correctIndex 0..3, and a helpful explanation. ' +
@@ -1185,6 +1193,7 @@ function chapterSystemPrompt(subHint: string | null): string {
     'Give EVERY subChapter: (1) a clear 4-6 sentence explanation teaching the concept thoroughly, ' +
     '(2) 3-5 concrete bullet keyPoints from the text (definitions, rules, steps, comparisons), ' +
     '(3) 1 concrete worked or real-life example, and optional equation/diagramCaption only when helpful. ' +
+    'NEVER use LaTeX or backslash commands like \\text{...}, \\frac, \\times, or $...$ in ANY field — write plain readable text and Unicode symbols (×, ÷, =, →, ², ³, √, °) only. ' +
     'Include 4-5 multiple-choice quiz questions per chapter.'
   );
 }
@@ -1240,7 +1249,7 @@ async function generateOneChapter(
 export async function parseTextbookContent(
   subject: string,
   typedNotes: string,
-  photoBase64?: string,
+  photoInput?: string | string[],
   pdfDescription?: string,
   chapterHints: string[] = [],
   pdfInput?: string | PdfUploadSource,
@@ -1248,6 +1257,11 @@ export async function parseTextbookContent(
 ): Promise<ParseOutcome> {
   const fullText = typedNotes.trim();
   const sections = splitIntoChapterSections(fullText, chapterHints);
+  const photoList: string[] = Array.isArray(photoInput)
+    ? photoInput.filter((p): p is string => typeof p === 'string' && p.length > 0)
+    : photoInput
+      ? [photoInput]
+      : [];
   const pdfSource: PdfUploadSource | undefined =
     typeof pdfInput === 'string'
       ? { base64: pdfInput }
@@ -1256,6 +1270,7 @@ export async function parseTextbookContent(
   // 1) Native multimodal PDF scanning via Google Gemini (NotebookLM-style:
   //    handles small PDFs inline AND 100 MB+ / 300+ page textbooks via Files API).
   let geminiError: string | undefined;
+  const collectedPdfChapters: ParsedChapter[] = [];
   const hasPdfSource = Boolean(pdfSource?.uri || pdfSource?.base64);
   if (hasPdfSource && pdfSource && isGeminiConfigured()) {
     const gemResult = await parsePdfWithGemini(
@@ -1266,59 +1281,112 @@ export async function parseTextbookContent(
       onProgress,
     );
     if (gemResult.chapters.length > 0) {
-      return { chapters: toStoryChapters(gemResult.chapters), usedAi: true };
+      if (photoList.length === 0) {
+        return { chapters: toStoryChapters(gemResult.chapters), usedAi: true };
+      }
+      collectedPdfChapters.push(...gemResult.chapters);
+    } else {
+      geminiError = gemResult.error;
     }
-    geminiError = gemResult.error;
   }
 
-  // 2) Vision single-shot for photos (prefer Gemini if configured, fallback ILMU).
-  if (photoBase64 && !fullText) {
+  // 2) Vision scanning for single OR multiple textbook photos (prefer Gemini, fallback ILMU).
+  if (photoList.length > 0) {
+    const photoChapters: ParsedChapter[] = [];
+
     if (isGeminiConfigured()) {
-      const { text } = await geminiGenerateJson(
-        [
-          { inline_data: { mime_type: 'image/jpeg', data: photoBase64 } },
-          { text: `Subject: ${subject}. Scan this textbook page photo and generate chapter study notes and a boss quiz in JSON.` },
-        ],
-        GEMINI_PDF_SYSTEM_PROMPT,
-        8192,
-      );
-      if (text) {
-        const parsed = safeParse<ParsedTextbook>(text);
-        const valid = (parsed?.chapters ?? [])
-          .map((c) => validateChapter(c))
-          .filter((c): c is ParsedChapter => c !== null);
-        if (valid.length) return { chapters: toStoryChapters(valid), usedAi: true };
+      const PHOTO_BATCH_SIZE = 6;
+      const totalBatches = Math.ceil(photoList.length / PHOTO_BATCH_SIZE);
+      for (let b = 0; b < totalBatches; b++) {
+        const batch = photoList.slice(b * PHOTO_BATCH_SIZE, (b + 1) * PHOTO_BATCH_SIZE);
+        const startIdx = b * PHOTO_BATCH_SIZE + 1;
+        const endIdx = Math.min(photoList.length, (b + 1) * PHOTO_BATCH_SIZE);
+        const pct = Math.round(15 + (b / totalBatches) * 70);
+        onProgress?.(
+          pct,
+          photoList.length === 1
+            ? 'Scanning textbook photo with Gemini…'
+            : totalBatches === 1
+              ? `Scanning ${photoList.length} textbook photos with Gemini…`
+              : `Scanning photos ${startIdx}–${endIdx} of ${photoList.length}…`,
+        );
+
+        const parts: GeminiPart[] = batch.map((data) => ({
+          inline_data: { mime_type: 'image/jpeg', data },
+        }));
+        const promptLines = [
+          `Subject: ${subject}.`,
+          photoList.length === 1
+            ? 'Scan this textbook page photo and generate chapter study notes and a boss quiz in JSON.'
+            : `Scan ALL ${batch.length} attached textbook page photos (pages ${startIdx}–${endIdx} of ${photoList.length}) in order and generate thorough chapter study notes and boss quizzes in JSON.`,
+          fullText && !hasPdfSource ? `Additional typed notes from student:\n${fullText.slice(0, 6000)}` : '',
+          'Remember: NEVER use LaTeX like \\text{...} or $...$ in any field — use plain readable text only.',
+        ].filter(Boolean);
+        parts.push({ text: promptLines.join('\n') });
+
+        const { text, error } = await geminiGenerateJson(parts, GEMINI_PDF_SYSTEM_PROMPT, 8192);
+        if (text) {
+          const parsed = safeParse<ParsedTextbook>(text);
+          const valid = (parsed?.chapters ?? [])
+            .map((c) => validateChapter(c))
+            .filter((c): c is ParsedChapter => c !== null);
+          photoChapters.push(...valid);
+        } else if (error) {
+          geminiError = geminiError ?? error;
+        }
+      }
+
+      const combined = dedupeChapters([...collectedPdfChapters, ...photoChapters]);
+      if (combined.length > 0) {
+        onProgress?.(96, `Ready! ${combined.length} chapter(s) forged.`);
+        return { chapters: toStoryChapters(combined), usedAi: true };
       }
     }
 
     const system =
-      'You convert a school textbook photo into thorough, kid-friendly RPG study notes. ' +
+      'You convert school textbook photos into thorough, kid-friendly RPG study notes. ' +
       'Reply ONLY JSON: {"chapters":[{"title":string,"topics":[string],' +
       '"subChapters":[{"title":string,"explanation":string,"keyPoints":[string],"example":string,"equation":string,"diagramCaption":string}],' +
       '"quiz":[{"prompt":string,"options":[string,string,string,string],"correctIndex":number,"explanation":string}]}]}. ' +
-      'One chapter per distinct visible lesson, in the order they appear on the page. 2-4 subChapters each, 4-5 quiz questions each. ' +
-      'explanation: 4-6 clear sentences teaching the concept thoroughly. keyPoints: 3-5 concrete bullet takeaways. example: 1 worked or real-life example.';
+      'One chapter per distinct visible lesson, in the order they appear across the pages. 2-4 subChapters each, 4-5 quiz questions each. ' +
+      'explanation: 4-6 clear sentences teaching the concept thoroughly. keyPoints: 3-5 concrete bullet takeaways. example: 1 worked or real-life example. ' +
+      'NEVER use LaTeX or backslash commands like \\text{...} or $...$ — write plain readable text and Unicode symbols only.';
+    const ilmuBatch = photoList.slice(0, 6);
     const raw = await chatCompletion(
       [
         { role: 'system', content: system },
         {
           role: 'user',
           content: [
-            { type: 'text', text: `Subject: ${subject}. Convert this textbook photo.` },
-            { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${photoBase64}` } },
+            {
+              type: 'text',
+              text:
+                `Subject: ${subject}. Convert ${ilmuBatch.length === 1 ? 'this textbook photo' : `these ${ilmuBatch.length} textbook photos`}.` +
+                (fullText && !hasPdfSource ? `\nAdditional notes:\n${fullText.slice(0, 4000)}` : ''),
+            },
+            ...ilmuBatch.map((b64) => ({
+              type: 'image_url',
+              image_url: { url: `data:image/jpeg;base64,${b64}` },
+            })),
           ],
         },
       ],
-      3000,
+      3500,
     );
     if (raw) {
       const parsed = safeParse<ParsedTextbook>(raw);
       const valid = (parsed?.chapters ?? [])
         .map((c) => validateChapter(c))
         .filter((c): c is ParsedChapter => c !== null);
-      if (valid.length) return { chapters: toStoryChapters(valid), usedAi: true };
+      const combined = dedupeChapters([...collectedPdfChapters, ...valid]);
+      if (combined.length) return { chapters: toStoryChapters(combined), usedAi: true };
     }
-    return { chapters: toStoryChapters(offlineParsed(subject, subject).chapters), usedAi: false };
+    if (collectedPdfChapters.length > 0) {
+      return { chapters: toStoryChapters(collectedPdfChapters), usedAi: true };
+    }
+    if (!fullText) {
+      return { chapters: toStoryChapters(offlineParsed(subject, subject).chapters), usedAi: false };
+    }
   }
 
   // Chapter-per-chapter deep pass when we know the chapter boundaries.
@@ -1405,24 +1473,25 @@ export async function parseTextbookContent(
 export async function prepareTextbookChapters(
   subject: string,
   typedNotes: string,
-  photoBase64?: string,
+  photoInput?: string | string[],
   pdfDescription?: string,
   chapterHints: string[] = [],
   pdfInput?: string | PdfUploadSource,
   onProgress?: GenerationProgressCallback,
 ): Promise<ParseOutcome> {
+  const hasPhotos = Array.isArray(photoInput) ? photoInput.length > 0 : Boolean(photoInput);
   try {
     return await parseTextbookContent(
       subject,
       typedNotes,
-      photoBase64,
+      photoInput,
       pdfDescription,
       chapterHints,
       pdfInput,
       onProgress,
     );
   } catch (err) {
-    if (!typedNotes.trim() && !photoBase64) {
+    if (!typedNotes.trim() && !hasPhotos) {
       return {
         chapters: [],
         usedAi: false,

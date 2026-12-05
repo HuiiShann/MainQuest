@@ -7,6 +7,7 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StoryChapter, StoryData, StoryQuizQuestion, SubjectMap } from '../types/story';
+import { cleanNoteText } from '../utils/cleanNoteText';
 
 const STORY_KEY = 'mainquest_story_data_v1';
 
@@ -103,10 +104,32 @@ function sanitizeStoryData(data: StoryData): StoryData {
           ...c,
           id: c.id || uid(),
           label,
+          title: cleanNoteText(c.title),
+          topics: (c.topics ?? []).map((t) => cleanNoteText(t)).filter(Boolean),
           subChapters: c.subChapters.map((s, si) => ({
             ...s,
             id: s.id || uid(),
             label: s.label?.trim() ? s.label : (subSectionNumberFromTitle(s.title) ?? `${chapNum}.${si + 1}`),
+            title: cleanNoteText(s.title),
+            explanation: cleanNoteText(s.explanation),
+            keyPoints: s.keyPoints ? s.keyPoints.map((kp) => cleanNoteText(kp)).filter(Boolean) : undefined,
+            example: s.example ? cleanNoteText(s.example) : undefined,
+            diagram: {
+              ...s.diagram,
+              equation: s.diagram?.equation ? cleanNoteText(s.diagram.equation) : undefined,
+              caption: s.diagram?.caption ? cleanNoteText(s.diagram.caption) : '',
+            },
+          })),
+          quiz: (c.quiz ?? []).map((q) => ({
+            ...q,
+            prompt: cleanNoteText(q.prompt),
+            options: [
+              cleanNoteText(q.options[0] ?? ''),
+              cleanNoteText(q.options[1] ?? ''),
+              cleanNoteText(q.options[2] ?? ''),
+              cleanNoteText(q.options[3] ?? ''),
+            ] as [string, string, string, string],
+            explanation: cleanNoteText(q.explanation),
           })),
         };
       }),

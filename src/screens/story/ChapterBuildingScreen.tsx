@@ -51,6 +51,7 @@ import {
   loadStoryData,
   markSubChapterStudied,
 } from '../../services/storyService';
+import { cleanNoteText } from '../../utils/cleanNoteText';
 
 const DWELL_MS = 2000;
 const AVATAR_SPEED_PX = 225;
@@ -685,20 +686,20 @@ export function ChapterBuildingScreen({
                   <View style={{ width: 42 }} />
                 </View>
                 <Text style={{ fontFamily: fonts.px, fontSize: 15, fontWeight: '700', color: C.signText, marginBottom: 8 }}>
-                  {readingSub.title}
+                  {cleanNoteText(readingSub.title)}
                 </Text>
 
                 {/* kid explanation */}
                 <Text style={{ fontFamily: fonts.px, fontSize: 13, lineHeight: 20, color: C.signText, marginBottom: 14 }}>
-                  {readingSub.explanation}
+                  {cleanNoteText(readingSub.explanation)}
                 </Text>
 
                 {/* key formula / summary rule banner */}
                 {readingSub.diagram.equation ? (
                   <View style={{ alignItems: 'center', marginBottom: 12 }}>
-                    <View style={{ backgroundColor: C.parchment, borderWidth: 3, borderColor: C.umberOutline, paddingHorizontal: 16, paddingVertical: 10, width: '100%' }}>
-                      <Text style={{ fontFamily: fonts.px, fontSize: 20, fontWeight: '700', color: C.signText, letterSpacing: 2, textAlign: 'center' }}>
-                        {readingSub.diagram.equation}
+                    <View style={{ backgroundColor: C.parchment, borderWidth: 3, borderColor: C.umberOutline, paddingHorizontal: 14, paddingVertical: 10, width: '100%' }}>
+                      <Text style={{ fontFamily: fonts.px, fontSize: 17, fontWeight: '700', color: C.signText, letterSpacing: 1, textAlign: 'center' }}>
+                        {cleanNoteText(readingSub.diagram.equation)}
                       </Text>
                     </View>
                   </View>
@@ -756,7 +757,7 @@ export function ChapterBuildingScreen({
                             color: C.signText,
                           }}
                         >
-                          {point}
+                          {cleanNoteText(point)}
                         </Text>
                       </View>
                     ))}
@@ -787,7 +788,7 @@ export function ChapterBuildingScreen({
                       💡 EXAMPLE
                     </Text>
                     <Text style={{ fontFamily: 'monospace', fontSize: 12.5, lineHeight: 19, color: C.signText }}>
-                      {readingSub.example}
+                      {cleanNoteText(readingSub.example)}
                     </Text>
                   </View>
                 ) : null}
@@ -807,7 +808,7 @@ export function ChapterBuildingScreen({
 
                 {readingSub.diagram.caption ? (
                   <Text style={{ fontFamily: fonts.px, fontSize: 12, color: C.timberDeep, textAlign: 'center', marginBottom: 8 }}>
-                    ✨ {readingSub.diagram.caption}
+                    ✨ {cleanNoteText(readingSub.diagram.caption)}
                   </Text>
                 ) : null}
 
