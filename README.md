@@ -29,11 +29,14 @@ Give parents stress-free visibility into each child's homework progress and dail
 
 ---
 
-## <img src="assets/readme/fire.gif" width="22" alt="" /> Live Link
+## <img src="assets/readme/fire.gif" width="22" alt="" /> Live Demo & Downloads
 
-- **App link:** *(To be added)*
-- **Blank Version (For New Users):** open the app, pick **Child** or **Parent**, and sign in or sign up with a Gmail. A new account starts empty.
-- **Sample Data Version (Full Demo):** on the first screen choose **TRY DEMO → Demo Hero** or **Demo Parent**. No sign-in or PIN is needed. It opens a ready-made account with 14 days of quest history, a streak, rewards and a small story map. Use **VIEW AS PARENT / VIEW AS HERO** to switch sides, **RESET** to restore the sample data and **EXIT** to leave. Demo data is kept separate from real accounts and is never sent to the cloud.
+Both variants are built from this single repository using `EXPO_PUBLIC_APP_VARIANT` (`demo` vs `clean`) and can be installed side-by-side on the same Android device (`com.mainquest.app.demo` & `com.mainquest.app`).
+
+| Variant | Purpose | Android APK (GitHub Release) | Expo Go Preview | QR Code |
+| :--- | :--- | :--- | :--- | :--- |
+| **Demo (`MainQuest (Demo)`)** | Pre-populated sandbox with ≥3 realistic samples per feature/status & instant auto-login for reviewers | `TODO: Add GitHub Release APK direct link` | `TODO: Add Expo Go preview link (branch: demo)` | ![Demo QR](./docs/qr-demo.png) |
+| **Clean (`MainQuest`)** | Blank Day-1 new-user onboarding connected to live Supabase Auth & Database | `TODO: Add GitHub Release APK direct link` | `TODO: Add Expo Go preview link (branch: clean)` | ![Clean QR](./docs/qr-clean.png) |
 
 ---
 

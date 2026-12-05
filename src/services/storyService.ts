@@ -6,6 +6,7 @@
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { scopedKey } from '../config/appVariant';
 import {
   BOSS_REWARD_COINS,
   BOSS_REWARD_MINS,
@@ -18,7 +19,7 @@ import {
 import { cleanNoteText } from '../utils/cleanNoteText';
 import { demoScopedKey } from './demoMode';
 
-export const STORY_KEY = 'mainquest_story_data_v1';
+export const STORY_KEY = scopedKey('mainquest_story_data_v1');
 const storyListeners = new Set<() => void>();
 
 /** Subscribe to Story data changes (e.g. when a chapter boss is defeated). */

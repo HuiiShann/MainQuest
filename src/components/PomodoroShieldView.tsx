@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { scopedKey } from '../config/appVariant';
 import {
   PixelButton,
   PixelCard,
@@ -56,7 +57,7 @@ interface PomodoroShieldViewProps {
 }
 
 const KEEP_AWAKE_TAG = 'mainquest-pomodoro-shield';
-const ACTIVE_GAME_TIME_KEY = 'mainquest_active_gametime_v1';
+const ACTIVE_GAME_TIME_KEY = scopedKey('mainquest_active_gametime_v1');
 
 interface PersistedGameTimeState {
   startSeconds: number;

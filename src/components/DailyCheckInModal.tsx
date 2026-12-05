@@ -1,15 +1,22 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { scopedKey } from '../config/appVariant';
 import { PixelButton, PixelCard, PixelProgressBar, usePixelStyles } from './PixelCard';
 import { PixelChest, ChestTier } from './PixelChest';
 import { useAppTheme } from '../theme/ThemeContext';
 import { readableInk } from '../theme/hudTheme';
-import { awardCheckInXp, awardCoinsAndMinutes, updateProfile } from '../services/storageService';
+import {
+  awardCheckInXp,
+  awardCoinsAndMinutes,
+  fetchDailyCheckInsFromCloud,
+  syncDailyCheckInToCloud,
+  updateProfile,
+} from '../services/storageService';
 import { LEVEL_UP_COIN_REWARD } from '../services/questRules';
 import { demoScopedKey } from '../services/demoMode';
 
-export const CHECKIN_KEY_PREFIX = 'mainquest_checkin_';
+export const CHECKIN_KEY_PREFIX = scopedKey('mainquest_checkin_');
 
 /** Monthly milestone chest: check-in day threshold → coin reward. */
 interface Milestone {
@@ -108,8 +115,19 @@ export function DailyCheckInModal({ visible, onClose, onChanged, onLevelUp }: Da
   useEffect(() => {
     if (!visible) return;
     let cancelled = false;
-    void loadMonth(key).then((data) => {
-      if (!cancelled) setMonth(data);
+    void Promise.all([loadMonth(key), fetchDailyCheckInsFromCloud()]).then(([localData, cloudDays]) => {
+      if (cancelled) return;
+      const monthCloudDays = cloudDays.filter((d) => d.startsWith(`${key}-`));
+      if (monthCloudDays.length > 0) {
+        const merged = Array.from(new Set([...localData.days, ...monthCloudDays]));
+        if (merged.length !== localData.days.length) {
+          const updated: CheckInMonth = { ...localData, days: merged };
+          void saveMonth(key, updated);
+          setMonth(updated);
+          return;
+        }
+      }
+      setMonth(localData);
     });
     return () => {
       cancelled = true;
@@ -141,6 +159,7 @@ export function DailyCheckInModal({ visible, onClose, onChanged, onLevelUp }: Da
       const next: CheckInMonth = { ...month, days: [...month.days, today] };
       setMonth(next);
       await saveMonth(key, next);
+      void syncDailyCheckInToCloud(today, 1);
       const streak = await computeStreak();
       // +1 XP per check-in; every level gained pays LEVEL_UP_COIN_REWARD coins.
       const { levelsGained, coinsAwarded } = await awardCheckInXp();
