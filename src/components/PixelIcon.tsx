@@ -1,10 +1,34 @@
 import React from 'react';
 import { Image, ImageRequireSource, ImageStyle, Platform } from 'react-native';
+import {
+  PixelCameraIcon,
+  PixelQuestionMarkIcon,
+  PixelPhotoIcon,
+  PixelControllerIcon,
+  PixelSwordIcon,
+  PixelMapIcon,
+  PixelMonsterIcon,
+  PixelAbacusIcon,
+  PixelPresentIcon,
+  PixelOldScriptIcon,
+  PixelTimerIcon,
+  PixelShieldIcon,
+} from './PixelAnimatedIcons';
+import {
+  AnimatedPixelFire,
+  AnimatedPixelCoin,
+  AnimatedPixelHourglass,
+} from './PixelStatIcons';
 
 /**
  * 14×14 pixel-art sprite from assets/, rendered at a crisp size.
  * `size` is the rendered pixel size; on web, `imageRendering: pixelated`
  * (applied as a raw style) keeps scaled sprites from blurring.
+ *
+ * The 13 names listed in ANIMATED are drawn from the unified animated
+ * module (PixelAnimatedIcons.tsx / PixelStatIcons.tsx) instead of the
+ * static PNGs — every PixelCard/PixelButton/EmptyState icon= call site
+ * picks up the animation automatically with zero layout shift.
  */
 
 // Static require calls — Metro resolves these at bundle time.
@@ -33,6 +57,27 @@ const SPRITES = {
 
 export type PixelIconName = keyof typeof SPRITES;
 
+/** Names now rendered as animated pixel sprites (unified 15-icon set). */
+const ANIMATED: Partial<Record<PixelIconName, React.ComponentType<{ size?: number; style?: object }>>> = {
+  camera: PixelCameraIcon,
+  question_mark: PixelQuestionMarkIcon,
+  photo: PixelPhotoIcon,
+  controller: PixelControllerIcon,
+  sword: PixelSwordIcon,
+  map: PixelMapIcon,
+  pixel_monster: PixelMonsterIcon,
+  abacus: PixelAbacusIcon,
+  present: PixelPresentIcon,
+  old_script: PixelOldScriptIcon,
+  fire: AnimatedPixelFire,
+  coins: AnimatedPixelCoin,
+  // Quest-log pending status keeps the classic draining-hourglass sprite;
+  // the brand-new TIMER design serves timer/countdown semantics.
+  hourglass: AnimatedPixelHourglass,
+  timer: PixelTimerIcon,
+  shield: PixelShieldIcon,
+};
+
 interface PixelIconProps {
   name: PixelIconName;
   /** Rendered square size in dp (default 14 = native sprite size). */
@@ -41,6 +86,10 @@ interface PixelIconProps {
 }
 
 export function PixelIcon({ name, size = 14, style }: PixelIconProps) {
+  const AnimatedIcon = ANIMATED[name];
+  if (AnimatedIcon) {
+    return <AnimatedIcon size={size} style={style} />;
+  }
   const source: ImageRequireSource = SPRITES[name];
   return (
     <Image

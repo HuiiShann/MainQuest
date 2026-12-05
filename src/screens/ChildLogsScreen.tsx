@@ -229,7 +229,6 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: (questId?: str
           clearedStages.map((c) => (
             <PixelSlot key={c.id}>
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <PixelIcon name="pixel_monster" size={14} style={{ marginRight: theme.spacing.xs }} />
                 <Text style={[hudTitleText, { flex: 1, fontSize: theme.typography.body }]} numberOfLines={2}>
                   {c.title}
                 </Text>

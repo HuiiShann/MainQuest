@@ -113,9 +113,7 @@ export function useParentDashboard({
         pairedLink?.nickname.toLowerCase() === childName.toLowerCase());
 
     if (isLocalMirror) {
-      const child = await getChildData(selectedChildId);
-      // Refresh the paired record from the live snapshot so the link's
-      // level/coins/streak stay current for the header pills and Settings.
+      // Read the live snapshot so Dash/Sum tally 100% with the child's data.
       const primaryLimit = data.profile.daily_game_limit_mins ?? dailyLimitMins;
       setActiveDailyLimitMins(primaryLimit);
       setQuests(data.quests);
@@ -177,7 +175,7 @@ export function useParentDashboard({
     // Real Android builds: flag missing Usage Access so the monitor card can
     // prompt for it (mock platforms always report granted).
     setNeedsUsagePermission(isNativeMonitorAvailable() && !(await hasUsagePermission()));
-  }, [analyticsRange, dailyLimitMins, selectedChildId]);
+  }, [analyticsRange, childName, dailyLimitMins, selectedChildId]);
 
   useEffect(() => {
     void Promise.resolve().then(refresh);
