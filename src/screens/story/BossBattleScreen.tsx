@@ -13,12 +13,8 @@ import { Image, ImageSourcePropType, Modal, Pressable, ScrollView, Text, View } 
 import { PixelButton } from '../../components/PixelCard';
 import { FantasyMapColors as C } from '../../theme/storyMapTheme';
 import { fonts } from '../../theme/hudTheme';
-<<<<<<< Updated upstream
-import { MonsterAvatar, PlayerAvatar } from '../../components/story/FantasyMapSprites';
-=======
 import { BattleSprite } from '../../components/story/BattleSprite';
-import { AvatarVariant } from '../../components/avatarItems';
->>>>>>> Stashed changes
+import { AvatarVariant, WalkableSpriteAvatar } from '../../components/story/WalkableSpriteAvatar';
 import { StoryChapter, StoryQuizQuestion, BOSS_REWARD_COINS, BOSS_REWARD_MINS } from '../../types/story';
 import { markBossDefeated, shuffleQuiz } from '../../services/storyService';
 import { awardCoinsAndMinutes } from '../../services/storageService';
@@ -87,11 +83,13 @@ function IconBtn({ imageSource, size = 38, onPress }: { imageSource: ImageSource
 export function BossBattleScreen({
   mapId,
   chapter,
+  avatarVariant = 'male',
   onQuit,
   onHome,
 }: {
   mapId: string;
   chapter: StoryChapter;
+  avatarVariant?: AvatarVariant;
   /** Quit → back to the sub-chapter map (boss undefeated). */
   onQuit: () => void;
   /** Home → all the way back to Choose Map (bottom nav restored). */
@@ -174,14 +172,19 @@ export function BossBattleScreen({
         <View style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingHorizontal: 22, paddingBottom: 6 }}>
           {/* player (hit shake on monster attack) */}
           <View style={{ transform: [{ translateX: hitAnim === 'player' ? 8 : 0 }] }}>
-<<<<<<< Updated upstream
-            <PlayerAvatar size={52} />
-=======
-            <BattleSprite character="male" attackTrigger={playerAttack} size={72} />
->>>>>>> Stashed changes
+            {avatarVariant === 'female' ? (
+              <WalkableSpriteAvatar
+                variant="female"
+                direction="right"
+                frameIndex={hitAnim === 'monster' ? 1 : 0}
+                size={68}
+              />
+            ) : (
+              <BattleSprite character="male" attackTrigger={playerAttack} size={72} />
+            )}
           </View>
           <Text style={{ fontFamily: fonts.px, fontSize: 12, fontWeight: '700', color: C.pathCream, marginBottom: 18 }}>
-            {chapter.label} · {chapter.title}
+            {`${chapter.label}: ${chapter.title.trim().replace(/^(?:chapter|chap\.?|ch\.?|unit|lesson|module|part|bab)\s*[.-]?\s*\d+\s*[:.\-–—]?\s*/i, '').trim() || chapter.title}`}
           </Text>
           {/* monster (hit shake on player attack) */}
           <View style={{ transform: [{ translateX: hitAnim === 'monster' ? -8 : 0 }] }}>

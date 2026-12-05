@@ -19,6 +19,8 @@ interface UsageStatsModuleInterface {
   getTodayGameLogs?(): Promise<{ logs: MockGameUsage[]; totalMinutes: number }>;
   triggerOvertimeLockOverlay(): Promise<boolean>;
   setFocusDoNotDisturb(enabled: boolean): Promise<boolean>;
+  startLiveCountdownNotification?(title: string, body: string, endTimeMs: number): Promise<boolean>;
+  stopLiveCountdownNotification?(): Promise<boolean>;
 }
 
 const { UsageStatsModule } = NativeModules as {
@@ -121,6 +123,37 @@ export async function setFocusDoNotDisturb(enabled: boolean): Promise<boolean> {
   if (isNativeMonitorAvailable() && UsageStatsModule) {
     try {
       return await UsageStatsModule.setFocusDoNotDisturb(enabled);
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Show an ongoing Android notification (and lockscreen widget) that counts
+ * down natively every second to `endTimeMs`. No-op on Expo Go / iOS / Web.
+ */
+export async function startLiveCountdownNotification(
+  title: string,
+  body: string,
+  endTimeMs: number,
+): Promise<boolean> {
+  if (isNativeMonitorAvailable() && UsageStatsModule?.startLiveCountdownNotification) {
+    try {
+      return await UsageStatsModule.startLiveCountdownNotification(title, body, endTimeMs);
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+/** Dismiss the ongoing Android live countdown notification. */
+export async function stopLiveCountdownNotification(): Promise<boolean> {
+  if (isNativeMonitorAvailable() && UsageStatsModule?.stopLiveCountdownNotification) {
+    try {
+      return await UsageStatsModule.stopLiveCountdownNotification();
     } catch {
       return false;
     }

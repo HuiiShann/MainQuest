@@ -5,7 +5,8 @@ import { PixelButton, PixelCard, PixelProgressBar, usePixelStyles } from './Pixe
 import { PixelChest, ChestTier } from './PixelChest';
 import { useAppTheme } from '../theme/ThemeContext';
 import { readableInk } from '../theme/hudTheme';
-import { awardCoinsAndMinutes, updateProfile } from '../services/storageService';
+import { awardCheckInXp, awardCoinsAndMinutes, updateProfile } from '../services/storageService';
+import { LEVEL_UP_COIN_REWARD } from '../services/questRules';
 
 const CHECKIN_KEY_PREFIX = 'mainquest_checkin_';
 
@@ -69,6 +70,8 @@ interface DailyCheckInModalProps {
   onClose: () => void;
   /** Fired after a check-in or chest claim so the dashboard can refresh coins/streak. */
   onChanged?: () => void | Promise<void>;
+  /** Retro level-up banner ("LEVEL UP! +50 COINS") after a check-in levels the hero. */
+  onLevelUp?: (coinsAwarded: number) => void;
 }
 
 /**
@@ -77,7 +80,7 @@ interface DailyCheckInModalProps {
  * checking in updates the profile streak, and claiming a milestone chest
  * awards its coin bonus once per month.
  */
-export function DailyCheckInModal({ visible, onClose, onChanged }: DailyCheckInModalProps) {
+export function DailyCheckInModal({ visible, onClose, onChanged, onLevelUp }: DailyCheckInModalProps) {
   const theme = useAppTheme();
   const { hudTitleText, hudLabelText, captionText } = usePixelStyles();
   // Snapshot of "now" taken once per mount so derived date constants stay
@@ -138,7 +141,10 @@ export function DailyCheckInModal({ visible, onClose, onChanged }: DailyCheckInM
       setMonth(next);
       await saveMonth(key, next);
       const streak = await computeStreak();
+      // +1 XP per check-in; every level gained pays LEVEL_UP_COIN_REWARD coins.
+      const { levelsGained, coinsAwarded } = await awardCheckInXp();
       await updateProfile({ streak_days: streak });
+      if (levelsGained > 0) onLevelUp?.(coinsAwarded || LEVEL_UP_COIN_REWARD);
       await onChanged?.();
     } finally {
       setBusy(false);

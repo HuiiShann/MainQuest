@@ -20,10 +20,20 @@ import {
   Profile,
   Quest,
   Redemption,
+  RewardRequest,
   RewardRule,
+  RewardType,
   UserRole,
 } from '../types/database';
 import { EXPERT_ARTICLES } from '../data/expertResearch';
+import {
+  DEFAULT_SKIN_ID,
+  DEFAULT_UNLOCKED_SKINS,
+  findSkin,
+  sanitizeEquippedSkin,
+  sanitizeUnlockedSkins,
+} from '../constants/avatarSkins';
+import { CHECKIN_XP, LEVEL_UP_COIN_REWARD, getLevel, totalXpFromQuests } from './questRules';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -107,7 +117,28 @@ function defaultProfile(): Profile {
     streak_days: 5,
     daily_game_limit_mins: 60,
     active_theme: 'pixel_dark',
+    xp_bonus: 0,
+    avatar_gender: 'boy',
+    equipped_outfit: DEFAULT_SKIN_ID,
+    unlocked_outfits: DEFAULT_UNLOCKED_SKINS.slice(),
     created_at: new Date().toISOString(),
+  };
+}
+
+/**
+ * Avatar-skin fields are newer than most persisted snapshots (local and
+ * cloud) — backfill defaults so code downstream can rely on them without
+ * null checks, without breaking pre-migration data.
+ */
+function normalizeProfileAvatarFields(profile: Profile): Profile {
+  const unlocked = sanitizeUnlockedSkins(profile.unlocked_outfits);
+  return {
+    ...profile,
+    // Older snapshots predate the check-in XP bonus — default to 0.
+    xp_bonus: Number.isFinite(profile.xp_bonus) ? Math.max(0, Math.floor(profile.xp_bonus)) : 0,
+    avatar_gender: profile.avatar_gender === 'girl' ? 'girl' : 'boy',
+    unlocked_outfits: unlocked,
+    equipped_outfit: sanitizeEquippedSkin(profile.equipped_outfit, unlocked),
   };
 }
 
@@ -165,6 +196,7 @@ function defaultData(): AppData {
     ],
     articles: defaultArticles(),
     redemptions: [],
+    rewardRequests: [],
   };
 }
 
@@ -288,13 +320,14 @@ export async function syncFromSupabase(): Promise<AppData> {
       const localOnlyRewards = data.rewards.filter((r) => isUuid(r.id) && !cloudRewardIds.has(r.id));
 
       cache = {
-        profile: profile as Profile,
+        profile: normalizeProfileAvatarFields(profile as Profile),
         quests: [...localOnlyQuests, ...cloudQuests],
         chapters: [...localOnlyChapters, ...cloudChapters],
         rewards: [...localOnlyRewards, ...cloudRewards],
         articles: mergeCuratedArticles((articles ?? data.articles) as ExpertArticle[]),
         // Redemptions are local-only history — never overwritten by cloud rows.
         redemptions: data.redemptions ?? [],
+        rewardRequests: data.rewardRequests ?? [],
       };
       await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(cache));
       notifyAppDataChanged();
@@ -316,9 +349,11 @@ export async function loadAppData(): Promise<AppData> {
       const parsed = JSON.parse(raw) as AppData;
       cache = {
         ...parsed,
+        profile: normalizeProfileAvatarFields(parsed.profile),
         articles: mergeCuratedArticles(parsed.articles ?? []),
         // Older snapshots predate the redemptions feature — default to [].
         redemptions: parsed.redemptions ?? [],
+        rewardRequests: parsed.rewardRequests ?? [],
       };
       return cache;
     }
@@ -342,12 +377,13 @@ export async function loadAppData(): Promise<AppData> {
       if (articlesError) logSupabaseError('bootstrap:expert_articles', articlesError);
       if (profile) {
         cache = {
-          profile: profile as Profile,
+          profile: normalizeProfileAvatarFields(profile as Profile),
           quests: (quests ?? []) as Quest[],
           chapters: (chapters ?? []) as NpcChapter[],
           rewards: (rewards ?? []) as RewardRule[],
           articles: (articles?.length ? articles : defaultArticles()) as ExpertArticle[],
           redemptions: [],
+          rewardRequests: [],
         };
         await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(cache));
         return cache;
@@ -386,6 +422,92 @@ export async function spendCoins(coins: number): Promise<Profile> {
   data.profile.coins = Math.max(0, data.profile.coins - coins);
   await persist(data);
   return data.profile;
+}
+
+// ---------------------------------------------------------------------------
+// Daily check-in XP & level-up rewards
+// ---------------------------------------------------------------------------
+
+/**
+ * Awards the daily check-in XP bonus and pays out the 50-coin reward for
+ * every level gained by that bonus (single check, single write). Returns
+ * the level before/after plus the coins granted so the caller can show a
+ * retro level-up celebration.
+ */
+export async function awardCheckInXp(): Promise<{
+  profile: Profile;
+  levelsGained: number;
+  coinsAwarded: number;
+}> {
+  const data = await loadAppData();
+  const before = getLevel(totalXpFromQuests(data.quests, data.profile.xp_bonus));
+  const after = getLevel(totalXpFromQuests(data.quests, data.profile.xp_bonus + CHECKIN_XP));
+  const levelsGained = Math.max(0, after.level - before.level);
+  const coinsAwarded = levelsGained * LEVEL_UP_COIN_REWARD;
+  data.profile.xp_bonus += CHECKIN_XP;
+  if (coinsAwarded > 0) data.profile.coins += coinsAwarded;
+  await persist(data);
+  return { profile: data.profile, levelsGained, coinsAwarded };
+}
+
+// ---------------------------------------------------------------------------
+// Avatar skins (see src/constants/avatarSkins.ts for the catalog)
+// ---------------------------------------------------------------------------
+
+/** Switch hero gender — equipped skin stays valid (skins are per-gender files). */
+export async function setAvatarGender(gender: 'boy' | 'girl'): Promise<Profile> {
+  const data = await loadAppData();
+  data.profile.avatar_gender = gender === 'girl' ? 'girl' : 'boy';
+  await persist(data);
+  return data.profile;
+}
+
+/**
+ * Equip an already-unlocked skin (free — no coins deducted). Unknown or
+ * still-locked ids are rejected with an error message instead of throwing.
+ */
+export async function equipAvatarSkin(skinId: string): Promise<{ ok: true; profile: Profile } | { ok: false; error: string }> {
+  const skin = findSkin(skinId);
+  if (!skin) return { ok: false, error: 'Unknown outfit.' };
+  const data = await loadAppData();
+  if (!data.profile.unlocked_outfits.includes(skin.id)) {
+    return { ok: false, error: 'This outfit is still locked — unlock it first!' };
+  }
+  data.profile.equipped_outfit = skin.id;
+  await persist(data);
+  return { ok: true, profile: data.profile };
+}
+
+/**
+ * Unlock a coin-locked skin and equip it immediately. Insufficient coins
+ * return an error message (the caller shows the coin requirement); success
+ * deducts the price once — re-unlocks are free no-ops.
+ */
+export async function unlockAvatarSkin(skinId: string): Promise<{ ok: true; profile: Profile } | { ok: false; error: string }> {
+  const skin = findSkin(skinId);
+  if (!skin) return { ok: false, error: 'Unknown outfit.' };
+  const data = await loadAppData();
+  if (data.profile.unlocked_outfits.includes(skin.id)) {
+    // Already owned — just equip.
+    data.profile.equipped_outfit = skin.id;
+    await persist(data);
+    return { ok: true, profile: data.profile };
+  }
+  if (skin.price <= 0) {
+    data.profile.unlocked_outfits = [...data.profile.unlocked_outfits, skin.id];
+    data.profile.equipped_outfit = skin.id;
+    await persist(data);
+    return { ok: true, profile: data.profile };
+  }
+  if (data.profile.coins < skin.price) {
+    const missing = skin.price - data.profile.coins;
+    return { ok: false, error: `Need ${missing} more coins! Complete quests to earn coins.` };
+  }
+  data.profile.coins -= skin.price;
+  data.profile.unlocked_outfits = [...data.profile.unlocked_outfits, skin.id];
+  data.profile.equipped_outfit = skin.id;
+  await persist(data);
+  return { ok: true, profile: data.profile };
 }
 
 /**
@@ -515,6 +637,97 @@ export async function getRewardRules(): Promise<RewardRule[]> {
   return data.rewards.filter((r) => r.is_active);
 }
 
+/** Update fields (e.g. coin cost) on an existing reward rule. */
+export async function updateRewardRule(
+  ruleId: string,
+  patch: { cost_coins?: number; title?: string },
+): Promise<void> {
+  const data = await loadAppData();
+  data.rewards = data.rewards.map((r) => (r.id === ruleId ? { ...r, ...patch } : r));
+  await persistLocal(data);
+  if (supabase) {
+    const { error } = await supabase.from('reward_rules').update(patch).eq('id', ruleId);
+    if (error) logSupabaseError('update:reward_rules', error);
+  }
+}
+
+/** Deactivate (soft-delete) a custom reward rule so it no longer appears in the store. */
+export async function deactivateRewardRule(ruleId: string): Promise<void> {
+  const data = await loadAppData();
+  data.rewards = data.rewards.map((r) => (r.id === ruleId ? { ...r, is_active: false } : r));
+  await persistLocal(data);
+  if (supabase) {
+    const { error } = await supabase.from('reward_rules').update({ is_active: false }).eq('id', ruleId);
+    if (error) logSupabaseError('deactivate:reward_rules', error);
+  }
+}
+
+/** Child submits a custom reward request for parent approval. */
+export async function submitRewardRequest(input: {
+  title: string;
+  cost_coins: number;
+  reward_type: RewardType;
+  playtime_mins: number | null;
+}): Promise<RewardRequest> {
+  const data = await loadAppData();
+  const created: RewardRequest = {
+    id: uid(),
+    profile_id: data.profile.id,
+    title: input.title,
+    cost_coins: input.cost_coins,
+    reward_type: input.reward_type,
+    playtime_mins: input.reward_type === 'playtime' ? input.playtime_mins : null,
+    status: 'pending',
+    created_at: new Date().toISOString(),
+    reviewed_at: null,
+  };
+  data.rewardRequests = [created, ...(data.rewardRequests ?? [])];
+  await persistLocal(data);
+  return created;
+}
+
+/** Parent approves or rejects a child's custom reward request; approved items become active RewardRules. */
+export async function reviewRewardRequest(
+  requestId: string,
+  decision: 'approved' | 'rejected',
+  overrideCoins?: number,
+): Promise<RewardRequest | null> {
+  const data = await loadAppData();
+  const existing = (data.rewardRequests ?? []).find((r) => r.id === requestId);
+  if (!existing) return null;
+
+  const finalCoins =
+    typeof overrideCoins === 'number' && !Number.isNaN(overrideCoins) && overrideCoins > 0
+      ? Math.round(overrideCoins)
+      : existing.cost_coins;
+
+  const updated: RewardRequest = {
+    ...existing,
+    cost_coins: finalCoins,
+    status: decision,
+    reviewed_at: new Date().toISOString(),
+  };
+  data.rewardRequests = (data.rewardRequests ?? []).map((r) => (r.id === requestId ? updated : r));
+
+  if (decision === 'approved') {
+    const newRule: RewardRule = {
+      id: uid(),
+      profile_id: data.profile.id,
+      title: existing.title,
+      cost_coins: finalCoins,
+      reward_type: existing.reward_type,
+      playtime_mins: existing.reward_type === 'playtime' ? existing.playtime_mins : null,
+      is_active: true,
+      created_at: new Date().toISOString(),
+    };
+    data.rewards = [newRule, ...data.rewards];
+    await persist(data);
+  } else {
+    await persistLocal(data);
+  }
+  return updated;
+}
+
 // ---------------------------------------------------------------------------
 // Playtime logs (local-first, RPC-backed)
 // ---------------------------------------------------------------------------
@@ -626,7 +839,39 @@ export interface RememberedUser {
   email: string;
   role: UserRole;
   provider: 'google' | 'local';
+  childNickname?: string;
   updatedAt: string;
+}
+
+const USED_CHILD_NICKNAMES_KEY = 'mainquest_used_child_nicknames_v1';
+
+/** True when another child profile already claimed this nickname (case-insensitive). */
+export async function isChildNicknameTaken(nickname: string): Promise<boolean> {
+  const clean = nickname.trim().toLowerCase();
+  if (!clean) return false;
+  try {
+    const raw = await AsyncStorage.getItem(USED_CHILD_NICKNAMES_KEY);
+    if (!raw) return false;
+    const list = JSON.parse(raw) as unknown;
+    return Array.isArray(list) && list.includes(clean);
+  } catch {
+    return false;
+  }
+}
+
+/** Reserve a child nickname so future child sign-ups cannot overlap it. */
+export async function registerChildNickname(nickname: string): Promise<void> {
+  const clean = nickname.trim().toLowerCase();
+  if (!clean) return;
+  try {
+    const raw = await AsyncStorage.getItem(USED_CHILD_NICKNAMES_KEY);
+    const list: string[] = raw ? ((JSON.parse(raw) as unknown[]) ?? []).filter((x): x is string => typeof x === 'string') : [];
+    if (!list.includes(clean)) {
+      await AsyncStorage.setItem(USED_CHILD_NICKNAMES_KEY, JSON.stringify([...list, clean]));
+    }
+  } catch {
+    // storage unavailable
+  }
 }
 
 export type GoogleSignInResult =
@@ -650,6 +895,7 @@ export async function loadRememberedUser(): Promise<RememberedUser | null> {
         email: parsed.email,
         role: parsed.role,
         provider: parsed.provider === 'google' ? 'google' : 'local',
+        childNickname: typeof parsed.childNickname === 'string' ? parsed.childNickname : undefined,
         updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
       };
     }
@@ -762,7 +1008,7 @@ export async function signInWithGoogleOAuth(role: UserRole): Promise<GoogleSignI
     if (Platform.OS === 'web') {
       await AsyncStorage.setItem(PENDING_OAUTH_ROLE_KEY, role);
       const redirectTo =
-        typeof window !== 'undefined' ? window.location.origin : Linking.createURL('/auth/callback');
+        typeof window !== 'undefined' ? window.location.origin : Linking.createURL('auth/callback');
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: { redirectTo },
@@ -774,7 +1020,8 @@ export async function signInWithGoogleOAuth(role: UserRole): Promise<GoogleSignI
       return { ok: true, redirecting: true };
     }
 
-    const redirectTo = Linking.createURL('/auth/callback');
+    const redirectTo = Linking.createURL('auth/callback');
+    console.log('[auth:google] redirectTo =', redirectTo);
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {

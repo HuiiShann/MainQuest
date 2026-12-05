@@ -11,6 +11,14 @@ export interface Profile {
   streak_days: number;
   daily_game_limit_mins: number;
   active_theme: string;
+  /** Bonus XP from daily check-ins (added on top of verified-quest XP). */
+  xp_bonus: number;
+  /** Hero gender: 'boy' | 'girl' (legacy rows default to 'boy'). */
+  avatar_gender: 'boy' | 'girl';
+  /** Currently equipped avatar skin id (see avatarSkins.ts catalog). */
+  equipped_outfit: string;
+  /** Skin ids unlocked with coins; 'default' is always present. */
+  unlocked_outfits: string[];
   created_at: string;
 }
 
@@ -63,6 +71,8 @@ export interface PlaytimeLog {
 
 export type RewardType = 'playtime' | 'real_world';
 
+export type RewardRequestStatus = 'pending' | 'approved' | 'rejected';
+
 export interface RewardRule {
   id: string;
   profile_id: string;
@@ -72,6 +82,18 @@ export interface RewardRule {
   playtime_mins: number | null;
   is_active: boolean;
   created_at: string;
+}
+
+export interface RewardRequest {
+  id: string;
+  profile_id: string;
+  title: string;
+  cost_coins: number;
+  reward_type: RewardType;
+  playtime_mins: number | null;
+  status: RewardRequestStatus;
+  created_at: string;
+  reviewed_at: string | null;
 }
 
 export interface ExpertArticle {
@@ -101,4 +123,5 @@ export interface AppData {
   rewards: RewardRule[];
   articles: ExpertArticle[];
   redemptions: Redemption[];
+  rewardRequests?: RewardRequest[];
 }

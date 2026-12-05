@@ -157,11 +157,12 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
   const [dailyLimitMins, setDailyLimitMins] = useState(60);
   const [pinModalVisible, setPinModalVisible] = useState(false);
   const [childTab, setChildTab] = useState<ChildTab>('dashboard');
+  const [focusQuestId, setFocusQuestId] = useState<string | null>(null);
   /** STORY tab hides the bottom pixel nav while inside a map (Sketch 2). */
   const [storyNavVisible, setStoryNavVisible] = useState(true);
   const [parentTab, setParentTab] = useState<ParentTab>('dashboard');
   const [ready, setReady] = useState(false);
-  const { config: avatarConfig, selectAvatar, selectAvatarConfig } = useAvatar();
+  const { config: avatarConfig, selectAvatar } = useAvatar();
 
   const init = useCallback(async () => {
     const data = await loadAppData();
@@ -221,13 +222,19 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
   }, [init]);
 
   const completeSignIn = useCallback(
-    (name: string, email: string, provider: 'google' | 'local') => {
+    (
+      name: string,
+      email: string,
+      provider: 'google' | 'local',
+      extra?: { childNickname?: string; parentPin?: string },
+    ) => {
       const nextName = name.trim() || 'Hero';
       const remembered: RememberedUser = {
         name: nextName,
         email: email.trim(),
         role: pendingRole,
         provider,
+        childNickname: extra?.childNickname ?? rememberedUser?.childNickname,
         updatedAt: new Date().toISOString(),
       };
       setRememberedUser(remembered);
@@ -236,15 +243,23 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
       if (pendingRole === 'child') {
         setChildName(nextName);
         void updateProfile({ child_name: nextName });
+        setRole('child');
+        setEntryStage('mainApp');
+      } else if (extra?.parentPin) {
+        // Initial parent sign-in: save the parent's chosen PIN and enter Parent Mode directly.
+        setParentPin(extra.parentPin);
+        void updateProfile({ parent_pin: extra.parentPin });
+        setRole('parent');
+        setEntryStage('mainApp');
+      } else {
+        // Returning parent session: require PIN gate before entering Parent Mode.
+        setRole('child');
+        setEntryStage('mainApp');
+        setPinModalVisible(true);
       }
-      // Parent sign-in enters as child first; PIN modal gates the upgrade.
-      const effectiveRole: UserRole = pendingRole === 'parent' ? 'child' : pendingRole;
-      setRole(effectiveRole);
-      setEntryStage('mainApp');
-      if (pendingRole === 'parent') setPinModalVisible(true);
       void saveSession({ role: pendingRole, childName: pendingRole === 'child' ? nextName : childName });
     },
-    [pendingRole, childName],
+    [pendingRole, childName, rememberedUser],
   );
 
   // Stable callbacks so re-renders (e.g. init finishing mid-splash) never
@@ -292,12 +307,13 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
   }, []);
 
   const enterParentMode = useCallback(async () => {
+    // Switch role synchronously before awaiting cloud sync so Child UI never flashes.
+    setRole('parent');
     // Pull the latest cloud state (Child Mode may have run on another device).
     const data = await syncFromSupabase();
     setChildName(data.profile.child_name);
     setParentPin(data.profile.parent_pin);
     setDailyLimitMins(data.profile.daily_game_limit_mins);
-    setRole('parent');
   }, []);
 
 
@@ -342,6 +358,29 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
         onBack={handleSignInBack}
         onSubmit={completeSignIn}
       />
+    );
+  }
+
+  // Show the outside entry backdrop (RoleSelectionScreen) behind the Parent PIN
+  // gate rather than exposing the Child dashboard while verifying.
+  if (pinModalVisible) {
+    return (
+      <SafeAreaView style={{ flex: 1, backgroundColor: theme.bgTop }}>
+        <StatusBar style={theme.statusBar} />
+        <RoleSelectionScreen onSelectRole={handleSelectRole} />
+        <RolePinModal
+          visible
+          expectedPin={parentPin}
+          onCancel={() => {
+            setPinModalVisible(false);
+            logOut();
+          }}
+          onSuccess={() => {
+            setPinModalVisible(false);
+            void enterParentMode();
+          }}
+        />
+      </SafeAreaView>
     );
   }
 
@@ -419,17 +458,27 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
               avatarVariant={avatarConfig.variant}
               avatarConfig={avatarConfig}
               onNavigateToTimer={() => setChildTab('timer')}
+              initialFocusQuestId={focusQuestId}
+              onFocusQuestHandled={() => setFocusQuestId(null)}
             />
           ) : childTab === 'timer' ? (
             <ChildQuestScreen childName={childName} dailyLimitMins={dailyLimitMins} view="timer" />
           ) : childTab === 'story' ? (
-            <StoryNavigator onNavVisibilityChange={setStoryNavVisible} />
+            <StoryNavigator
+              onNavVisibilityChange={setStoryNavVisible}
+              avatarVariant={avatarConfig.variant === 'girl' ? 'female' : 'male'}
+            />
           ) : childTab === 'reward' ? (
             <ChildRewardStoreScreen />
           ) : childTab === 'logs' ? (
-            <ChildLogsScreen onGoToQuests={() => setChildTab('dashboard')} />
+            <ChildLogsScreen
+              onGoToQuests={(questId) => {
+                setFocusQuestId(questId ?? null);
+                setChildTab('dashboard');
+              }}
+            />
           ) : (
-            <ChildSettingsScreen childName={childName} onLogOut={logOut} activeThemeId={activeThemeId} onThemeChange={onThemeChange} avatarConfig={avatarConfig} onSelectAvatar={selectAvatar} onSelectAvatarConfig={selectAvatarConfig} />
+            <ChildSettingsScreen childName={childName} onLogOut={logOut} activeThemeId={activeThemeId} onThemeChange={onThemeChange} avatarConfig={avatarConfig} onSelectAvatar={selectAvatar} onGoToDashboard={() => setChildTab('dashboard')} onGoToStory={() => setChildTab('story')} />
           )
         ) : (
           <ParentDashboardScreen
@@ -438,6 +487,9 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
             activeSection={parentTab}
             onLogOut={logOut}
             onDailyLimitChange={setDailyLimitMins}
+            activeThemeId={activeThemeId}
+            onThemeChange={onThemeChange}
+            onParentPinChange={setParentPin}
           />
         )}
 
@@ -474,23 +526,6 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
         />
       ) : null}
       </HudScreen>
-
-      {/* Parent PIN gate */}
-      <RolePinModal
-        visible={pinModalVisible}
-        expectedPin={parentPin}
-        // The PIN prompt only opens for a parent sign-in. There is no
-        // in-app role switch, so cancelling returns to sign-in instead of
-        // leaving a parent device sitting in Child Mode.
-        onCancel={() => {
-          setPinModalVisible(false);
-          logOut();
-        }}
-        onSuccess={() => {
-          setPinModalVisible(false);
-          void enterParentMode();
-        }}
-      />
     </SafeAreaView>
   );
 }

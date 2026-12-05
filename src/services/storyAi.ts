@@ -84,8 +84,32 @@ function safeParse<T>(raw: string): T | null {
     if (first !== -1 && last > first) text = text.slice(first, last + 1);
     return JSON.parse(text) as T;
   } catch {
-    return null;
+    // Attempt lightweight repair for trailing commas before } or ].
+    try {
+      let text = raw.trim().replace(/```[a-zA-Z]*\s*/g, '').replace(/```/g, '');
+      const first = text.indexOf('{');
+      const last = text.lastIndexOf('}');
+      if (first !== -1 && last > first) text = text.slice(first, last + 1);
+      const repaired = text.replace(/,\s*([}\]])/g, '$1');
+      return JSON.parse(repaired) as T;
+    } catch {
+      return null;
+    }
   }
+}
+
+/** Extract an explicit chapter/unit number from a title (e.g. "Chapter 6: Periodic Table" -> 6). */
+function extractChapterNumber(title: string): number | null {
+  const m = /^(?:chapter|ch\.?|chap\.?|unit|lesson|module|part|bab)\s*[.-]?\s*(\d+)\b/i.exec(title.trim());
+  if (!m) return null;
+  const n = parseInt(m[1], 10);
+  return Number.isNaN(n) ? null : n;
+}
+
+/** Extract an explicit sub-chapter number from a title (e.g. "6.1 Classification..." -> "6.1"). */
+function extractSubChapterNumber(title: string): string | null {
+  const m = /^(\d+\.\d+(?:\.\d+)?)\b/.exec(title.trim());
+  return m ? m[1] : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -350,17 +374,20 @@ interface GeminiResponse {
 async function geminiGenerateJson(
   parts: GeminiPart[],
   systemInstruction: string,
-  maxOutputTokens = 16384,
-): Promise<{ text: string | null; error?: string }> {
+  maxOutputTokens = 24576,
+): Promise<{ text: string | null; error?: string; rateLimited?: boolean }> {
   if (!GEMINI_API_KEY) return { text: null };
   const modelsToTry = Array.from(new Set([GEMINI_MODEL, ...GEMINI_FALLBACK_MODELS].filter(Boolean)));
+  const BACKOFF_MS = [4000, 10000, 20000];
 
   let lastError: string | undefined;
+  let rateLimited = false;
+
   for (const modelName of modelsToTry) {
     const url = `${GEMINI_API_BASE}/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
     let shouldTryNextModel = false;
 
-    for (let attempt = 0; attempt < 2; attempt++) {
+    for (let attempt = 0; attempt < 4; attempt++) {
       try {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), AI_TIMEOUT_MS);
@@ -394,8 +421,29 @@ async function geminiGenerateJson(
             shouldTryNextModel = true;
             break;
           }
+          // Rate limit (429 / RESOURCE_EXHAUSTED): wait with exponential backoff before retrying!
+          if (
+            res.status === 429 ||
+            lower.includes('quota') ||
+            lower.includes('rate') ||
+            lower.includes('resource_exhausted')
+          ) {
+            rateLimited = true;
+            if (attempt < 3) {
+              const retryAfterSec = parseInt(res.headers.get('retry-after') ?? '', 10);
+              const waitMs =
+                !Number.isNaN(retryAfterSec) && retryAfterSec > 0
+                  ? Math.min(30_000, retryAfterSec * 1000)
+                  : BACKOFF_MS[attempt] ?? 15000;
+              await new Promise((r) => setTimeout(r, waitMs));
+              continue;
+            }
+            // Exhausted retries on this model -> try next fallback model if available.
+            shouldTryNextModel = true;
+            break;
+          }
           // Auth/bad-request errors won't fix on retry.
-          if (res.status >= 400 && res.status < 500 && res.status !== 429) {
+          if (res.status >= 400 && res.status < 500) {
             return { text: null, error: lastError };
           }
           throw new Error(lastError);
@@ -408,12 +456,15 @@ async function geminiGenerateJson(
         lastError = 'Gemini returned an empty response.';
       } catch (err) {
         lastError = err instanceof Error ? err.message : 'Gemini request failed';
-        if (attempt === 0) continue;
+        if (attempt < 2) {
+          await new Promise((r) => setTimeout(r, 2500 * (attempt + 1)));
+          continue;
+        }
       }
     }
     if (!shouldTryNextModel) break;
   }
-  return { text: null, error: lastError };
+  return { text: null, error: lastError, rateLimited };
 }
 
 const GEMINI_PDF_SYSTEM_PROMPT =
@@ -427,16 +478,17 @@ const GEMINI_PDF_SYSTEM_PROMPT =
   '"subChapters":[{"title":string,"explanation":string,"keyPoints":[string],"example":string,"equation":string,"diagramCaption":string}],' +
   '"quiz":[{"prompt":string,"options":[string,string,string,string],"correctIndex":number,"explanation":string}]}]}. ' +
   'Rules: ' +
-  '1) Each chapter must have one subChapter per real numbered section (e.g. 1.1, 1.2, ...) or 2 to 6 distinct core concepts. ' +
-  '2) "explanation": write a THOROUGH, easy-to-understand 4 to 6 sentence explanation that genuinely teaches the concept (what it is, why/how it works, and key terms/definitions from the textbook — never write a vague 1-2 sentence summary). ' +
-  '3) "keyPoints": ALWAYS include 3 to 5 specific, memorable bullet-point takeaways directly from the textbook (key definitions, steps, rules, differences/comparisons, or exam facts). ' +
-  '4) "example": include 1 concrete worked example or real-life application from the textbook section (e.g., a step-by-step calculation, real phenomenon, or sample sentence) so the student clearly sees how the concept works. ' +
-  '5) "topics": 2 to 3 short keywords (1-3 words each) for map signposts. ' +
-  '6) "equation": optional concise formula, key rule, or memory equation (omit or leave empty if not relevant). ' +
-  '7) "diagramCaption": optional 1-sentence study tip or memory trick. ' +
-  '8) Do NOT generate "dots" or block arrays unless the lesson is specifically early-primary counting/addition. ' +
-  '9) "quiz": 4 to 5 multiple-choice questions per chapter testing the actual PDF content, each with exactly 4 distinct options, correctIndex 0..3, and a helpful explanation. ' +
-  '10) Match the language of the textbook (e.g. English, Chinese, or Bahasa Melayu). Never invent unrelated content.';
+  '1) Always prefix each chapter "title" with its real chapter number from the book (e.g. "Chapter 6: Periodic Table") and each subChapter "title" with its real section number when present (e.g. "6.1 Classification of Elements"). ' +
+  '2) Each chapter must have one subChapter per real numbered section (e.g. 1.1, 1.2, ...) or 2 to 6 distinct core concepts — never mix sections from different chapters together. ' +
+  '3) "explanation": write a clear, thorough 3 to 5 sentence explanation that genuinely teaches the concept (what it is, why/how it works, and key terms/definitions from the textbook). ' +
+  '4) "keyPoints": ALWAYS include 3 to 4 specific, memorable bullet-point takeaways directly from the textbook (key definitions, steps, rules, differences/comparisons, or exam facts). ' +
+  '5) "example": include 1 concrete worked example or real-life application from the textbook section. ' +
+  '6) "topics": 2 to 3 short keywords (1-3 words each) for map signposts. ' +
+  '7) "equation": optional concise formula, key rule, or memory equation (omit if not relevant). ' +
+  '8) "diagramCaption": optional 1-sentence study tip or memory trick. ' +
+  '9) Do NOT generate "dots" or block arrays unless the lesson is specifically early-primary counting/addition. ' +
+  '10) "quiz": 4 to 5 multiple-choice questions per chapter testing the actual PDF content, each with exactly 4 distinct options, correctIndex 0..3, and a helpful explanation. ' +
+  '11) Match the language of the textbook (e.g. English, Chinese, or Bahasa Melayu). Never invent unrelated content.';
 
 /**
  * Stream a PDF (even 100 MB+ / 300+ page textbooks, up to Gemini's 2 GB / 1,000-page
@@ -655,23 +707,23 @@ async function parsePdfPartWithGemini(
       (c) => c && typeof c.title === 'string' && c.title.trim().length >= 2,
     );
 
-    if (outlines.length > 2) {
-      // Batch 2 chapters per call so every sub-chapter has room for detailed
-      // 4-6 sentence explanations, 3-5 key points, and worked examples without truncating.
-      const BATCH_SIZE = 2;
+    if (outlines.length > 3) {
+      // Batch 3 chapters per call (keeps request count low for Gemini free-tier
+      // RPM/TPM limits while 24576 maxOutputTokens prevents JSON truncation),
+      // then run a dedicated single-chapter recovery pass for any missed chapter!
+      const BATCH_SIZE = 3;
       const allValid: ParsedChapter[] = [];
       let lastBatchError: string | undefined;
 
-      for (let start = 0; start < outlines.length; start += BATCH_SIZE) {
-        const batch = outlines.slice(start, start + BATCH_SIZE);
-        const end = Math.min(outlines.length, start + BATCH_SIZE);
-        const pct = 50 + Math.round((start / outlines.length) * 44);
-        onProgress?.(pct, `Creating notes for Ch. ${start + 1}–${end} of ${outlines.length}…`);
-
+      const fetchBatch = async (
+        batch: DiscoveredChapterOutline[],
+        batchOffset: number,
+        maxTokens: number,
+      ): Promise<{ chapters: ParsedChapter[]; error?: string }> => {
         const batchList = batch
           .map(
             (c, idx) =>
-              `- Chapter ${c.number ?? start + idx + 1}: ${c.title}${c.pageRange ? ` (${c.pageRange})` : ''}`,
+              `- Chapter ${c.number ?? batchOffset + idx + 1}: ${c.title}${c.pageRange ? ` (${c.pageRange})` : ''}`,
           )
           .join('\n');
 
@@ -679,23 +731,75 @@ async function parsePdfPartWithGemini(
           `Subject: ${subject}`,
           pdfDescription ? `File: ${pdfDescription}` : '',
           extraNotes?.trim() ? `Extra student/parent notes:\n${extraNotes.trim().slice(0, 2000)}` : '',
-          `Generate complete study notes, sub-chapters, visual takeaways, and boss MCQ quizzes ONLY for these ${batch.length} chapters from the attached textbook:\n${batchList}`,
+          `Generate complete study notes, sub-chapters, key points, examples, and boss MCQ quizzes ONLY for these ${batch.length} chapter(s) from the attached textbook:\n${batchList}`,
+          'Keep every chapter title prefixed with its exact chapter number (e.g. "Chapter 6: ...") and keep each chapter strictly separated.',
           'Return valid JSON matching the exact schema.',
         ].filter(Boolean);
 
         const batchRes = await geminiGenerateJson(
           [pdfPart, { text: promptLines.join('\n\n') }],
           GEMINI_PDF_SYSTEM_PROMPT,
-          16384,
+          maxTokens,
         );
         if (batchRes.text) {
           const parsedBatch = safeParse<ParsedTextbook>(batchRes.text);
           const validBatch = (parsedBatch?.chapters ?? [])
             .map((c) => validateChapter(c))
             .filter((c): c is ParsedChapter => c !== null);
-          allValid.push(...validBatch);
-        } else if (batchRes.error) {
-          lastBatchError = batchRes.error;
+          return { chapters: validBatch };
+        }
+        return { chapters: [], error: batchRes.error };
+      };
+
+      for (let start = 0; start < outlines.length; start += BATCH_SIZE) {
+        const batch = outlines.slice(start, start + BATCH_SIZE);
+        const end = Math.min(outlines.length, start + BATCH_SIZE);
+        const pct = 50 + Math.round((start / outlines.length) * 36);
+        onProgress?.(pct, `Creating notes for Ch. ${start + 1}–${end} of ${outlines.length}…`);
+
+        // Gentle pacing pause between batches so free-tier RPM/TPM limits don't drop batches.
+        if (start > 0) {
+          await new Promise((r) => setTimeout(r, 1500));
+        }
+
+        const res = await fetchBatch(batch, start, 24576);
+        if (res.chapters.length > 0) {
+          allValid.push(...res.chapters);
+        } else if (res.error) {
+          lastBatchError = res.error;
+        }
+      }
+
+      // Verify completeness against Pass 1 TOC outlines and individually recover
+      // any chapter that was dropped by rate limiting or output truncation.
+      const hasOutlineMatch = (outline: DiscoveredChapterOutline, idx: number): boolean => {
+        const expectedNum = outline.number ?? extractChapterNumber(outline.title) ?? idx + 1;
+        const normOutline = outline.title.toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, ' ').trim();
+        return allValid.some((ch) => {
+          const chNum = extractChapterNumber(ch.title);
+          if (chNum !== null && chNum === expectedNum) return true;
+          const normCh = ch.title.toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, ' ').trim();
+          return normOutline.length >= 4 && (normCh.includes(normOutline) || normOutline.includes(normCh));
+        });
+      };
+
+      const missingOutlines = outlines
+        .map((outline, idx) => ({ outline, idx }))
+        .filter(({ outline, idx }) => !hasOutlineMatch(outline, idx));
+
+      if (missingOutlines.length > 0) {
+        for (let mi = 0; mi < missingOutlines.length; mi++) {
+          const { outline, idx } = missingOutlines[mi];
+          const chNum = outline.number ?? idx + 1;
+          const pct = 87 + Math.round((mi / missingOutlines.length) * 8);
+          onProgress?.(pct, `Finishing Chapter ${chNum} of ${outlines.length}…`);
+          await new Promise((r) => setTimeout(r, 2500));
+          const retryRes = await fetchBatch([outline], idx, 16384);
+          if (retryRes.chapters.length > 0) {
+            allValid.push(...retryRes.chapters);
+          } else if (retryRes.error) {
+            lastBatchError = retryRes.error;
+          }
         }
       }
 
@@ -999,38 +1103,42 @@ function offlineParsed(
   };
 }
 
-/** Shared mapper: ParsedChapter[] -> StoryChapter[] with document-order labels. */
+/** Shared mapper: ParsedChapter[] -> StoryChapter[] preserving real textbook chapter & section numbers. */
 function toStoryChapters(parsed: ParsedChapter[]): StoryChapter[] {
-  // Deduplicate + sort ascending FIRST, then number Chap 1..N so labels match
-  // the final merged order (no duplicate "Chap 1", no gaps).
   const deduped = dedupeChapters(parsed);
-  return deduped.map((c, ci) => ({
-    id: '',
-    label: `Chap ${ci + 1}`,
-    title: c.title,
-    topics: c.topics ?? [],
-    subChapters: c.subChapters.map((s, si): StorySubChapter => ({
+  return deduped.map((c, ci) => {
+    const chapNum = extractChapterNumber(c.title) ?? ci + 1;
+    return {
       id: '',
-      label: `${ci + 1}.${si + 1}`,
-      title: s.title,
-      explanation: s.explanation,
-      keyPoints: s.keyPoints,
-      example: s.example,
-      diagram: {
-        equation: s.equation,
-        dots: s.dots,
-        caption: s.diagramCaption,
-      } as StoryDiagramSpec,
-      studied: false,
-    })),
-    quiz: (c.quiz ?? []).map((q): StoryQuizQuestion => ({
-      prompt: q.prompt.trim(),
-      options: [q.options[0].trim(), q.options[1].trim(), q.options[2].trim(), q.options[3].trim()],
-      correctIndex: Math.max(0, Math.min(3, q.correctIndex)) as 0 | 1 | 2 | 3,
-      explanation: (q.explanation ?? '').trim(),
-    })),
-    bossDefeated: false,
-  }));
+      label: `Chap ${chapNum}`,
+      title: c.title,
+      topics: c.topics ?? [],
+      subChapters: c.subChapters.map((s, si): StorySubChapter => {
+        const explicitSub = extractSubChapterNumber(s.title);
+        return {
+          id: '',
+          label: explicitSub ?? `${chapNum}.${si + 1}`,
+          title: s.title,
+          explanation: s.explanation,
+          keyPoints: s.keyPoints,
+          example: s.example,
+          diagram: {
+            equation: s.equation,
+            dots: s.dots,
+            caption: s.diagramCaption,
+          } as StoryDiagramSpec,
+          studied: false,
+        };
+      }),
+      quiz: (c.quiz ?? []).map((q): StoryQuizQuestion => ({
+        prompt: q.prompt.trim(),
+        options: [q.options[0].trim(), q.options[1].trim(), q.options[2].trim(), q.options[3].trim()],
+        correctIndex: Math.max(0, Math.min(3, q.correctIndex)) as 0 | 1 | 2 | 3,
+        explanation: (q.explanation ?? '').trim(),
+      })),
+      bossDefeated: false,
+    };
+  });
 }
 
 // ---------------------------------------------------------------------------

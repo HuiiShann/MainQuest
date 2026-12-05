@@ -57,7 +57,7 @@ export function PixelBarChart({
                   fontFamily: theme.typography.mono,
                   fontSize: theme.typography.micro,
                   fontWeight: '700',
-                  color: item.alert ? alertColor : theme.textSecondary,
+                  color: item.alert ? alertBarColor : theme.textPrimary,
                   marginBottom: 2,
                 }}
                 numberOfLines={1}
@@ -84,8 +84,8 @@ export function PixelBarChart({
             <Text
               style={{
                 fontFamily: theme.typography.mono,
-                fontSize: 8,
-                color: item.alert ? alertColor : theme.textMuted,
+                fontSize: 9,
+                color: item.alert ? alertBarColor : theme.textSecondary,
               }}
               numberOfLines={1}
             >

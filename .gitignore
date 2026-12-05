@@ -40,3 +40,6 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Pristine avatar originals (pre background-removal) — never commit
+.avatar_backup/

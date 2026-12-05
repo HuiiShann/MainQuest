@@ -12,12 +12,13 @@ import { Alert, Image, Modal, Pressable, ScrollView, Text, TextInput, View } fro
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { PixelButton } from '../../components/PixelCard';
+import { AnimatedPixelHourglass } from '../../components/PixelStatIcons';
 import { FantasyMapColors as C } from '../../theme/storyMapTheme';
 
 import { fonts } from '../../theme/hudTheme';
 import { WoodenHeaderBoard } from '../../components/story/WoodenHeaderBoard';
 import { SubjectMap } from '../../types/story';
-import { deleteSubjectMap, loadStoryData } from '../../services/storyService';
+import { deleteSubjectMap, loadStoryData, renameSubjectMap } from '../../services/storyService';
 import { detectChapterHints, extractPdf } from '../../services/fileExtract';
 import {
   dismissGenerationJob,
@@ -30,13 +31,10 @@ import {
 const CHOOSE_MAP_BG = require('../../../assets/chooseMapBackground.jpeg');
 const PLUS_BUTTON_IMG = require('../../../assets/plus_button.png');
 const SETTING_ICON_IMG = require('../../../assets/settingIcon.png');
-<<<<<<< Updated upstream
-=======
 const OLD_SCRIPT_IMG = require('../../../assets/old_script.png');
 const CAMERA_IMG = require('../../../assets/camera.png');
 const TREASURE_MAP_IMG = require('../../../assets/UI_emoji/03_treasure_map.png');
 const HAMMER_IMG = require('../../../assets/UI_emoji/02_hammer.png');
->>>>>>> Stashed changes
 const SEASONAL_CARD_BGS = [
   require('../../../assets/autumn.jpeg'),
   require('../../../assets/spring.jpeg'),
@@ -96,6 +94,9 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
   const [maps, setMaps] = useState<SubjectMap[]>([]);
   const [jobs, setJobs] = useState<GenerationJobList>([]);
   const [sheet, setSheet] = useState<UploadSheetState>({ visible: false, mapId: null });
+  const [optionsMap, setOptionsMap] = useState<SubjectMap | null>(null);
+  const [renamingMap, setRenamingMap] = useState<SubjectMap | null>(null);
+  const [renameText, setRenameText] = useState('');
   const [subjectName, setSubjectName] = useState('');
   const [typedNotes, setTypedNotes] = useState('');
   const [photoBase64, setPhotoBase64] = useState<string | null>(null);
@@ -209,6 +210,29 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
     void refresh(); // pick up the created map row once the job lands it
   };
 
+  const openMapOptions = (map: SubjectMap) => {
+    setOptionsMap(map);
+  };
+
+  const startRenameMap = (map: SubjectMap) => {
+    setOptionsMap(null);
+    setRenameText(map.subject);
+    setRenamingMap(map);
+  };
+
+  const saveRenameMap = async () => {
+    if (!renamingMap) return;
+    const trimmed = renameText.trim().slice(0, 24);
+    if (!trimmed) {
+      Alert.alert('SUBJECT NEEDED', 'Enter a subject name.');
+      return;
+    }
+    const targetId = renamingMap.id;
+    setRenamingMap(null);
+    await renameSubjectMap(targetId, trimmed);
+    await refresh();
+  };
+
   /** Step 1 of the double confirmation: explain what will be removed. */
   const requestDeleteMap = (map: SubjectMap) => {
     const chapterCount = map.chapters.length;
@@ -317,18 +341,36 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
                     }
                   }}
                 >
-                  <Text
-                    style={{
-                      fontFamily: fonts.px,
-                      fontSize: 13,
-                      fontWeight: '700',
-                      color: job.status === 'error' ? C.pathCream : C.signText,
-                      textAlign: 'center',
-                    }}
-                    numberOfLines={2}
-                  >
-                    {job.status === 'error' ? '⚠️ Tap for details' : `⏳ ${job.subject}`}
-                  </Text>
+                  {job.status === 'error' ? (
+                    <Text
+                      style={{
+                        fontFamily: fonts.px,
+                        fontSize: 13,
+                        fontWeight: '700',
+                        color: C.pathCream,
+                        textAlign: 'center',
+                      }}
+                      numberOfLines={2}
+                    >
+                      ⚠️ Tap for details
+                    </Text>
+                  ) : (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
+                      <AnimatedPixelHourglass size={14} style={{ marginRight: 5 }} />
+                      <Text
+                        style={{
+                          fontFamily: fonts.px,
+                          fontSize: 13,
+                          fontWeight: '700',
+                          color: C.signText,
+                          textAlign: 'center',
+                        }}
+                        numberOfLines={2}
+                      >
+                        {job.subject}
+                      </Text>
+                    </View>
+                  )}
                 </Pressable>
               </View>
             </View>
@@ -362,6 +404,8 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
                         position: 'absolute',
                         left: 6,
                         bottom: 6,
+                        flexDirection: 'row',
+                        alignItems: 'center',
                         backgroundColor: 'rgba(20,12,6,0.72)',
                         borderWidth: 1.5,
                         borderColor: C.parchment,
@@ -370,13 +414,18 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
                       }}
                     >
                       <Text style={{ fontFamily: fonts.px, fontSize: 11, fontWeight: '700', color: C.pathCream }}>
-                        {done}/{map.chapters.length} 👑
+                        {done}/{map.chapters.length}
                       </Text>
+                      <Image
+                        source={OLD_SCRIPT_IMG}
+                        resizeMode="contain"
+                        style={{ width: 13, height: 13, marginLeft: 4 }}
+                      />
                     </View>
                   </Pressable>
-                  {/* Setting icon — sits ABOVE the card pressable so it never opens the map */}
+                  {/* Setting icon button — Rename or Delete */}
                   <Pressable
-                    onPress={() => requestDeleteMap(map)}
+                    onPress={() => openMapOptions(map)}
                     hitSlop={8}
                     accessibilityRole="button"
                     accessibilityLabel={`Options for ${map.subject}`}
@@ -460,14 +509,28 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
             />
             <View style={{ flexDirection: 'row', marginBottom: 10 }}>
               <View style={{ flex: 1, marginRight: 6 }}>
-                <PixelButton label="📄 PICK PDF" onPress={pickPdf} color={C.timber} textStyle={{ color: C.signText }} style={{ marginBottom: 0 }} />
+                <PixelButton icon="old_script" label="PICK PDF" onPress={pickPdf} color={C.timber} textStyle={{ color: C.signText }} style={{ marginBottom: 0 }} />
               </View>
               <View style={{ flex: 1 }}>
-                <PixelButton label="📷 SNAP PAGE" onPress={snapPhoto} color={C.timber} textStyle={{ color: C.signText }} style={{ marginBottom: 0 }} />
+                <PixelButton icon="camera" label="SNAP PAGE" onPress={snapPhoto} color={C.timber} textStyle={{ color: C.signText }} style={{ marginBottom: 0 }} />
               </View>
             </View>
-            {pdfInfo ? <Text style={{ fontFamily: fonts.px, fontSize: 12, color: C.signText, marginBottom: 6 }}>📄 {pdfInfo.description}</Text> : null}
-            {photoBase64 ? <Text style={{ fontFamily: fonts.px, fontSize: 12, color: C.signText, marginBottom: 6 }}>📷 Textbook photo attached</Text> : null}
+            {pdfInfo ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
+                <Image source={OLD_SCRIPT_IMG} resizeMode="contain" style={{ width: 14, height: 14, marginRight: 6 }} />
+                <Text style={{ flex: 1, fontFamily: fonts.px, fontSize: 12, color: C.signText }}>
+                  {pdfInfo.description}
+                </Text>
+              </View>
+            ) : null}
+            {photoBase64 ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
+                <Image source={CAMERA_IMG} resizeMode="contain" style={{ width: 14, height: 14, marginRight: 6 }} />
+                <Text style={{ flex: 1, fontFamily: fonts.px, fontSize: 12, color: C.signText }}>
+                  Textbook photo attached
+                </Text>
+              </View>
+            ) : null}
             <View style={{ flexDirection: 'row' }}>
               <View style={{ flex: 1, marginRight: 6 }}>
                 <PixelButton
@@ -484,6 +547,90 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
                   image={HAMMER_IMG}
                   imageSize={14}
                   onPress={confirmUpload}
+                  color={C.goldActive}
+                  style={{ marginBottom: 0 }}
+                />
+              </View>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* 3-dot map options modal: Rename or Delete */}
+      <Modal visible={optionsMap !== null} transparent animationType="fade" onRequestClose={() => setOptionsMap(null)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(20,10,4,0.78)', justifyContent: 'center', padding: 24 }}>
+          <View style={{ backgroundColor: C.parchment, borderWidth: 4, borderColor: C.umberOutline, padding: 16 }}>
+            <Text style={{ fontFamily: fonts.px, fontSize: 16, fontWeight: '700', color: C.signText, marginBottom: 12 }} numberOfLines={1}>
+              {optionsMap?.subject ?? 'SUBJECT OPTIONS'}
+            </Text>
+            <PixelButton
+              label="RENAME SUBJECT"
+              onPress={() => {
+                if (optionsMap) startRenameMap(optionsMap);
+              }}
+              color={C.goldActive}
+              style={{ marginBottom: 8 }}
+            />
+            <PixelButton
+              label="DELETE MAP"
+              onPress={() => {
+                const target = optionsMap;
+                setOptionsMap(null);
+                if (target) requestDeleteMap(target);
+              }}
+              color={C.bossRed}
+              style={{ marginBottom: 8 }}
+            />
+            <PixelButton
+              label="CANCEL"
+              onPress={() => setOptionsMap(null)}
+              color={C.pathDeep}
+              textStyle={{ color: C.signText }}
+              style={{ marginBottom: 0 }}
+            />
+          </View>
+        </View>
+      </Modal>
+
+      {/* Rename subject modal */}
+      <Modal visible={renamingMap !== null} transparent animationType="fade" onRequestClose={() => setRenamingMap(null)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(20,10,4,0.78)', justifyContent: 'center', padding: 24 }}>
+          <View style={{ backgroundColor: C.parchment, borderWidth: 4, borderColor: C.umberOutline, padding: 16 }}>
+            <Text style={{ fontFamily: fonts.px, fontSize: 16, fontWeight: '700', color: C.signText, marginBottom: 10 }}>
+              RENAME SUBJECT
+            </Text>
+            <TextInput
+              value={renameText}
+              onChangeText={setRenameText}
+              placeholder="Subject name (max 24 chars)"
+              placeholderTextColor={C.umberOutline}
+              maxLength={24}
+              autoFocus
+              style={{
+                fontFamily: fonts.px,
+                fontSize: 14,
+                color: C.signText,
+                backgroundColor: C.pathCream,
+                borderWidth: 2,
+                borderColor: C.umberOutline,
+                padding: 10,
+                marginBottom: 12,
+              }}
+            />
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <View style={{ flex: 1 }}>
+                <PixelButton
+                  label="CANCEL"
+                  onPress={() => setRenamingMap(null)}
+                  color={C.pathDeep}
+                  textStyle={{ color: C.signText }}
+                  style={{ marginBottom: 0 }}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <PixelButton
+                  label="SAVE"
+                  onPress={() => void saveRenameMap()}
                   color={C.goldActive}
                   style={{ marginBottom: 0 }}
                 />

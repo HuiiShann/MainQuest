@@ -1,66 +1,125 @@
-import React, { useState } from 'react';
-import { Image, Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Image, ImageStyle, Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { HudButton } from './hud';
 import { makeType } from '../theme/hudTheme';
 import { usePixelStyles } from './PixelCard';
-import {
-  AVATAR_CATEGORIES,
-  AVATAR_ITEMS,
-  AvatarCategory,
-  AvatarConfig,
-  AvatarSprite,
-  BASE_SPRITES,
-  defaultAvatarConfig,
-  pixelatedStyle,
-} from './avatarItems';
+import { PixelCoin } from './PixelCoin';
 import { useAppTheme } from '../theme/ThemeContext';
+import { PixelConfirmModal } from './PixelConfirmModal';
+import { useNotice } from './PixelNoticeModal';
+import {
+  AVATAR_SKINS,
+  AvatarConfig,
+  AvatarSkin,
+  skinSource,
+} from '../constants/avatarSkins';
+import { equipAvatarSkin, loadAppData, unlockAvatarSkin } from '../services/storageService';
 
 interface AvatarCustomizerModalProps {
   visible: boolean;
+  /** Current avatar (gender + equipped skin) — used for the live preview. */
   config: AvatarConfig;
   onClose: () => void;
-  /** Commits the working config (persisted by the owner). */
-  onSave: (config: AvatarConfig) => void;
+  /** "Go earn coins" jumps to the dashboard quests or story so the child can top up. */
+  onGoEarnCoins?: () => void;
+  onGoStory?: () => void;
 }
 
+/** Crisp pixel scaling on web; ignored harmlessly on native. */
+const pixelatedStyle: ImageStyle | null =
+  Platform.OS === 'web' ? ({ imageRendering: 'pixelated' } as unknown as ImageStyle) : null;
+
 /**
- * Dress-up customizer: big live preview, five category tabs (Head / Face /
- * Top / Bottom / Shoes) and a scrollable item grid whose first slot is
- * always "None" (unequip). Selections apply to the preview instantly; Save
- * commits them, Reset restores the reference default outfit.
+ * Skin shop & equipping modal: big live preview on a pixel slot frame, then
+ * a 3-per-row grid of all nine skins. Locked skins show a dim overlay, a
+ * lock badge and their coin price; the legendary Celestial Champion gets
+ * the gold border treatment. Unlocking opens a retro pixel confirm dialog
+ * (preview + name + cost + balance) and equipping a owned skin is instant.
  */
-export function AvatarCustomizerModal({ visible, config, onClose, onSave }: AvatarCustomizerModalProps) {
+export function AvatarCustomizerModal({ visible, config, onClose, onGoEarnCoins, onGoStory }: AvatarCustomizerModalProps) {
   const theme = useAppTheme();
   const typeStyles = makeType(theme);
-  const { captionText } = usePixelStyles();
-  const [draft, setDraft] = useState<AvatarConfig>(config);
-  const [activeCategory, setActiveCategory] = useState<AvatarCategory>('head');
+  const { hudTitleText, hudLabelText, bodyText, captionText } = usePixelStyles();
+  const { notice, noticeElement } = useNotice();
 
-  // Derive-during-render: if the owner's saved config changed (e.g. the
-  // customizer was reopened after a Save), reset the draft to it.
-  const [lastSeenConfig, setLastSeenConfig] = useState(config);
-  if (config !== lastSeenConfig) {
-    setLastSeenConfig(config);
-    setDraft(config);
-  }
+  const [coinBalance, setCoinBalance] = useState(0);
+  const [unlockedIds, setUnlockedIds] = useState<string[]>(['default']);
+  const [equippedId, setEquippedId] = useState<string>(config.skinId);
+  /** Temporary try-on preview for locked outfits (never persisted unless unlocked). */
+  const [previewingSkin, setPreviewingSkin] = useState<AvatarSkin | null>(null);
+  /** Skin pending unlock confirmation in the pixel dialog. */
+  const [pendingSkin, setPendingSkin] = useState<AvatarSkin | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  const items = AVATAR_ITEMS[activeCategory];
-  const base = BASE_SPRITES[draft.variant];
+  // Refresh balance/ownership whenever the modal opens or app data changes.
+  useEffect(() => {
+    if (!visible) return;
+    void loadAppData().then((data) => {
+      setPreviewingSkin(null);
+      setPendingSkin(null);
+      setCoinBalance(data.profile.coins);
+      setUnlockedIds(data.profile.unlocked_outfits);
+      setEquippedId(data.profile.equipped_outfit);
+    });
+  }, [visible]);
 
-  const equip = (category: AvatarCategory, itemId: string) => {
-    setDraft((prev) => ({ ...prev, [category]: itemId }));
+  const gender = config.variant;
+
+  const handleClose = () => {
+    setPreviewingSkin(null);
+    setPendingSkin(null);
+    onClose();
   };
 
-  // Preview sprite height; width follows the base's aspect ratio.
-  const previewHeight = 170;
-  const previewWidth = (base.w / base.h) * previewHeight;
-  // Item thumbnails: scaled to fit the grid slot.
-  const thumbScale = 46 / 230;
-  const thumbWidth = (w: number) => Math.round(w * thumbScale);
-  const thumbHeight = (h: number) => Math.min(46, Math.round(h * thumbScale));
+  const handleSkinPress = (skin: AvatarSkin) => {
+    if (busy) return;
+    const owned = unlockedIds.includes(skin.id);
+    if (owned) {
+      setPreviewingSkin(null);
+      if (skin.id === equippedId) return;
+      setBusy(true);
+      void equipAvatarSkin(skin.id).then((result) => {
+        setBusy(false);
+        if (result.ok) setEquippedId(skin.id);
+      });
+      return;
+    }
+    // Locked outfit: switch the live preview immediately so the player can
+    // inspect the details without saving or forcing a purchase dialog.
+    setPreviewingSkin(skin);
+  };
+
+  const confirmUnlock = () => {
+    const skin = pendingSkin;
+    if (!skin || busy) return;
+    // Insufficient balance: the service returns the friendly shortfall
+    // message; show it and keep the dialog open so the requirement is clear.
+    if (skin.price > coinBalance) {
+      notice('NOT ENOUGH COINS', `Need ${skin.price - coinBalance} more coins! Complete quests to earn coins.`, 'error');
+      return;
+    }
+    setBusy(true);
+    void unlockAvatarSkin(skin.id).then((result) => {
+      setBusy(false);
+      if (result.ok) {
+        setCoinBalance(result.profile.coins);
+        setUnlockedIds(result.profile.unlocked_outfits);
+        setEquippedId(result.profile.equipped_outfit);
+        setPreviewingSkin(null);
+        notice('OUTFIT UNLOCKED!', `${skin.name} is yours — equipped and ready!`, 'success');
+      } else {
+        notice('NOT ENOUGH COINS', result.error, 'error');
+      }
+      setPendingSkin(null);
+    });
+  };
+
+  const previewSkin =
+    pendingSkin ?? previewingSkin ?? AVATAR_SKINS.find((s) => s.id === equippedId) ?? AVATAR_SKINS[0];
+  const isTryingOnLocked = previewingSkin !== null && !unlockedIds.includes(previewingSkin.id);
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={handleClose}>
       <View
         style={{
           flex: 1,
@@ -91,97 +150,69 @@ export function AvatarCustomizerModal({ visible, config, onClose, onSave }: Avat
               borderBottomColor: theme.borderSoft,
             }}
           >
-            <Text style={typeStyles.sectionTitle}>CUSTOMIZE AVATAR</Text>
-            <Text style={typeStyles.muted}>DRESS-UP</Text>
+            <Text style={typeStyles.sectionTitle}>AVATAR OUTFITS</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <PixelCoin size={14} />
+              <Text style={[typeStyles.muted, { color: theme.goldText }]}>{coinBalance}</Text>
+            </View>
           </View>
 
           <ScrollView nestedScrollEnabled contentContainerStyle={{ padding: theme.spacing.md, gap: 12 }}>
-            {/* Showcase — large live preview + quick Reset on the side */}
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.md }}>
+            {/* Live preview on a clean pixel slot frame */}
+            <View style={{ alignItems: 'center' }}>
               <View
                 style={{
-                  width: previewWidth + 24,
-                  height: previewHeight + 24,
+                  width: 150,
+                  height: 172,
                   borderRadius: 9,
                   borderWidth: 3,
-                  borderColor: theme.primary,
+                  borderColor: previewSkin.legendary ? theme.gold : theme.primary,
                   backgroundColor: theme.avatarBg,
                   alignItems: 'center',
-                  justifyContent: 'center',
+                  justifyContent: 'flex-end',
+                  paddingBottom: 6,
+                  overflow: 'hidden',
                 }}
               >
-                <AvatarSprite config={draft} height={previewHeight} />
-              </View>
-              <View style={{ flex: 1, gap: 10 }}>
-                <Text style={[captionText, { color: theme.textMuted }]}>
-                  Tap an item to try it on instantly.
-                </Text>
-                <HudButton
-                  label="Reset"
-                  variant="secondary"
-                  onPress={() => setDraft(defaultAvatarConfig(draft.variant))}
+                <Image
+                  source={skinSource(previewSkin.id, gender)}
+                  style={{ width: 140, height: 140, ...pixelatedStyle }}
+                  accessibilityLabel={previewSkin.name}
                 />
               </View>
+              <Text style={[hudLabelText, { marginTop: 8, color: theme.textHeading }]}>{previewSkin.name.toUpperCase()}</Text>
+              {isTryingOnLocked ? (
+                <Text style={[captionText, { marginTop: 2, color: theme.goldText }]}>
+                  PREVIEW ONLY · {previewSkin.price} COINS TO UNLOCK
+                </Text>
+              ) : null}
             </View>
 
-            {/* Category tabs — Head / Face / Top / Bottom / Shoes */}
-            <View style={{ flexDirection: 'row', gap: 6 }}>
-              {AVATAR_CATEGORIES.map((cat) => {
-                const active = activeCategory === cat.id;
-                const equipped = draft[cat.id] !== 'none';
+            {/* Skin grid — 3 per row */}
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {AVATAR_SKINS.map((skin) => {
+                const owned = unlockedIds.includes(skin.id);
+                const equipped = skin.id === equippedId;
+                const previewing = previewingSkin?.id === skin.id;
                 return (
-                  <Pressable
-                    key={cat.id}
-                    onPress={() => setActiveCategory(cat.id)}
-                    accessibilityRole="tab"
-                    accessibilityLabel={cat.label}
-                    accessibilityState={{ selected: active }}
-                    style={{
-                      flex: 1,
-                      alignItems: 'center',
-                      paddingVertical: 6,
-                      borderRadius: 7,
-                      borderWidth: 2,
-                      borderColor: active ? theme.primary : theme.border,
-                      backgroundColor: active ? theme.navActiveBg : theme.slot,
-                    }}
-                  >
-                    <Text style={[typeStyles.nav, { color: active ? theme.textHeading : theme.textMuted }]}>{cat.label}</Text>
-                    <Text style={{ fontSize: 9, color: equipped ? theme.goldText : theme.textMuted }}>{cat.cn}</Text>
-                  </Pressable>
+                  <SkinSlot
+                    key={skin.id}
+                    skin={skin}
+                    gender={gender}
+                    owned={owned}
+                    equipped={equipped}
+                    previewing={previewing}
+                    onPress={() => handleSkinPress(skin)}
+                    theme={theme}
+                    typeStyles={typeStyles}
+                    captionStyle={captionText}
+                  />
                 );
               })}
             </View>
-
-            {/* Item grid — 4 per row, "None" always first */}
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              {/* None slot (unequip) */}
-              <ItemSlot
-                label="None"
-                selected={draft[activeCategory] === 'none'}
-                onPress={() => equip(activeCategory, 'none')}
-                theme={theme}
-              >
-                <Text style={[typeStyles.muted, { fontSize: 10 }]}>—</Text>
-              </ItemSlot>
-              {items.map((item) => (
-                <ItemSlot
-                  key={item.id}
-                  label={item.label}
-                  selected={draft[activeCategory] === item.id}
-                  onPress={() => equip(activeCategory, item.id)}
-                  theme={theme}
-                >
-                  <Image
-                    source={item.src}
-                    style={{ width: thumbWidth(item.w), height: thumbHeight(item.h), ...pixelatedStyle }}
-                  />
-                </ItemSlot>
-              ))}
-            </View>
           </ScrollView>
 
-          {/* Footer — Back / Save */}
+          {/* Footer */}
           <View
             style={{
               flexDirection: 'row',
@@ -194,61 +225,198 @@ export function AvatarCustomizerModal({ visible, config, onClose, onSave }: Avat
             }}
           >
             <View style={{ flex: 1 }}>
-              <HudButton label="Back" variant="secondary" onPress={onClose} />
+              <HudButton label="Close" variant="secondary" onPress={handleClose} />
             </View>
-            <View style={{ flex: 1 }}>
-              <HudButton label="Save" variant="verify" onPress={() => onSave(draft)} />
-            </View>
+            {isTryingOnLocked && previewingSkin ? (
+              <View style={{ flex: 1 }}>
+                <HudButton
+                  label={
+                    previewingSkin.price > coinBalance
+                      ? `Need ${previewingSkin.price - coinBalance} more`
+                      : `Unlock (${previewingSkin.price})`
+                  }
+                  variant={previewingSkin.price > coinBalance ? 'secondary' : 'gold'}
+                  onPress={() => setPendingSkin(previewingSkin)}
+                />
+              </View>
+            ) : null}
           </View>
         </View>
       </View>
+
+      {/* Unlock confirmation when child has enough coins */}
+      <PixelConfirmModal
+        visible={pendingSkin !== null && pendingSkin.price <= coinBalance}
+        title="UNLOCK OUTFIT?"
+        message={
+          pendingSkin
+            ? `${pendingSkin.name} costs ${pendingSkin.price} coins. You have ${coinBalance}. Unlock and equip it now?`
+            : ''
+        }
+        confirmLabel="UNLOCK"
+        cancelLabel="CANCEL"
+        onConfirm={confirmUnlock}
+        onCancel={() => setPendingSkin(null)}
+      />
+
+      {/* Insufficient coins: let the child choose Dashboard (Do Quests) or Story */}
+      <Modal
+        visible={pendingSkin !== null && pendingSkin.price > coinBalance}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPendingSkin(null)}
+      >
+        <View style={{ flex: 1, backgroundColor: theme.overlayScrim, justifyContent: 'center', padding: theme.spacing.lg }}>
+          <View
+            style={{
+              backgroundColor: theme.panel,
+              borderWidth: 2,
+              borderColor: theme.border,
+              borderRadius: 10,
+              padding: theme.spacing.md,
+            }}
+          >
+            <Text style={[hudTitleText, { color: theme.textHeading, marginBottom: theme.spacing.xs }]}>
+              NEED MORE COINS
+            </Text>
+            <Text style={[bodyText, { color: theme.textPrimary, marginBottom: theme.spacing.md }]}>
+              {pendingSkin
+                ? `${pendingSkin.name} costs ${pendingSkin.price} coins — you have ${coinBalance}. Need ${pendingSkin.price - coinBalance} more coins! Choose where to earn coins:`
+                : ''}
+            </Text>
+            <HudButton
+              label="DO QUESTS (DASHBOARD)"
+              variant="verify"
+              onPress={() => {
+                setPendingSkin(null);
+                setPreviewingSkin(null);
+                onGoEarnCoins?.();
+              }}
+              style={{ marginBottom: theme.spacing.xs }}
+            />
+            <HudButton
+              label="GO TO STORY"
+              variant="primary"
+              onPress={() => {
+                setPendingSkin(null);
+                setPreviewingSkin(null);
+                onGoStory?.();
+              }}
+              style={{ marginBottom: theme.spacing.xs }}
+            />
+            <HudButton
+              label="CANCEL"
+              variant="secondary"
+              onPress={() => setPendingSkin(null)}
+            />
+          </View>
+        </View>
+      </Modal>
+      {noticeElement}
     </Modal>
   );
 }
 
-function ItemSlot({
-  label,
-  selected,
+function SkinSlot({
+  skin,
+  gender,
+  owned,
+  equipped,
+  previewing,
   onPress,
-  children,
   theme,
+  typeStyles,
+  captionStyle,
 }: {
-  label: string;
-  selected: boolean;
+  skin: AvatarSkin;
+  gender: 'boy' | 'girl';
+  owned: boolean;
+  equipped: boolean;
+  previewing: boolean;
   onPress: () => void;
-  children: React.ReactNode;
   theme: ReturnType<typeof useAppTheme>;
+  typeStyles: ReturnType<typeof makeType>;
+  captionStyle: ReturnType<typeof usePixelStyles>['captionText'];
 }) {
-  const typeStyles = makeType(theme);
+  const borderColor = equipped
+    ? theme.gold
+    : previewing
+      ? theme.primary
+      : skin.legendary
+        ? theme.enchanted
+        : owned
+          ? theme.primary
+          : theme.border;
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ selected }}
-      style={{ width: '23%' }}
+      accessibilityLabel={`${skin.name}${owned ? (equipped ? ' (equipped)' : ' (equip)') : ` (locked, ${skin.price} coins)`}`}
+      style={{ width: '31%', ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null) }}
     >
       <View
         style={{
-          height: 54,
+          height: 86,
           borderRadius: 7,
           borderWidth: 2,
-          borderColor: selected ? theme.primary : theme.border,
+          borderColor,
           backgroundColor: theme.slot,
           alignItems: 'center',
-          justifyContent: 'center',
+          justifyContent: 'flex-end',
+          paddingBottom: 4,
+          overflow: 'hidden',
         }}
       >
-        {children}
+        <Image
+          source={skinSource(skin.id, gender)}
+          style={{
+            width: 72,
+            height: 72,
+            ...pixelatedStyle,
+            opacity: owned ? 1 : 0.45,
+          }}
+        />
+        {/* Badges over the thumbnail */}
+        <View style={{ position: 'absolute', top: 3, left: 3, right: 3, flexDirection: 'row', justifyContent: 'space-between' }}>
+          {equipped ? (
+            <View style={{ backgroundColor: theme.gold, borderWidth: 1, borderColor: theme.outline, paddingHorizontal: 4, paddingVertical: 1 }}>
+              <Text style={[typeStyles.muted, { fontSize: 8, color: theme.onAccent }]}>EQUIPPED</Text>
+            </View>
+          ) : owned ? (
+            <View style={{ backgroundColor: theme.primary, borderWidth: 1, borderColor: theme.outline, paddingHorizontal: 4, paddingVertical: 1 }}>
+              <Text style={[typeStyles.muted, { fontSize: 8, color: theme.onAccent }]}>EQUIP</Text>
+            </View>
+          ) : (
+            <View style={{ backgroundColor: theme.slotSurface, borderWidth: 1, borderColor: theme.outline, paddingHorizontal: 4, paddingVertical: 1 }}>
+              <Text style={[typeStyles.muted, { fontSize: 8 }]}>🔒</Text>
+            </View>
+          )}
+          {!owned && skin.price > 0 ? (
+            <View style={{ backgroundColor: theme.gold, borderWidth: 1, borderColor: theme.outline, paddingHorizontal: 4, paddingVertical: 1, flexDirection: 'row', alignItems: 'center' }}>
+              <Text style={[typeStyles.muted, { fontSize: 8, color: theme.onAccent }]}>{skin.price}</Text>
+              <Text style={{ fontSize: 8, color: theme.onAccent, marginLeft: 2 }}>©</Text>
+            </View>
+          ) : null}
+        </View>
+        {skin.legendary ? (
+          <View style={{ position: 'absolute', bottom: 3, alignSelf: 'center', backgroundColor: theme.enchanted, borderWidth: 1, borderColor: theme.gold, paddingHorizontal: 4, paddingVertical: 1 }}>
+            <Text style={[typeStyles.muted, { fontSize: 8, color: theme.onAccent }]}>LEGENDARY</Text>
+          </View>
+        ) : null}
       </View>
       <Text
         numberOfLines={1}
         style={[
-          typeStyles.muted,
-          { fontSize: 9, textAlign: 'center', marginTop: 3, color: selected ? theme.textHeading : theme.textMuted },
+          captionStyle,
+          {
+            fontSize: 9,
+            textAlign: 'center',
+            marginTop: 3,
+            color: equipped ? theme.textHeading : owned ? theme.textPrimary : theme.textMuted,
+          },
         ]}
       >
-        {label}
+        {skin.name}
       </Text>
     </Pressable>
   );

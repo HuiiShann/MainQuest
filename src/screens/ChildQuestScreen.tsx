@@ -5,7 +5,7 @@ import { PixelConfirmModal } from '../components/PixelConfirmModal';
 import { useNotice } from '../components/PixelNoticeModal';
 import { PomodoroShieldView } from '../components/PomodoroShieldView';
 import { AvatarVariant } from '../components/StudentAvatar';
-import { AvatarConfig, defaultAvatarConfig } from '../components/avatarItems';
+import { AvatarConfig, defaultAvatarConfig } from '../constants/avatarSkins';
 import { HeroPanel } from '../components/childDashboard/HeroPanel';
 import { NextStepCard, pickNextStep } from '../components/childDashboard/NextStepCard';
 import { QuestForgeCard } from '../components/childDashboard/QuestForgeCard';
@@ -30,6 +30,7 @@ import {
   clampMinutes,
   cleanQuestTitle,
   dedupeByTitle,
+  effectiveQuestRewards,
   gameMinutesAvailableToday,
   getLevel,
   totalXpFromQuests,
@@ -41,26 +42,33 @@ export const ChildQuestScreen = function ChildQuestScreen(
     childName,
     dailyLimitMins,
     view = 'full',
-    avatarVariant = 'male',
+    avatarVariant = 'boy',
     avatarConfig,
     onNavigateToTimer,
+    initialFocusQuestId,
+    onFocusQuestHandled,
   }: {
     childName: string;
     dailyLimitMins: number;
     /** 'full' = dashboard (quests + forge); 'timer' = shield controls only. */
     view?: 'full' | 'timer';
-    /** Hero avatar shown in the dashboard HUD (owned by App). */
+    /** Hero gender shown in the dashboard HUD (owned by App). */
     avatarVariant?: AvatarVariant;
-    /** Full dress-up config — overrides avatarVariant when provided. */
+    /** Equipped skin config — overrides avatarVariant when provided. */
     avatarConfig?: AvatarConfig;
     /** "Use game time" in Next step → jump to the TIMER tab. */
     onNavigateToTimer?: () => void;
+    /** Quest id to expand and scroll to when redirected from Adventure Log. */
+    initialFocusQuestId?: string | null;
+    onFocusQuestHandled?: () => void;
   }
 ) {
   const theme = useAppTheme();
   const { notice, noticeElement } = useNotice();
   const [unlockedSeconds, setUnlockedSeconds] = useState(0);
   const [quests, setQuests] = useState<Quest[]>([]);
+  /** Bonus XP from daily check-ins (profile.xp_bonus). */
+  const [xpBonus, setXpBonus] = useState(0);
   /** Real game minutes used today (Android with Usage Access); 0 when not tracked. */
   const [usedTodayMins, setUsedTodayMins] = useState(0);
 
@@ -93,6 +101,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
   const refresh = useCallback(async () => {
     const data = await loadAppData();
     setQuests(data.quests);
+    setXpBonus(data.profile.xp_bonus ?? 0);
     setUnlockedSeconds(Math.round(data.profile.unlocked_playtime_mins * 60));
     // Only real tracked usage counts against today's limit; the web/iOS mock
     // numbers must not shrink the child's available time.
@@ -105,6 +114,17 @@ export const ChildQuestScreen = function ChildQuestScreen(
     // Stay in sync when the header bar's check-in (or another tab) changes data.
     return subscribeAppData(() => void refresh());
   }, [refresh]);
+
+  // Redirect from Adventure Log (Failed Quests) → expand that quest and scroll to Quest Log.
+  useEffect(() => {
+    if (!initialFocusQuestId || view !== 'full') return;
+    const timer = setTimeout(() => {
+      setExpandedQuestId(initialFocusQuestId);
+      scrollViewRef.current?.scrollTo({ y: questLogYRef.current, animated: true });
+      onFocusQuestHandled?.();
+    }, 100);
+    return () => clearTimeout(timer);
+  }, [initialFocusQuestId, view, onFocusQuestHandled]);
 
   // ---------------- Verification progress ticker ----------------
   // Creeps toward 90% while the AI request runs, then verifyProof sets 100%
@@ -321,12 +341,15 @@ export const ChildQuestScreen = function ChildQuestScreen(
         ai_feedback: verdict.feedback,
       });
       if (verdict.verified) {
-        await awardCoinsAndMinutes(quest.xp_coins, quest.reward_mins);
+        const reward = effectiveQuestRewards(quest);
+        await awardCoinsAndMinutes(reward.coins, reward.mins);
         clearStagedProofs(quest.id);
         await refresh();
         notice(
-          'QUEST VERIFIED!',
-          `${verdict.feedback}\n\n+${quest.xp_coins} coins, +${quest.reward_mins} game minutes unlocked!`,
+          reward.isOverdue ? 'OVERDUE QUEST CLEARED!' : 'QUEST VERIFIED!',
+          reward.isOverdue
+            ? `${verdict.feedback}\n\nOverdue catch-up (50% coins): +${reward.coins} coins unlocked!`
+            : `${verdict.feedback}\n\n+${reward.coins} coins, +${reward.mins} game minutes unlocked!`,
           'success',
         );
       } else {
@@ -376,7 +399,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
   const verifiedCount = quests.filter((q) => q.status === 'verified').length;
   // Dashboard active list: only remaining work. Verified quests move to LOGS.
   const activeQuests = quests.filter((q) => q.status !== 'verified');
-  const levelInfo = getLevel(totalXpFromQuests(quests));
+  const levelInfo = getLevel(totalXpFromQuests(quests, xpBonus));
   const bankMins = Math.floor(unlockedSeconds / 60);
   const gameMinsToday = gameMinutesAvailableToday(bankMins, dailyLimitMins, usedTodayMins);
   const stagedCounts = Object.fromEntries(Object.entries(stagedProofs).map(([id, list]) => [id, list.length]));

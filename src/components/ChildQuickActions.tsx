@@ -23,16 +23,17 @@ const BUTTON_SIZE = 52;
  */
 function MentorAvatarIcon() {
   const theme = useAppTheme();
+  const isPink = theme.name === 'pink';
   return (
     <View style={{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }}>
       {/* Hat tip */}
-      <View style={{ width: 5, height: 3, backgroundColor: theme.english.fg }} />
+      <View style={{ width: 5, height: 3, backgroundColor: isPink ? theme.primary : theme.english.fg }} />
       {/* Hat cone */}
-      <View style={{ width: 12, height: 4, backgroundColor: theme.enchanted }} />
+      <View style={{ width: 12, height: 4, backgroundColor: isPink ? '#F472B6' : theme.enchanted }} />
       {/* Gold hat band */}
       <View style={{ width: 15, height: 3, backgroundColor: theme.gold }} />
       {/* Hat brim */}
-      <View style={{ width: 22, height: 3, backgroundColor: theme.enchantedDeep }} />
+      <View style={{ width: 22, height: 3, backgroundColor: isPink ? '#DB2777' : theme.enchantedDeep }} />
       {/* Face with glowing eyes */}
       <View
         style={{
@@ -90,23 +91,36 @@ function MentorFloatingButton({ onPress }: { onPress: () => void }) {
     animateTo(hovered ? 1.1 : 1);
   };
 
+  const isPink = theme.name === 'pink';
+  const btnBg = isPink
+    ? hovered
+      ? '#F9A8D4'
+      : theme.panelInner
+    : hovered
+      ? theme.english.fg
+      : theme.enchantedDeep;
+  const btnBorder = hovered ? theme.gold : isPink ? theme.primary : theme.enchanted;
+  const shadowOffset = hovered ? 4 : 3;
   return (
     <Animated.View
       style={{
         position: 'absolute',
         // Sits clear of the bottom nav bar; the dashboard ScrollView adds
         // 120px bottom padding so quest buttons are never covered.
-        bottom: 18,
-        right: 14,
+        bottom: 16,
+        right: 16,
+        width: BUTTON_SIZE,
+        height: BUTTON_SIZE,
         transform: [{ scale }],
       }}
     >
-      {/* Circular drop shadow */}
+      {/* Circular drop shadow aligned directly behind the button */}
       <View
+        pointerEvents="none"
         style={{
           position: 'absolute',
-          top: hovered ? 5 : 4,
-          left: hovered ? 4 : 3,
+          top: shadowOffset,
+          left: shadowOffset - 1,
           width: BUTTON_SIZE,
           height: BUTTON_SIZE,
           borderRadius: BUTTON_SIZE / 2,
@@ -125,12 +139,12 @@ function MentorFloatingButton({ onPress }: { onPress: () => void }) {
           width: BUTTON_SIZE,
           height: BUTTON_SIZE,
           borderRadius: BUTTON_SIZE / 2,
-          backgroundColor: hovered ? theme.english.fg : theme.enchantedDeep,
+          backgroundColor: btnBg,
           borderWidth: 3,
-          borderColor: hovered ? theme.gold : theme.enchanted,
+          borderColor: btnBorder,
           alignItems: 'center',
           justifyContent: 'center',
-          shadowColor: hovered ? theme.gold : theme.enchanted,
+          shadowColor: btnBorder,
           shadowOffset: { width: 0, height: 0 },
           shadowOpacity: hovered ? 0.65 : 0.3,
           shadowRadius: hovered ? 10 : 4,
@@ -193,25 +207,41 @@ export function ChildQuickActions() {
           <View style={{ flex: 1 }}>
             <PixelCard icon="wizard" title="HOMEWORK MENTOR" badge="AI TUTOR" badgeColor={theme.enchanted} style={{ flex: 1, marginBottom: 0 }}>
               <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: theme.spacing.sm }}>
-                {messages.map((msg, i) => (
-                  <View
-                    key={i}
-                    style={{
-                      backgroundColor: msg.role === 'kid' ? theme.slotSurface : theme.enchantedDeep,
-                      borderWidth: 2,
-                      borderColor: theme.outline,
-                      padding: theme.spacing.sm,
-                      marginBottom: theme.spacing.sm,
-                      alignSelf: msg.role === 'kid' ? 'flex-end' : 'flex-start',
-                      maxWidth: '85%',
-                    }}
-                  >
-                    <Text style={[hudLabelText, { color: msg.role === 'kid' ? theme.goldText : theme.enchanted, marginBottom: 2 }]}>
-                      {msg.role === 'kid' ? 'YOU' : 'MENTOR'}
-                    </Text>
-                    <Text style={[bodyText, { color: theme.textPrimary }]}>{msg.text}</Text>
-                  </View>
-                ))}
+                {messages.map((msg, i) => {
+                  const isPink = theme.name === 'pink';
+                  const bubbleBg =
+                    msg.role === 'kid'
+                      ? theme.slotSurface
+                      : isPink
+                        ? '#F3E8FF'
+                        : theme.enchantedDeep;
+                  const speakerColor =
+                    msg.role === 'kid'
+                      ? theme.goldText
+                      : isPink
+                        ? '#6D28D9'
+                        : theme.enchanted;
+                  return (
+                    <View
+                      key={i}
+                      style={{
+                        backgroundColor: bubbleBg,
+                        borderWidth: 2,
+                        borderColor: msg.role === 'kid' ? theme.outline : theme.enchanted,
+                        borderRadius: 8,
+                        padding: theme.spacing.sm,
+                        marginBottom: theme.spacing.sm,
+                        alignSelf: msg.role === 'kid' ? 'flex-end' : 'flex-start',
+                        maxWidth: '85%',
+                      }}
+                    >
+                      <Text style={[hudLabelText, { color: speakerColor, marginBottom: 2 }]}>
+                        {msg.role === 'kid' ? 'YOU' : 'MENTOR'}
+                      </Text>
+                      <Text style={[bodyText, { color: theme.textPrimary }]}>{msg.text}</Text>
+                    </View>
+                  );
+                })}
                 {thinking ? (
                   <View style={{ alignSelf: 'flex-start', padding: theme.spacing.sm }}>
                     <ActivityIndicator color={theme.enchanted} />

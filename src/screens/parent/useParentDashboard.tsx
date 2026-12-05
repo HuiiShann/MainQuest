@@ -4,12 +4,15 @@ import { usePixelStyles } from '../../components/PixelCard';
 import { AppTheme } from '../../theme/pixelDarkTheme';
 import { useAppTheme } from '../../theme/ThemeContext';
 import { useNotice } from '../../components/PixelNoticeModal';
-import { ExpertArticle, Quest, Redemption, RewardRule } from '../../types/database';
-import { addRewardRule, loadAppData, syncFromSupabase } from '../../services/storageService';
+import { AvatarGender } from '../../constants/avatarSkins';
+import { getLevel, totalXpFromQuests } from '../../services/questRules';
+import { ExpertArticle, Quest, Redemption, RewardRequest, RewardRule } from '../../types/database';
+import { addRewardRule, deactivateRewardRule, loadAppData, reviewRewardRequest, syncFromSupabase, updateProfile, updateRewardRule } from '../../services/storageService';
 import { AnalyticsSummary, fetchParentAnalytics } from '../../services/analyticsService';
 import { getTodayGameLogs, getTodayGameMinutes, hasUsagePermission, isNativeMonitorAvailable } from '../../native/androidMonitor';
 
 export type AnalyticsRange = 7 | 30;
+export type ParentQuestFilter = 'all' | 'proof' | 'overdue';
 
 export const slotInputStyle = (theme: AppTheme) => ({
   backgroundColor: theme.slot,
@@ -27,11 +30,13 @@ export function useParentDashboard({
   childName = 'Little Bro',
   activeSection = 'dashboard',
   onLogOut,
+  onParentPinChange,
 }: {
   dailyLimitMins: number;
   childName?: string;
   activeSection?: ParentSection;
   onLogOut?: () => void;
+  onParentPinChange?: (pin: string) => void;
 }) {
   const theme = useAppTheme();
   const { notice, noticeElement } = useNotice();
@@ -39,8 +44,17 @@ export function useParentDashboard({
   const [quests, setQuests] = useState<Quest[]>([]);
   const [articles, setArticles] = useState<ExpertArticle[]>([]);
   const [rewards, setRewards] = useState<RewardRule[]>([]);
+  const [rewardRequests, setRewardRequests] = useState<RewardRequest[]>([]);
   const [redemptions, setRedemptions] = useState<Redemption[]>([]);
   const [coins, setCoins] = useState(0);
+  const [profileChildName, setProfileChildName] = useState(childName);
+  const [childStreak, setChildStreak] = useState(0);
+  const [childAvatarGender, setChildAvatarGender] = useState<AvatarGender>('boy');
+  const [childEquippedOutfit, setChildEquippedOutfit] = useState('default');
+  const [childXpBonus, setChildXpBonus] = useState(0);
+  const [currentPinInput, setCurrentPinInput] = useState('');
+  const [pinInput, setPinInput] = useState('');
+  const [questFilter, setQuestFilter] = useState<ParentQuestFilter>('all');
   const [gameMinutes, setGameMinutes] = useState(0);
   const [gameLogs, setGameLogs] = useState<{ app_name: string; minutes_used: number }[]>([]);
   /** Real builds only: Usage Access not yet granted -> show the setup banner. */
@@ -67,8 +81,14 @@ export function useParentDashboard({
     setQuests(data.quests);
     setArticles(data.articles);
     setRewards(data.rewards.filter((r) => r.is_active));
+    setRewardRequests(data.rewardRequests ?? []);
     setRedemptions(data.redemptions ?? []);
     setCoins(data.profile.coins);
+    if (data.profile.child_name) setProfileChildName(data.profile.child_name);
+    setChildStreak(data.profile.streak_days ?? 0);
+    setChildAvatarGender(data.profile.avatar_gender ?? 'boy');
+    setChildEquippedOutfit(data.profile.equipped_outfit ?? 'default');
+    setChildXpBonus(data.profile.xp_bonus ?? 0);
     setGameMinutes(await getTodayGameMinutes(dailyLimitMins));
     setGameLogs(await getTodayGameLogs(dailyLimitMins));
     setAnalytics(await fetchParentAnalytics(data.profile.id, 7));
@@ -165,9 +185,53 @@ export function useParentDashboard({
     notice('RULE ADDED', 'New custom reward rule is now active.', 'success');
   };
 
+  const handleRewardRequest = async (requestId: string, decision: 'approved' | 'rejected', overrideCoins?: number) => {
+    const updated = await reviewRewardRequest(requestId, decision, overrideCoins);
+    if (!updated) return;
+    await refresh();
+    if (decision === 'approved') {
+      notice('REQUEST APPROVED', `"${updated.title}" (${updated.cost_coins} coins) is now in the Reward Store.`, 'success');
+    } else {
+      notice('REQUEST REJECTED', `"${updated.title}" was declined.`, 'info');
+    }
+  };
+
+  const removeRule = async (ruleId: string, _title?: string) => {
+    setRewards((prev) => prev.filter((r) => r.id !== ruleId));
+    await deactivateRewardRule(ruleId);
+    await refresh();
+  };
+
+  const editRuleCoins = async (ruleId: string, title: string, costCoins: number) => {
+    await updateRewardRule(ruleId, { cost_coins: costCoins });
+    await refresh();
+    notice('RULE UPDATED', `"${title}" is now ${costCoins} coins.`, 'success');
+  };
+
+  const saveParentPin = async (): Promise<boolean> => {
+    const data = await loadAppData();
+    if (currentPinInput.trim() !== data.profile.parent_pin) {
+      notice('WRONG CURRENT PIN', 'Current PIN is incorrect. Please try again.', 'error');
+      return false;
+    }
+    const clean = pinInput.trim();
+    if (!/^\d{4}$/.test(clean)) {
+      notice('INVALID NEW PIN', 'Enter a new 4-digit PIN (e.g. 2580).', 'error');
+      return false;
+    }
+    await updateProfile({ parent_pin: clean });
+    onParentPinChange?.(clean);
+    setCurrentPinInput('');
+    setPinInput('');
+    notice('PIN UPDATED', 'Your 4-digit Parent PIN has been updated.', 'success');
+    return true;
+  };
+
+  const childLevel = getLevel(totalXpFromQuests(quests, childXpBonus)).level;
+
   return {
     dailyLimitMins,
-    childName,
+    childName: profileChildName,
     activeSection,
     onLogOut,
     theme,
@@ -184,10 +248,22 @@ export function useParentDashboard({
     setArticles,
     rewards,
     setRewards,
+    rewardRequests,
     redemptions,
     setRedemptions,
     coins,
     setCoins,
+    childStreak,
+    childAvatarGender,
+    childEquippedOutfit,
+    childLevel,
+    currentPinInput,
+    setCurrentPinInput,
+    pinInput,
+    setPinInput,
+    saveParentPin,
+    questFilter,
+    setQuestFilter,
     gameMinutes,
     setGameMinutes,
     gameLogs,
@@ -226,6 +302,9 @@ export function useParentDashboard({
     openQuestDetail,
     openArticleUrl,
     addRule,
+    editRuleCoins,
+    removeRule,
+    handleRewardRequest,
   };
 }
 

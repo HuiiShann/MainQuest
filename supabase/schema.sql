@@ -14,6 +14,10 @@ create table if not exists profiles (
   streak_days integer not null default 0,
   daily_game_limit_mins integer not null default 60,
   active_theme text not null default 'pixel_dark',
+  avatar_gender text not null default 'boy' check (avatar_gender in ('boy', 'girl')),
+  equipped_outfit text not null default 'default',
+  unlocked_outfits text[] not null default array['default'],
+  xp_bonus integer not null default 0,
   created_at timestamptz not null default now()
 );
 
