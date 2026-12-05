@@ -46,6 +46,14 @@ export interface GeneratedQuest {
   usedAi?: boolean;
 }
 
+export interface HomeworkBreakdownResult {
+  quests: GeneratedQuest[];
+  /** True when a homework photo was provided and AI verified it does NOT contain a homework list. */
+  invalidPhoto?: boolean;
+  /** Kid-friendly explanation when `invalidPhoto` is true. */
+  reason?: string;
+}
+
 export interface VerificationResult {
   verified: boolean;
   feedback: string;
@@ -376,11 +384,15 @@ function cleanSubtaskTitle(raw: string): string {
  * subtasks under each main quest. A single task like "math 2 pages" always
  * becomes ONE main quest with AI subtasks when online, and ONE main quest
  * with NO subtasks when offline.
+ *
+ * When a photo is attached, the AI first verifies whether the photo actually
+ * contains a homework list or schoolwork text — if it's a photo of a friend,
+ * wall, pet, or non-text nonsense, returns `{ quests: [], invalidPhoto: true }`.
  */
 export async function breakdownHomework(
   homeworkText: string,
   base64Image?: string,
-): Promise<GeneratedQuest[]> {
+): Promise<HomeworkBreakdownResult> {
   const trimmed = homeworkText.trim();
   const isSingleTypedTask =
     trimmed.length > 0 &&
@@ -391,18 +403,23 @@ export async function breakdownHomework(
       .map((s) => s.trim())
       .filter((s) => s.length > 4).length <= 1;
 
+  const photoValidationRule = base64Image
+    ? 'FIRST inspect the attached photo carefully. If the photo does NOT contain a list of homework, assignment sheet, whiteboard tasks, textbook/notebook exercises, or readable schoolwork text (for example, it is a photo of a person/friend, selfie, pet, room, wall, blank surface, or unrelated non-text object), reply ONLY with {"isHomework":false,"reason":"The photo taken does not have a list of homework.","quests":[]} and NEVER invent fake quests! Otherwise set "isHomework":true. '
+    : '';
+
   const system =
     'You are a homework quest planner for a kids study RPG. ' +
+    photoValidationRule +
     'Convert ONE homework assignment into ONE main quest with 3 to 5 very short checkpoint subtasks under it (NOT multiple separate top-level quests). ' +
     'Only output more than 1 main quest if the input clearly lists multiple distinct assignments (e.g. separate lines or different subjects like "Math worksheet pg 12, English essay draft"). ' +
     'Preserve the student\'s main task description cleanly as the quest "title" (e.g. "Math 2 pages"), classify "subject" accurately ("Math", "English", "Science", or "General"), ' +
     'and put the step-by-step checklist items in "subtasks". ' +
     'IMPORTANT: Kids dislike long sentences — keep EVERY subtask VERY SHORT: 2 to 5 simple words max (under 30 characters), action-first, no periods (e.g. "Finish page 1", "Finish page 2", "Check answers", "Write intro", "Fix spelling"). ' +
-    'Reply ONLY with JSON: {"quests":[{"title":string,"subject":string,"xp_coins":number,"reward_mins":number,"subtasks":[string]}]}. ' +
+    'Reply ONLY with JSON: {"isHomework":boolean,"reason":string,"quests":[{"title":string,"subject":string,"xp_coins":number,"reward_mins":number,"subtasks":[string]}]}. ' +
     'xp_coins between 10 and 25, reward_mins between 5 and 20.';
   const userText = trimmed
     ? `Homework to convert:\n${trimmed}`
-    : 'Homework to convert: read the attached homework photo and create one main quest per distinct assignment with checkpoint subtasks.';
+    : 'Inspect the attached photo. If it contains a homework list or schoolwork tasks, create one main quest per distinct assignment with short checkpoint subtasks. If it does NOT contain a homework list (e.g. photo of a person, random object, or no readable homework text), set isHomework to false and quests to [].';
   const userContent: ChatMessage['content'] = [{ type: 'text', text: userText }];
   if (base64Image) {
     userContent.push({
@@ -424,7 +441,23 @@ export async function breakdownHomework(
   }
 
   if (raw) {
-    const parsed = safeParse<{ quests: (GeneratedQuest & { subtasks?: unknown })[] }>(raw);
+    const parsed = safeParse<{
+      isHomework?: boolean;
+      reason?: string;
+      quests?: (GeneratedQuest & { subtasks?: unknown })[];
+    }>(raw);
+
+    // Explicitly rejected non-homework photo (friend, wall, non-text nonsense).
+    if (base64Image && parsed && (parsed.isHomework === false || (!trimmed && Array.isArray(parsed.quests) && parsed.quests.length === 0))) {
+      return {
+        quests: [],
+        invalidPhoto: true,
+        reason:
+          (typeof parsed.reason === 'string' && parsed.reason.trim()) ||
+          'The photo taken does not have a list of homework.',
+      };
+    }
+
     if (parsed?.quests?.length) {
       const normalized = parsed.quests.slice(0, 5).map((q) => {
         const title = cleanQuestTitle(String(q.title ?? ''));
@@ -459,24 +492,26 @@ export async function breakdownHomework(
         }
         const uniqueSubtasks = Array.from(new Set(collectedSubtasks)).slice(0, 6);
         const first = normalized[0];
-        return [
-          {
-            title: mainTitle,
-            subject: normalizeSubject(first?.subject ?? 'General', mainTitle),
-            xp_coins: clampCoins(first?.xp_coins ?? 15),
-            reward_mins: clampMinutes(first?.reward_mins ?? 10),
-            subtasks: uniqueSubtasks,
-            usedAi: true,
-          },
-        ];
+        return {
+          quests: [
+            {
+              title: mainTitle,
+              subject: normalizeSubject(first?.subject ?? 'General', mainTitle),
+              xp_coins: clampCoins(first?.xp_coins ?? 15),
+              reward_mins: clampMinutes(first?.reward_mins ?? 10),
+              subtasks: uniqueSubtasks,
+              usedAi: true,
+            },
+          ],
+        };
       }
 
-      return normalized.filter((q) => q.title.length > 0);
+      return { quests: normalized.filter((q) => q.title.length > 0) };
     }
   }
 
   // Offline / AI unreachable: return 1 main quest with NO subtasks.
-  return localBreakdown(homeworkText);
+  return { quests: localBreakdown(homeworkText) };
 }
 
 /**

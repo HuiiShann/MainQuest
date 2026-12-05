@@ -473,7 +473,7 @@ export function BossBattleScreen({
               <Image source={RED_CLOSE_IMG} resizeMode="contain" style={{ width: 36, height: 36 }} />
             </Pressable>
           </View>
-          <ScrollView>
+          <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
             {rt.mistakes.length === 0 ? (
               <Text style={{ fontFamily: fonts.px, fontSize: 14, color: C.pathCream }}>Perfect run — no mistakes to review! 🎉</Text>
             ) : (
@@ -494,50 +494,6 @@ export function BossBattleScreen({
                 </View>
               ))
             )}
-            {/* Side-by-side large Replay & Home photo buttons */}
-            <View
-              style={{
-                flexDirection: 'row',
-                justifyContent: 'space-evenly',
-                alignItems: 'center',
-                marginTop: 18,
-                marginBottom: 24,
-              }}
-            >
-              <Pressable
-                onPress={replay}
-                hitSlop={10}
-                accessibilityRole="button"
-                accessibilityLabel="Replay battle"
-                style={({ pressed }) => ({
-                  alignItems: 'center',
-                  opacity: pressed ? 0.78 : 1,
-                  transform: [{ scale: pressed ? 0.94 : 1 }],
-                })}
-              >
-                <Image source={REPLAY_IMG} resizeMode="contain" style={{ width: 64, height: 64 }} />
-                <Text style={{ fontFamily: fonts.px, fontSize: 13, fontWeight: '700', color: C.pathCream, marginTop: 6 }}>
-                  REPLAY
-                </Text>
-              </Pressable>
-
-              <Pressable
-                onPress={onHome}
-                hitSlop={10}
-                accessibilityRole="button"
-                accessibilityLabel="Go Home"
-                style={({ pressed }) => ({
-                  alignItems: 'center',
-                  opacity: pressed ? 0.78 : 1,
-                  transform: [{ scale: pressed ? 0.94 : 1 }],
-                })}
-              >
-                <Image source={HOME_IMG} resizeMode="contain" style={{ width: 64, height: 64 }} />
-                <Text style={{ fontFamily: fonts.px, fontSize: 13, fontWeight: '700', color: C.pathCream, marginTop: 6 }}>
-                  HOME
-                </Text>
-              </Pressable>
-            </View>
           </ScrollView>
         </View>
       </Modal>

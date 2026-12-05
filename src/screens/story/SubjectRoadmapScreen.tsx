@@ -122,6 +122,13 @@ export function SubjectRoadmapScreen({
   const [typedNotes, setTypedNotes] = useState('');
   const [photos, setPhotos] = useState<SelectedPhoto[]>([]);
   const [pdfInfo, setPdfInfo] = useState<PickedPdfInfo | null>(null);
+  const [scanNotice, setScanNotice] = useState<{
+    title: string;
+    message: string;
+    flaggedPhotos?: string[];
+    flaggedPdf?: boolean;
+    reopenSheet?: boolean;
+  } | null>(null);
 
   // Sync latest saved progress (studied scrolls / boss defeated) on mount.
   useEffect(() => {
@@ -415,6 +422,7 @@ export function SubjectRoadmapScreen({
         .filter(Boolean)
         .join('\n\n');
       const photoBase64List = photos.map((p) => p.base64);
+      const photoLabelList = photos.map((p, idx) => p.label || `Photo ${idx + 1}`);
       const outcome = await parseTextbookContent(
         map.subject,
         combinedNotes,
@@ -430,13 +438,21 @@ export function SubjectRoadmapScreen({
             }
           : undefined,
         (_pct, text) => setUpload({ visible: true, parsing: true, statusText: text }),
+        photoLabelList.length > 0 ? photoLabelList : undefined,
       );
       if (outcome.chapters.length === 0) {
         setUpload({ visible: true, parsing: false });
-        Alert.alert(
-          'NO READABLE CONTENT',
-          outcome.failureReason ?? 'Could not extract chapters from this upload.',
-        );
+        const photoList = outcome.noTextPhotos?.join(', ');
+        const msg = photoList
+          ? `No text was detected in: ${photoList}.\n\nPlease retake clear photo(s) that show readable text.`
+          : outcome.failureReason ?? 'No readable text was detected in your upload. Please retake.';
+        setScanNotice({
+          title: 'NO TEXT DETECTED',
+          message: msg,
+          flaggedPhotos: outcome.noTextPhotos,
+          flaggedPdf: outcome.noTextPdf,
+          reopenSheet: false,
+        });
         return;
       }
       await appendChapters(
@@ -454,10 +470,19 @@ export function SubjectRoadmapScreen({
       setTypedNotes('');
       setPhotos([]);
       setPdfInfo(null);
-      Alert.alert(
-        'CHAPTERS ADDED!',
-        `${outcome.chapters.length} chapter(s) added to the ${map.subject} roadmap.`,
-      );
+      if (outcome.noTextPhotos?.length) {
+        setScanNotice({
+          title: 'SOME PHOTOS HAD NO TEXT',
+          message: `${outcome.chapters.length} chapter(s) added, but no text was detected in: ${outcome.noTextPhotos.join(', ')}.\n\nTap RETAKE if you want to re-upload those photo(s).`,
+          flaggedPhotos: outcome.noTextPhotos,
+          reopenSheet: true,
+        });
+      } else {
+        Alert.alert(
+          'CHAPTERS ADDED!',
+          `${outcome.chapters.length} chapter(s) added to the ${map.subject} roadmap.`,
+        );
+      }
     } catch {
       setUpload({ visible: false, parsing: false });
       Alert.alert('FORGE FAILED', 'Could not parse the textbook content. Try again.');
@@ -924,6 +949,107 @@ export function SubjectRoadmapScreen({
                   onPress={confirmUpload}
                   color={C.goldActive}
                   disabled={upload.parsing}
+                  style={{ marginBottom: 0 }}
+                />
+              </View>
+            </View>
+          </View>
+
+          {/* In-modal themed no-text prompt (rendered inside Modal so iOS displays it on top) */}
+          {scanNotice ? (
+            <View
+              style={{
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                right: 0,
+                bottom: 0,
+                backgroundColor: 'rgba(20,10,4,0.84)',
+                justifyContent: 'center',
+                padding: 24,
+                zIndex: 50,
+              }}
+            >
+              <View style={{ backgroundColor: C.parchment, borderWidth: 4, borderColor: C.umberOutline, padding: 18 }}>
+                <Text style={{ fontFamily: fonts.px, fontSize: 16, fontWeight: '700', color: C.bossRed, textAlign: 'center', marginBottom: 8 }}>
+                  {scanNotice.title}
+                </Text>
+                <Text style={{ fontFamily: fonts.px, fontSize: 12.5, lineHeight: 18, color: C.signText, textAlign: 'center', marginBottom: 16 }}>
+                  {scanNotice.message}
+                </Text>
+                <View style={{ flexDirection: 'row', gap: 10 }}>
+                  <View style={{ flex: 1 }}>
+                    <PixelButton
+                      label="CLOSE"
+                      onPress={() => setScanNotice(null)}
+                      color={C.pathDeep}
+                      textStyle={{ color: C.signText }}
+                      style={{ marginBottom: 0 }}
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <PixelButton
+                      label="RETAKE"
+                      image={CAMERA_IMG}
+                      imageSize={15}
+                      onPress={() => {
+                        const flaggedSet = new Set(scanNotice.flaggedPhotos ?? []);
+                        const clearPdf = Boolean(scanNotice.flaggedPdf);
+                        setScanNotice(null);
+                        if (flaggedSet.size > 0) {
+                          setPhotos((prev) =>
+                            prev.filter((p, idx) => !flaggedSet.has(p.label || `Photo ${idx + 1}`)),
+                          );
+                        }
+                        if (clearPdf) setPdfInfo(null);
+                        void snapPhoto();
+                      }}
+                      color={C.goldActive}
+                      style={{ marginBottom: 0 }}
+                    />
+                  </View>
+                </View>
+              </View>
+            </View>
+          ) : null}
+        </View>
+      </Modal>
+
+      {/* Standalone themed no-text prompt when upload sheet already closed (partial success) */}
+      <Modal
+        visible={!upload.visible && scanNotice !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setScanNotice(null)}
+      >
+        <View style={{ flex: 1, backgroundColor: 'rgba(20,10,4,0.84)', justifyContent: 'center', padding: 24 }}>
+          <View style={{ backgroundColor: C.parchment, borderWidth: 4, borderColor: C.umberOutline, padding: 18 }}>
+            <Text style={{ fontFamily: fonts.px, fontSize: 16, fontWeight: '700', color: C.bossRed, textAlign: 'center', marginBottom: 8 }}>
+              {scanNotice?.title ?? 'NO TEXT DETECTED'}
+            </Text>
+            <Text style={{ fontFamily: fonts.px, fontSize: 12.5, lineHeight: 18, color: C.signText, textAlign: 'center', marginBottom: 16 }}>
+              {scanNotice?.message ?? ''}
+            </Text>
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <View style={{ flex: 1 }}>
+                <PixelButton
+                  label="OK"
+                  onPress={() => setScanNotice(null)}
+                  color={C.pathDeep}
+                  textStyle={{ color: C.signText }}
+                  style={{ marginBottom: 0 }}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <PixelButton
+                  label="RETAKE"
+                  image={CAMERA_IMG}
+                  imageSize={15}
+                  onPress={() => {
+                    setScanNotice(null);
+                    setUpload({ visible: true, parsing: false });
+                  }}
+                  color={C.goldActive}
                   style={{ marginBottom: 0 }}
                 />
               </View>

@@ -172,10 +172,30 @@ export const ChildQuestScreen = function ChildQuestScreen(
     }
     setGenerating(true);
     try {
-      const generated: GeneratedQuest[] = await breakdownHomework(
+      const breakdown = await breakdownHomework(
         homeworkInput.trim(),
         homeworkPhotoBase64 ?? undefined,
       );
+      if (breakdown.invalidPhoto) {
+        setHomeworkPhotoBase64(null);
+        notice(
+          'NO HOMEWORK LIST FOUND',
+          breakdown.reason ||
+            'The photo taken does not have a list of homework. Please snap a clear photo of your homework list.',
+          'error',
+          undefined,
+          {
+            label: 'RE-SNAP',
+            icon: 'camera',
+            color: theme.primary,
+            onPress: () => {
+              void snapHomeworkList();
+            },
+          },
+        );
+        return;
+      }
+      const generated: GeneratedQuest[] = breakdown.quests;
       const cleaned = generated
         .map((g) => {
           const title = cleanQuestTitle(g.title);

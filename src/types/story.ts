@@ -95,6 +95,10 @@ export interface GenerationJob {
   /** Chapter count produced when done (for the unlock toast). */
   chapterCount?: number;
   errorMessage?: string;
+  /** Labels of uploaded photos that contained no detectable text (e.g. ["Photo 2"]). */
+  noTextPhotos?: string[];
+  /** True when an uploaded PDF contained no detectable readable text. */
+  noTextPdf?: boolean;
 }
 
 /** Rewards granted when a boss is defeated. */

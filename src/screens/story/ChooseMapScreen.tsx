@@ -7,7 +7,7 @@
  * background job finishes, or shows a retry badge on error.
  */
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Image, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
@@ -105,8 +105,18 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
   const [jobs, setJobs] = useState<GenerationJobList>([]);
   const [sheet, setSheet] = useState<UploadSheetState>({ visible: false, mapId: null });
   const [optionsMap, setOptionsMap] = useState<SubjectMap | null>(null);
+  const [deletingMap, setDeletingMap] = useState<SubjectMap | null>(null);
   const [renamingMap, setRenamingMap] = useState<SubjectMap | null>(null);
   const [renameText, setRenameText] = useState('');
+  const [noTextNotice, setNoTextNotice] = useState<{
+    title: string;
+    message: string;
+    jobId?: string;
+    subject?: string;
+    targetMapId?: string | null;
+    isError?: boolean;
+  } | null>(null);
+  const shownNoticeJobIdsRef = useRef<Set<string>>(new Set());
   const [subjectName, setSubjectName] = useState('');
   const [typedNotes, setTypedNotes] = useState('');
   const [photos, setPhotos] = useState<SelectedPhoto[]>([]);
@@ -133,12 +143,45 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
     void Promise.resolve().then(refresh);
   }, [refresh]);
 
-  // Live job list for the downloading-app tiles; auto-refresh maps when a job finishes.
+  // Live job list for the downloading-app tiles; auto-refresh maps when a job finishes,
+  // and immediately prompt the user if any uploaded photo(s) or PDF had no readable text.
   useEffect(() => {
     return subscribeGenerationJobs((nextJobs) => {
       setJobs(nextJobs);
       if (nextJobs.some((j) => j.status === 'done')) {
         void refresh();
+      }
+      for (const job of nextJobs) {
+        if (shownNoticeJobIdsRef.current.has(job.id)) continue;
+        const hasNoTextIssue = Boolean(job.noTextPhotos?.length || job.noTextPdf);
+        if (job.status === 'error' && hasNoTextIssue) {
+          shownNoticeJobIdsRef.current.add(job.id);
+          const photoList = job.noTextPhotos?.join(', ');
+          const msg = photoList
+            ? `No text was detected in: ${photoList}.\n\nPlease retake clear photo(s) that show readable text.`
+            : job.errorMessage || 'No readable text was detected in the uploaded PDF. Please upload a clearer PDF or retake photos.';
+          setNoTextNotice({
+            title: 'NO TEXT DETECTED',
+            message: msg,
+            jobId: job.id,
+            subject: job.subject,
+            targetMapId: job.targetMapId,
+            isError: true,
+          });
+          break;
+        }
+        if (job.status === 'done' && job.noTextPhotos?.length) {
+          shownNoticeJobIdsRef.current.add(job.id);
+          setNoTextNotice({
+            title: 'SOME PHOTOS HAD NO TEXT',
+            message: `Your map was created, but no text was detected in: ${job.noTextPhotos.join(', ')}.\n\nTap RETAKE if you want to retake those photo(s).`,
+            jobId: job.id,
+            subject: job.subject,
+            targetMapId: job.targetMapId,
+            isError: false,
+          });
+          break;
+        }
       }
     });
   }, [refresh]);
@@ -244,6 +287,7 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
     const allNotes = [typedNotes.trim(), notes.trim()].filter(Boolean).join('\n\n');
     const usedPdf = pdfInfo;
     const usedPhotoBase64s = photos.map((p) => p.base64);
+    const usedPhotoLabels = photos.map((p, idx) => p.label || `Photo ${idx + 1}`);
     setSheet({ visible: false, mapId: null });
     setSubjectName('');
     setTypedNotes('');
@@ -256,6 +300,7 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
       targetMapId: sheet.mapId,
       typedNotes: allNotes,
       photoBase64s: usedPhotoBase64s.length > 0 ? usedPhotoBase64s : undefined,
+      photoLabels: usedPhotoLabels.length > 0 ? usedPhotoLabels : undefined,
       pdfUri: usedPdf?.uri,
       pdfFileName: usedPdf?.name,
       pdfSizeBytes: usedPdf?.sizeBytes,
@@ -289,30 +334,17 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
     await refresh();
   };
 
-  /** Step 1 of the double confirmation: explain what will be removed. */
+  /** Open themed parchment delete confirmation modal. */
   const requestDeleteMap = (map: SubjectMap) => {
-    const chapterCount = map.chapters.length;
-    const subCount = map.chapters.reduce((n, c) => n + c.subChapters.length, 0);
-    Alert.alert(
-      '🗑 DELETE MAP?',
-      `"${map.subject}" will be removed together with ${chapterCount} chapter(s), ${subCount} studied scroll(s), coins and progress earned inside it.`,
-      [
-        { text: 'CANCEL', style: 'cancel' },
-        { text: 'NEXT →', onPress: () => confirmDeleteMap(map) },
-      ],
-    );
+    setDeletingMap(map);
   };
 
-  /** Step 2 (final): irreversible confirmation. Deletes only after both. */
-  const confirmDeleteMap = (map: SubjectMap) => {
-    Alert.alert('⚠️ ARE YOU SURE?', 'This cannot be undone. The map and all its progress will be gone permanently.', [
-      { text: 'CANCEL', style: 'cancel' },
-      {
-        text: 'DELETE PERMANENTLY',
-        style: 'destructive',
-        onPress: () => void deleteSubjectMap(map.id).then(refresh),
-      },
-    ]);
+  const confirmDeleteMap = async () => {
+    if (!deletingMap) return;
+    const targetId = deletingMap.id;
+    setDeletingMap(null);
+    await deleteSubjectMap(targetId);
+    await refresh();
   };
 
   return (
@@ -818,6 +850,86 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
                 <PixelButton
                   label="SAVE"
                   onPress={() => void saveRenameMap()}
+                  color={C.goldActive}
+                  style={{ marginBottom: 0 }}
+                />
+              </View>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Themed parchment delete map confirmation modal */}
+      <Modal visible={deletingMap !== null} transparent animationType="fade" onRequestClose={() => setDeletingMap(null)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(20,10,4,0.82)', justifyContent: 'center', padding: 24 }}>
+          <View style={{ backgroundColor: C.parchment, borderWidth: 4, borderColor: C.umberOutline, padding: 18 }}>
+            <Text style={{ fontFamily: fonts.px, fontSize: 17, fontWeight: '700', color: C.signText, textAlign: 'center', marginBottom: 8 }}>
+              Confirm delete permanently?
+            </Text>
+            <Text style={{ fontFamily: fonts.px, fontSize: 12.5, color: C.timberDeep, textAlign: 'center', marginBottom: 16 }}>
+              {deletingMap
+                ? `"${deletingMap.subject}" and all ${deletingMap.chapters.length} chapter(s) will be removed.`
+                : ''}
+            </Text>
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <View style={{ flex: 1 }}>
+                <PixelButton
+                  label="NO"
+                  onPress={() => setDeletingMap(null)}
+                  color={C.pathDeep}
+                  textStyle={{ color: C.signText }}
+                  style={{ marginBottom: 0 }}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <PixelButton
+                  label="YES"
+                  onPress={() => void confirmDeleteMap()}
+                  color={C.bossRed}
+                  style={{ marginBottom: 0 }}
+                />
+              </View>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Themed parchment no-text photo / PDF retake prompt */}
+      <Modal visible={noTextNotice !== null} transparent animationType="fade" onRequestClose={() => setNoTextNotice(null)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(20,10,4,0.84)', justifyContent: 'center', padding: 24 }}>
+          <View style={{ backgroundColor: C.parchment, borderWidth: 4, borderColor: C.umberOutline, padding: 18 }}>
+            <Text style={{ fontFamily: fonts.px, fontSize: 16, fontWeight: '700', color: C.bossRed, textAlign: 'center', marginBottom: 8 }}>
+              {noTextNotice?.title ?? 'NO TEXT DETECTED'}
+            </Text>
+            <Text style={{ fontFamily: fonts.px, fontSize: 12.5, lineHeight: 18, color: C.signText, textAlign: 'center', marginBottom: 16 }}>
+              {noTextNotice?.message ?? ''}
+            </Text>
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <View style={{ flex: 1 }}>
+                <PixelButton
+                  label="CLOSE"
+                  onPress={() => setNoTextNotice(null)}
+                  color={C.pathDeep}
+                  textStyle={{ color: C.signText }}
+                  style={{ marginBottom: 0 }}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <PixelButton
+                  label="RETAKE"
+                  image={CAMERA_IMG}
+                  imageSize={15}
+                  onPress={() => {
+                    const current = noTextNotice;
+                    setNoTextNotice(null);
+                    if (current?.isError && current.jobId) {
+                      dismissGenerationJob(current.jobId);
+                    }
+                    if (current?.subject && !current.targetMapId) {
+                      setSubjectName(current.subject);
+                    }
+                    setSheet({ visible: true, mapId: current?.targetMapId ?? null });
+                  }}
                   color={C.goldActive}
                   style={{ marginBottom: 0 }}
                 />

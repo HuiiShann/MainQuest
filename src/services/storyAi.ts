@@ -67,6 +67,10 @@ interface ParsedChapter {
 
 export interface ParsedTextbook {
   chapters: ParsedChapter[];
+  /** False when the attached PDF or photos contain no readable textbook/study text. */
+  hasText?: boolean;
+  /** 1-based numbers of attached photos that contain NO readable text. */
+  noTextPhotos?: number[];
 }
 
 /** Result of a textbook parse — includes WHY nothing was generated when empty. */
@@ -75,6 +79,10 @@ export interface ParseOutcome {
   usedAi: boolean;
   /** Set when zero chapters were produced, explaining the cause + remedy. */
   failureReason?: string;
+  /** Labels of uploaded photos that did not contain readable text. */
+  noTextPhotos?: string[];
+  /** True when an uploaded PDF contained no detectable readable text. */
+  noTextPdf?: boolean;
 }
 
 function safeParse<T>(raw: string): T | null {
@@ -496,7 +504,8 @@ const GEMINI_PDF_SYSTEM_PROMPT =
   '8) "diagramCaption": optional 1-sentence study tip or memory trick. ' +
   '9) Do NOT generate "dots" or block arrays unless the lesson is specifically early-primary counting/addition. ' +
   '10) "quiz": 4 to 5 multiple-choice questions per chapter testing the actual PDF content, each with exactly 4 distinct options, correctIndex 0..3, and a helpful explanation. ' +
-  '11) Match the language of the textbook (e.g. English, Chinese, or Bahasa Melayu). Never invent unrelated content.';
+  '11) Match the language of the textbook (e.g. English, Chinese, or Bahasa Melayu). Never invent unrelated content. ' +
+  '12) STRICT TEXT CHECK: Inspect EVERY attached PDF page or photo carefully. If a photo contains NO readable study/textbook text (for example, a person, friend, selfie, room, wall, blank page, blurry image, or random non-text object), include its 1-based photo number in "noTextPhotos" (e.g. [2]) and NEVER invent fake notes for it. If NONE of the attached photos or PDF pages contain readable text, reply ONLY with {"hasText":false,"noTextPhotos":[1],"chapters":[]}.';
 
 /**
  * Stream a PDF (even 100 MB+ / 300+ page textbooks, up to Gemini's 2 GB / 1,000-page
@@ -687,7 +696,7 @@ async function parsePdfPartWithGemini(
   extraNotes?: string,
   useTwoPass = false,
   onProgress?: GenerationProgressCallback,
-): Promise<{ chapters: ParsedChapter[]; error?: string }> {
+): Promise<{ chapters: ParsedChapter[]; error?: string; noTextPdf?: boolean }> {
   // For full-length textbooks (Files API), discover the chapter index first, then batch 3 chapters per call.
   if (useTwoPass) {
     onProgress?.(46, 'Finding all chapters in textbook…');
@@ -838,12 +847,23 @@ async function parsePdfPartWithGemini(
   if (!text) return { chapters: [], error };
 
   const parsed = safeParse<ParsedTextbook>(text);
+  if (parsed?.hasText === false) {
+    return {
+      chapters: [],
+      noTextPdf: true,
+      error: `No readable text detected in PDF (${pdfDescription || 'uploaded PDF'}). Please upload a clearer PDF or retake photos.`,
+    };
+  }
   const valid = (parsed?.chapters ?? [])
     .map((c) => validateChapter(c))
     .filter((c): c is ParsedChapter => c !== null);
 
   if (valid.length === 0) {
-    return { chapters: [], error: 'Gemini read the PDF but returned no valid chapters.' };
+    return {
+      chapters: [],
+      noTextPdf: true,
+      error: `No readable text detected in PDF (${pdfDescription || 'uploaded PDF'}). Please upload a clearer PDF or retake photos.`,
+    };
   }
   return { chapters: valid };
 }
@@ -858,7 +878,7 @@ async function parsePdfWithGemini(
   pdfDescription?: string,
   extraNotes?: string,
   onProgress?: GenerationProgressCallback,
-): Promise<{ chapters: ParsedChapter[]; error?: string }> {
+): Promise<{ chapters: ParsedChapter[]; error?: string; noTextPdf?: boolean }> {
   // Large PDFs (or whenever base64 wasn't loaded into RAM): stream straight from disk
   // via Gemini Files API (supports up to 2 GB / 1,000 pages!).
   const shouldUseFilesApi =
@@ -1254,6 +1274,7 @@ export async function parseTextbookContent(
   chapterHints: string[] = [],
   pdfInput?: string | PdfUploadSource,
   onProgress?: GenerationProgressCallback,
+  photoLabels?: string[],
 ): Promise<ParseOutcome> {
   const fullText = typedNotes.trim();
   const sections = splitIntoChapterSections(fullText, chapterHints);
@@ -1262,6 +1283,7 @@ export async function parseTextbookContent(
     : photoInput
       ? [photoInput]
       : [];
+  const resolvedPhotoLabels = photoList.map((_, i) => photoLabels?.[i]?.trim() || `Photo ${i + 1}`);
   const pdfSource: PdfUploadSource | undefined =
     typeof pdfInput === 'string'
       ? { base64: pdfInput }
@@ -1270,6 +1292,7 @@ export async function parseTextbookContent(
   // 1) Native multimodal PDF scanning via Google Gemini (NotebookLM-style:
   //    handles small PDFs inline AND 100 MB+ / 300+ page textbooks via Files API).
   let geminiError: string | undefined;
+  let pdfHadNoText = false;
   const collectedPdfChapters: ParsedChapter[] = [];
   const hasPdfSource = Boolean(pdfSource?.uri || pdfSource?.base64);
   if (hasPdfSource && pdfSource && isGeminiConfigured()) {
@@ -1287,18 +1310,41 @@ export async function parseTextbookContent(
       collectedPdfChapters.push(...gemResult.chapters);
     } else {
       geminiError = gemResult.error;
+      pdfHadNoText = Boolean(gemResult.noTextPdf);
     }
   }
 
   // 2) Vision scanning for single OR multiple textbook photos (prefer Gemini, fallback ILMU).
   if (photoList.length > 0) {
     const photoChapters: ParsedChapter[] = [];
+    const noTextPhotoSet = new Set<string>();
+    let anyPhotoCheckedByAi = false;
+
+    const recordNoTextIndices = (
+      parsed: ParsedTextbook | null,
+      batchLabels: string[],
+      validCount: number,
+    ) => {
+      if (!parsed) return;
+      const flagged = Array.isArray(parsed.noTextPhotos)
+        ? parsed.noTextPhotos.filter(
+            (n): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= batchLabels.length,
+          )
+        : [];
+      for (const n of flagged) {
+        noTextPhotoSet.add(batchLabels[n - 1]);
+      }
+      if (parsed.hasText === false || (validCount === 0 && flagged.length === 0)) {
+        for (const lbl of batchLabels) noTextPhotoSet.add(lbl);
+      }
+    };
 
     if (isGeminiConfigured()) {
       const PHOTO_BATCH_SIZE = 6;
       const totalBatches = Math.ceil(photoList.length / PHOTO_BATCH_SIZE);
       for (let b = 0; b < totalBatches; b++) {
         const batch = photoList.slice(b * PHOTO_BATCH_SIZE, (b + 1) * PHOTO_BATCH_SIZE);
+        const batchLabels = resolvedPhotoLabels.slice(b * PHOTO_BATCH_SIZE, (b + 1) * PHOTO_BATCH_SIZE);
         const startIdx = b * PHOTO_BATCH_SIZE + 1;
         const endIdx = Math.min(photoList.length, (b + 1) * PHOTO_BATCH_SIZE);
         const pct = Math.round(15 + (b / totalBatches) * 70);
@@ -1314,11 +1360,13 @@ export async function parseTextbookContent(
         const parts: GeminiPart[] = batch.map((data) => ({
           inline_data: { mime_type: 'image/jpeg', data },
         }));
+        const labelSummary = batchLabels.map((lbl, bi) => `#${bi + 1}: ${lbl}`).join(', ');
         const promptLines = [
           `Subject: ${subject}.`,
+          `Attached photos in order (${batch.length}): ${labelSummary}.`,
           photoList.length === 1
-            ? 'Scan this textbook page photo and generate chapter study notes and a boss quiz in JSON.'
-            : `Scan ALL ${batch.length} attached textbook page photos (pages ${startIdx}–${endIdx} of ${photoList.length}) in order and generate thorough chapter study notes and boss quizzes in JSON.`,
+            ? 'FIRST check if this photo contains readable textbook/study text. If it does NOT (e.g. a person, face, wall, room, blank paper, or blurry non-text image), reply ONLY {"hasText":false,"noTextPhotos":[1],"chapters":[]}. Otherwise generate chapter study notes and a boss quiz in JSON.'
+            : `FIRST check EVERY one of the ${batch.length} attached photos for readable textbook/study text. For any photo that has NO readable text (e.g. a person, wall, blank page, or blurry non-text image), add its 1-based number (1..${batch.length}) to "noTextPhotos" and do NOT invent notes for it. If NONE contain readable text, reply {"hasText":false,"noTextPhotos":[${batch.map((_, i) => i + 1).join(',')}],"chapters":[]}.`,
           fullText && !hasPdfSource ? `Additional typed notes from student:\n${fullText.slice(0, 6000)}` : '',
           'Remember: NEVER use LaTeX like \\text{...} or $...$ in any field — use plain readable text only.',
         ].filter(Boolean);
@@ -1326,32 +1374,53 @@ export async function parseTextbookContent(
 
         const { text, error } = await geminiGenerateJson(parts, GEMINI_PDF_SYSTEM_PROMPT, 8192);
         if (text) {
+          anyPhotoCheckedByAi = true;
           const parsed = safeParse<ParsedTextbook>(text);
           const valid = (parsed?.chapters ?? [])
             .map((c) => validateChapter(c))
             .filter((c): c is ParsedChapter => c !== null);
+          recordNoTextIndices(parsed, batchLabels, valid.length);
           photoChapters.push(...valid);
         } else if (error) {
           geminiError = geminiError ?? error;
         }
       }
 
+      const uniqueNoText = Array.from(noTextPhotoSet);
       const combined = dedupeChapters([...collectedPdfChapters, ...photoChapters]);
       if (combined.length > 0) {
         onProgress?.(96, `Ready! ${combined.length} chapter(s) forged.`);
-        return { chapters: toStoryChapters(combined), usedAi: true };
+        return {
+          chapters: toStoryChapters(combined),
+          usedAi: true,
+          noTextPhotos: uniqueNoText.length > 0 ? uniqueNoText : undefined,
+          noTextPdf: pdfHadNoText || undefined,
+        };
+      }
+      if (anyPhotoCheckedByAi) {
+        const missingList = uniqueNoText.length > 0 ? uniqueNoText.join(', ') : resolvedPhotoLabels.join(', ');
+        return {
+          chapters: [],
+          usedAi: true,
+          noTextPhotos: uniqueNoText.length > 0 ? uniqueNoText : resolvedPhotoLabels,
+          noTextPdf: pdfHadNoText || undefined,
+          failureReason: `No text detected in: ${missingList}. Please retake clear photo(s) with readable textbook text.`,
+        };
       }
     }
 
     const system =
       'You convert school textbook photos into thorough, kid-friendly RPG study notes. ' +
-      'Reply ONLY JSON: {"chapters":[{"title":string,"topics":[string],' +
+      'FIRST check EVERY photo for readable textbook/study text. If a photo has NO readable text (e.g. a person, friend, room, wall, blank page, or blurry non-text image), list its 1-based number in "noTextPhotos" and NEVER invent notes for it. ' +
+      'If NONE of the photos contain readable text, reply ONLY {"hasText":false,"noTextPhotos":[1],"chapters":[]}. ' +
+      'Reply ONLY JSON: {"hasText":boolean,"noTextPhotos":[number],"chapters":[{"title":string,"topics":[string],' +
       '"subChapters":[{"title":string,"explanation":string,"keyPoints":[string],"example":string,"equation":string,"diagramCaption":string}],' +
       '"quiz":[{"prompt":string,"options":[string,string,string,string],"correctIndex":number,"explanation":string}]}]}. ' +
       'One chapter per distinct visible lesson, in the order they appear across the pages. 2-4 subChapters each, 4-5 quiz questions each. ' +
       'explanation: 4-6 clear sentences teaching the concept thoroughly. keyPoints: 3-5 concrete bullet takeaways. example: 1 worked or real-life example. ' +
       'NEVER use LaTeX or backslash commands like \\text{...} or $...$ — write plain readable text and Unicode symbols only.';
     const ilmuBatch = photoList.slice(0, 6);
+    const ilmuLabels = resolvedPhotoLabels.slice(0, 6);
     const raw = await chatCompletion(
       [
         { role: 'system', content: system },
@@ -1361,7 +1430,8 @@ export async function parseTextbookContent(
             {
               type: 'text',
               text:
-                `Subject: ${subject}. Convert ${ilmuBatch.length === 1 ? 'this textbook photo' : `these ${ilmuBatch.length} textbook photos`}.` +
+                `Subject: ${subject}. Attached photos (${ilmuBatch.length}): ${ilmuLabels.map((l, i) => `#${i + 1}: ${l}`).join(', ')}. ` +
+                'Convert readable textbook pages into notes, and list any photo number with no readable text in "noTextPhotos".' +
                 (fullText && !hasPdfSource ? `\nAdditional notes:\n${fullText.slice(0, 4000)}` : ''),
             },
             ...ilmuBatch.map((b64) => ({
@@ -1374,18 +1444,41 @@ export async function parseTextbookContent(
       3500,
     );
     if (raw) {
+      anyPhotoCheckedByAi = true;
       const parsed = safeParse<ParsedTextbook>(raw);
       const valid = (parsed?.chapters ?? [])
         .map((c) => validateChapter(c))
         .filter((c): c is ParsedChapter => c !== null);
+      recordNoTextIndices(parsed, ilmuLabels, valid.length);
+      const uniqueNoText = Array.from(noTextPhotoSet);
       const combined = dedupeChapters([...collectedPdfChapters, ...valid]);
-      if (combined.length) return { chapters: toStoryChapters(combined), usedAi: true };
+      if (combined.length) {
+        return {
+          chapters: toStoryChapters(combined),
+          usedAi: true,
+          noTextPhotos: uniqueNoText.length > 0 ? uniqueNoText : undefined,
+          noTextPdf: pdfHadNoText || undefined,
+        };
+      }
+      const missingList = uniqueNoText.length > 0 ? uniqueNoText.join(', ') : ilmuLabels.join(', ');
+      return {
+        chapters: [],
+        usedAi: true,
+        noTextPhotos: uniqueNoText.length > 0 ? uniqueNoText : ilmuLabels,
+        noTextPdf: pdfHadNoText || undefined,
+        failureReason: `No text detected in: ${missingList}. Please retake clear photo(s) with readable textbook text.`,
+      };
     }
     if (collectedPdfChapters.length > 0) {
       return { chapters: toStoryChapters(collectedPdfChapters), usedAi: true };
     }
     if (!fullText) {
-      return { chapters: toStoryChapters(offlineParsed(subject, subject).chapters), usedAi: false };
+      return {
+        chapters: [],
+        usedAi: false,
+        noTextPhotos: resolvedPhotoLabels,
+        failureReason: `Could not detect text in: ${resolvedPhotoLabels.join(', ')}. Check your connection and retake clear photo(s) of your textbook pages.`,
+      };
     }
   }
 
@@ -1452,15 +1545,18 @@ export async function parseTextbookContent(
   // Nothing readable at all: no typed notes, no readable PDF text layer, and
   // no photo (or Gemini was not configured / failed). Do NOT fabricate template
   // chapters — tell the user clearly what happened and how to fix it.
-  const reason = geminiError
-    ? `Gemini PDF scan failed (${geminiError}). Check your EXPO_PUBLIC_GEMINI_API_KEY in .env or try snapping a photo / pasting chapter notes.`
-    : hasPdfSource && !isGeminiConfigured()
-      ? 'This PDF is scanned or too large for local extraction. Add your free EXPO_PUBLIC_GEMINI_API_KEY in .env (from Google AI Studio) to scan full textbooks up to 1,000 pages, or snap a photo / paste notes.'
-      : 'No readable text was found in this PDF. Add EXPO_PUBLIC_GEMINI_API_KEY in .env for native AI PDF scanning, or snap a photo / paste chapter text.';
+  const reason = pdfHadNoText
+    ? `No text detected in PDF (${pdfDescription || 'uploaded PDF'}). Please upload a clearer PDF or retake photos of the pages.`
+    : geminiError
+      ? `Gemini PDF scan failed (${geminiError}). Check your EXPO_PUBLIC_GEMINI_API_KEY in .env or try snapping a photo / pasting chapter notes.`
+      : hasPdfSource && !isGeminiConfigured()
+        ? 'No readable text was detected in this PDF locally. Add EXPO_PUBLIC_GEMINI_API_KEY in .env for scanned PDFs, or retake clear photos of the pages.'
+        : 'No readable text was found in the uploaded file. Please retake clear photos or upload a clearer PDF.';
 
   return {
     chapters: [],
     usedAi: false,
+    noTextPdf: pdfHadNoText || hasPdfSource || undefined,
     failureReason: reason,
   };
 }
@@ -1478,6 +1574,7 @@ export async function prepareTextbookChapters(
   chapterHints: string[] = [],
   pdfInput?: string | PdfUploadSource,
   onProgress?: GenerationProgressCallback,
+  photoLabels?: string[],
 ): Promise<ParseOutcome> {
   const hasPhotos = Array.isArray(photoInput) ? photoInput.length > 0 : Boolean(photoInput);
   try {
@@ -1489,12 +1586,14 @@ export async function prepareTextbookChapters(
       chapterHints,
       pdfInput,
       onProgress,
+      photoLabels,
     );
   } catch (err) {
     if (!typedNotes.trim() && !hasPhotos) {
       return {
         chapters: [],
         usedAi: false,
+        noTextPdf: Boolean(pdfInput) || undefined,
         failureReason:
           (err instanceof Error ? `${err.message}. ` : '') +
           'Could not read this file' +

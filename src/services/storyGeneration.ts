@@ -22,6 +22,7 @@ interface JobInputs {
   typedNotes: string;
   photoBase64?: string;
   photoBase64s?: string[];
+  photoLabels?: string[];
   pdfUri?: string;
   pdfFileName?: string;
   pdfSizeBytes?: number;
@@ -137,16 +138,19 @@ export function startGenerationJob(input: JobInputs): string {
             statusText: text,
           });
         },
+        input.photoLabels,
       );
-      // Zero chapters = nothing usable was extracted (e.g. scanned PDF with
-      // no text layer). Surface the honest reason instead of a fake success.
+      // Zero chapters = nothing usable was extracted (e.g. non-text photo or
+      // unreadable PDF). Surface the honest reason + which photos had no text.
       if (parsed.chapters.length === 0) {
         clearInterval(ticker);
         updateJob(id, {
           status: 'error',
           progress: 100,
-          statusText: parsed.failureReason ?? 'No readable content found.',
-          errorMessage: parsed.failureReason ?? 'No readable content found.',
+          statusText: parsed.failureReason ?? 'No readable text found.',
+          errorMessage: parsed.failureReason ?? 'No readable text found.',
+          noTextPhotos: parsed.noTextPhotos,
+          noTextPdf: parsed.noTextPdf,
         });
         return;
       }
@@ -161,6 +165,8 @@ export function startGenerationJob(input: JobInputs): string {
         progress: 100,
         statusText: `${parsed.chapters.length} chapters ready${parsed.usedAi ? '' : ' (offline mode)'}`,
         chapterCount: parsed.chapters.length,
+        noTextPhotos: parsed.noTextPhotos,
+        noTextPdf: parsed.noTextPdf,
       });
       // Auto-dismiss the finished tile after a short victory moment.
       setTimeout(() => {
