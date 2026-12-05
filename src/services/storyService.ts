@@ -16,8 +16,9 @@ import {
   SubjectMap,
 } from '../types/story';
 import { cleanNoteText } from '../utils/cleanNoteText';
+import { demoScopedKey } from './demoMode';
 
-const STORY_KEY = 'mainquest_story_data_v1';
+export const STORY_KEY = 'mainquest_story_data_v1';
 const storyListeners = new Set<() => void>();
 
 /** Subscribe to Story data changes (e.g. when a chapter boss is defeated). */
@@ -155,7 +156,7 @@ function sanitizeStoryData(data: StoryData): StoryData {
 
 export async function loadStoryData(): Promise<StoryData> {
   try {
-    const raw = await AsyncStorage.getItem(STORY_KEY);
+    const raw = await AsyncStorage.getItem(demoScopedKey(STORY_KEY));
     if (raw) {
       const parsed = JSON.parse(raw) as StoryData;
       if (Array.isArray(parsed.maps)) return sanitizeStoryData(parsed);
@@ -164,12 +165,12 @@ export async function loadStoryData(): Promise<StoryData> {
     // corrupted — fall through to defaults
   }
   const seeded = defaultStoryData();
-  await AsyncStorage.setItem(STORY_KEY, JSON.stringify(seeded));
+  await AsyncStorage.setItem(demoScopedKey(STORY_KEY), JSON.stringify(seeded));
   return seeded;
 }
 
 async function saveStoryData(data: StoryData): Promise<void> {
-  await AsyncStorage.setItem(STORY_KEY, JSON.stringify(data));
+  await AsyncStorage.setItem(demoScopedKey(STORY_KEY), JSON.stringify(data));
   storyListeners.forEach((fn) => fn());
 }
 

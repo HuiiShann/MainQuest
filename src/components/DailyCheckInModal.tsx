@@ -7,8 +7,9 @@ import { useAppTheme } from '../theme/ThemeContext';
 import { readableInk } from '../theme/hudTheme';
 import { awardCheckInXp, awardCoinsAndMinutes, updateProfile } from '../services/storageService';
 import { LEVEL_UP_COIN_REWARD } from '../services/questRules';
+import { demoScopedKey } from '../services/demoMode';
 
-const CHECKIN_KEY_PREFIX = 'mainquest_checkin_';
+export const CHECKIN_KEY_PREFIX = 'mainquest_checkin_';
 
 /** Monthly milestone chest: check-in day threshold → coin reward. */
 interface Milestone {
@@ -36,7 +37,7 @@ export function isoDay(d: Date): string {
 
 export async function loadMonth(key: string): Promise<CheckInMonth> {
   try {
-    const raw = await AsyncStorage.getItem(CHECKIN_KEY_PREFIX + key);
+    const raw = await AsyncStorage.getItem(demoScopedKey(CHECKIN_KEY_PREFIX + key));
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<CheckInMonth>;
       return {
@@ -52,7 +53,7 @@ export async function loadMonth(key: string): Promise<CheckInMonth> {
 
 async function saveMonth(key: string, data: CheckInMonth): Promise<void> {
   try {
-    await AsyncStorage.setItem(CHECKIN_KEY_PREFIX + key, JSON.stringify(data));
+    await AsyncStorage.setItem(demoScopedKey(CHECKIN_KEY_PREFIX + key), JSON.stringify(data));
   } catch {
     // storage unavailable — check-ins just won't persist
   }
@@ -280,7 +281,9 @@ export function DailyCheckInModal({ visible, onClose, onChanged, onLevelUp }: Da
                 label={checkedToday ? 'Checked in today' : 'Check in today'}
                 onPress={() => void checkInToday()}
                 color={checkedToday ? theme.slotSurface : theme.gold}
-                textStyle={{ color: checkedToday ? theme.textMuted : theme.onAccent }}
+                // The 'gold' variant is a tinted panel with its own gold label colour;
+                // forcing onAccent here made the label vanish (dark-on-dark / white-on-white).
+                textStyle={checkedToday ? { color: theme.textMuted } : undefined}
                 disabled={checkedToday || busy}
               />
             </View>

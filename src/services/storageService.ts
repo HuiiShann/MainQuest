@@ -33,7 +33,17 @@ import {
   sanitizeEquippedSkin,
   sanitizeUnlockedSkins,
 } from '../constants/avatarSkins';
-import { CHECKIN_XP, LEVEL_UP_COIN_REWARD, getLevel, totalXpFromQuests } from './questRules';
+import { DEMO_HERO_ID, DEMO_PARENT_ID, DEMO_HERO_NAME, DEMO_PARENT_NAME, demoScopedKey, isDemoActive, setDemoActive } from './demoMode';
+import { buildDemoAppData } from './demoData';
+import { CHECKIN_XP, LEVEL_UP_COIN_REWARD, cleanQuestTitle, getLevel, totalXpFromQuests } from './questRules';
+
+/** Older/AI-generated quests may carry "[QUEST 1]"-style noise: strip it once at the data layer so every screen agrees. */
+function withCleanTitles(quests: Quest[] | undefined): Quest[] {
+  return (quests ?? []).map((q) => {
+    const title = cleanQuestTitle(q.title);
+    return title && title !== q.title ? { ...q, title } : q;
+  });
+}
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -104,7 +114,9 @@ function initSupabase(): SupabaseClient | null {
   return null;
 }
 
-const supabase = initSupabase();
+const realSupabase = initSupabase();
+/** Switched to null while the sample demo runs so nothing is ever sent to the cloud. */
+let supabase: SupabaseClient | null = realSupabase;
 
 export function isSupabaseConfigured(): boolean {
   return supabase !== null;
@@ -317,6 +329,18 @@ async function persist(data: AppData): Promise<void> {
 }
 
 let cache: AppData | null = null;
+
+/**
+ * Coin / profile mutations are read-modify-write on one shared snapshot, so two
+ * quick taps (double-tap redeem, check-in while a quest verifies) could both read
+ * the same balance and lose an update. Chain them so each sees the previous result.
+ */
+let writeChain: Promise<unknown> = Promise.resolve();
+function serializeWrites<T>(task: () => Promise<T>): Promise<T> {
+  const run = writeChain.then(task, task);
+  writeChain = run.catch(() => undefined);
+  return run;
+}
 
 /** True when the string is a valid UUID (safe to upsert into Supabase pk columns). */
 function isUuid(value: string): boolean {
@@ -743,6 +767,7 @@ export async function loadAppData(): Promise<AppData> {
       cache = {
         ...parsed,
         profile: normalizeProfileAvatarFields(parsed.profile),
+        quests: withCleanTitles(parsed.quests),
         articles: mergeCuratedArticles(parsed.articles ?? []),
         // Older snapshots predate the redemptions feature — default to [].
         redemptions: parsed.redemptions ?? [],
@@ -771,7 +796,7 @@ export async function loadAppData(): Promise<AppData> {
       if (profile) {
         cache = {
           profile: normalizeProfileAvatarFields(profile as Profile),
-          quests: (quests ?? []) as Quest[],
+          quests: withCleanTitles(quests as Quest[] | null ?? []),
           chapters: (chapters ?? []) as NpcChapter[],
           rewards: (rewards ?? []) as RewardRule[],
           articles: (articles?.length ? articles : defaultArticles()) as ExpertArticle[],
@@ -800,25 +825,31 @@ export async function loadAppData(): Promise<AppData> {
 // ---------------------------------------------------------------------------
 
 export async function updateProfile(patch: Partial<Profile>): Promise<Profile> {
+  return serializeWrites(async () => {
   const data = await loadAppData();
   data.profile = { ...data.profile, ...patch };
   await persist(data);
   return data.profile;
+  });
 }
 
 export async function awardCoinsAndMinutes(coins: number, minutes: number): Promise<Profile> {
+  return serializeWrites(async () => {
   const data = await loadAppData();
   data.profile.coins += coins;
   data.profile.unlocked_playtime_mins += minutes;
   await persist(data);
   return data.profile;
+  });
 }
 
 export async function spendCoins(coins: number): Promise<Profile> {
+  return serializeWrites(async () => {
   const data = await loadAppData();
   data.profile.coins = Math.max(0, data.profile.coins - coins);
   await persist(data);
   return data.profile;
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -836,15 +867,17 @@ export async function awardCheckInXp(): Promise<{
   levelsGained: number;
   coinsAwarded: number;
 }> {
-  const data = await loadAppData();
-  const before = getLevel(totalXpFromQuests(data.quests, data.profile.xp_bonus));
-  const after = getLevel(totalXpFromQuests(data.quests, data.profile.xp_bonus + CHECKIN_XP));
-  const levelsGained = Math.max(0, after.level - before.level);
-  const coinsAwarded = levelsGained * LEVEL_UP_COIN_REWARD;
-  data.profile.xp_bonus += CHECKIN_XP;
-  if (coinsAwarded > 0) data.profile.coins += coinsAwarded;
-  await persist(data);
-  return { profile: data.profile, levelsGained, coinsAwarded };
+  return serializeWrites(async () => {
+    const data = await loadAppData();
+    const before = getLevel(totalXpFromQuests(data.quests, data.profile.xp_bonus));
+    const after = getLevel(totalXpFromQuests(data.quests, data.profile.xp_bonus + CHECKIN_XP));
+    const levelsGained = Math.max(0, after.level - before.level);
+    const coinsAwarded = levelsGained * LEVEL_UP_COIN_REWARD;
+    data.profile.xp_bonus += CHECKIN_XP;
+    if (coinsAwarded > 0) data.profile.coins += coinsAwarded;
+    await persist(data);
+    return { profile: data.profile, levelsGained, coinsAwarded };
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -853,10 +886,12 @@ export async function awardCheckInXp(): Promise<{
 
 /** Switch hero gender — equipped skin stays valid (skins are per-gender files). */
 export async function setAvatarGender(gender: 'boy' | 'girl'): Promise<Profile> {
+  return serializeWrites(async () => {
   const data = await loadAppData();
   data.profile.avatar_gender = gender === 'girl' ? 'girl' : 'boy';
   await persist(data);
   return data.profile;
+  });
 }
 
 /**
@@ -864,6 +899,7 @@ export async function setAvatarGender(gender: 'boy' | 'girl'): Promise<Profile> 
  * still-locked ids are rejected with an error message instead of throwing.
  */
 export async function equipAvatarSkin(skinId: string): Promise<{ ok: true; profile: Profile } | { ok: false; error: string }> {
+  return serializeWrites(async () => {
   const skin = findSkin(skinId);
   if (!skin) return { ok: false, error: 'Unknown outfit.' };
   const data = await loadAppData();
@@ -873,6 +909,7 @@ export async function equipAvatarSkin(skinId: string): Promise<{ ok: true; profi
   data.profile.equipped_outfit = skin.id;
   await persist(data);
   return { ok: true, profile: data.profile };
+  });
 }
 
 /**
@@ -881,6 +918,7 @@ export async function equipAvatarSkin(skinId: string): Promise<{ ok: true; profi
  * deducts the price once — re-unlocks are free no-ops.
  */
 export async function unlockAvatarSkin(skinId: string): Promise<{ ok: true; profile: Profile } | { ok: false; error: string }> {
+  return serializeWrites(async () => {
   const skin = findSkin(skinId);
   if (!skin) return { ok: false, error: 'Unknown outfit.' };
   const data = await loadAppData();
@@ -905,6 +943,7 @@ export async function unlockAvatarSkin(skinId: string): Promise<{ ok: true; prof
   data.profile.equipped_outfit = skin.id;
   await persist(data);
   return { ok: true, profile: data.profile };
+  });
 }
 
 /**
@@ -914,6 +953,7 @@ export async function unlockAvatarSkin(skinId: string): Promise<{ ok: true; prof
  * are insufficient.
  */
 export async function redeemReward(rule: RewardRule): Promise<{ ok: true; profile: Profile } | { ok: false; error: string }> {
+  return serializeWrites(async () => {
   const data = await loadAppData();
   if (data.profile.coins < rule.cost_coins) {
     return { ok: false, error: `You need ${rule.cost_coins - data.profile.coins} more coins. Defeat more quests first!` };
@@ -935,6 +975,7 @@ export async function redeemReward(rule: RewardRule): Promise<{ ok: true; profil
   data.redemptions = [redemption, ...(data.redemptions ?? [])];
   await persist(data);
   return { ok: true, profile: data.profile };
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -1468,7 +1509,7 @@ const ACCOUNTS_REGISTRY_KEY = 'mainquest_accounts_v1';
 const ACCOUNT_IDS_KEY = 'mainquest_account_ids_v1';
 const QR_LINKS_KEY = 'mainquest_qr_links_v1';
 
-/** Send a 6-digit OTP PIN to the user's Gmail via Supabase Auth. */
+/** Send an OTP PIN to the user's Gmail via Supabase Auth. */
 export async function sendGmailOtp(email: string): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!supabase) {
     return { ok: false, error: 'Supabase is not configured. Check your .env file.' };
@@ -1488,7 +1529,7 @@ export async function sendGmailOtp(email: string): Promise<{ ok: true } | { ok: 
   return { ok: true };
 }
 
-/** Verify the 6-digit OTP PIN sent to the user's Gmail via Supabase Auth. */
+/** Verify the OTP PIN sent to the user's Gmail via Supabase Auth. */
 export async function verifyGmailOtp(
   email: string,
   token: string,
@@ -1499,7 +1540,7 @@ export async function verifyGmailOtp(
   const cleanEmail = email.trim().toLowerCase();
   const cleanToken = token.trim();
   if (!cleanToken) {
-    return { ok: false, error: 'Enter the 6-digit PIN from your Gmail.' };
+    return { ok: false, error: 'Enter the PIN from your Gmail.' };
   }
   const { error } = await supabase.auth.verifyOtp({
     email: cleanEmail,
@@ -1962,6 +2003,7 @@ interface QrLinksStore {
 }
 
 export async function getOrCreateAccountId(role: UserRole): Promise<string> {
+  if (isDemoActive()) return role === 'parent' ? DEMO_PARENT_ID : DEMO_HERO_ID;
   try {
     const raw = await AsyncStorage.getItem(ACCOUNT_IDS_KEY);
     const map = raw ? ((JSON.parse(raw) as Record<string, string>) ?? {}) : {};
@@ -2003,7 +2045,7 @@ export function parseMainQuestQr(raw: string): MainQuestQrPayload | null {
 
 async function loadQrLinksStore(): Promise<QrLinksStore> {
   try {
-    const raw = await AsyncStorage.getItem(QR_LINKS_KEY);
+    const raw = await AsyncStorage.getItem(demoScopedKey(QR_LINKS_KEY));
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<QrLinksStore>;
       return {
@@ -2061,49 +2103,18 @@ export async function pairChildAndParent(input: {
     ...existingParents.filter((p) => p.parentId !== input.parentId),
   ];
 
-  await AsyncStorage.setItem(QR_LINKS_KEY, JSON.stringify(store));
+  await AsyncStorage.setItem(demoScopedKey(QR_LINKS_KEY), JSON.stringify(store));
 }
 
 export async function getPairedChildrenForParent(parentId: string): Promise<PairedChildLink[]> {
   const store = await loadQrLinksStore();
-  const children = store.childrenByParent[parentId] ?? [];
-  if (children.length > 0) return children;
-  // Beta default: a fresh parent account (or one with every child unpaired
-  // but tan never explicitly removed) is pre-seeded with "tan" — a paired
-  // child pointing at the existing primary child AppData (quests, coins,
-  // streak, rewards). Unpairing tan sets has_unpaired_default so it stays gone.
-  const tanRemoved = await AsyncStorage.getItem(DEFAULT_CHILD_UNPAIRED_KEY);
-  if (tanRemoved === 'true') return [];
-  const defaultChild = await buildDefaultChildLink(parentId);
-  store.childrenByParent[parentId] = [defaultChild];
-  await AsyncStorage.setItem(QR_LINKS_KEY, JSON.stringify(store));
-  return [defaultChild];
-}
-
-/** AsyncStorage flag: parent explicitly unpaired "tan" — do not re-seed it. */
-const DEFAULT_CHILD_UNPAIRED_KEY = 'mainquest_has_unpaired_default_v1';
-
-/** Nickname of the beta default child, connected to the existing profile. */
-export const DEFAULT_CHILD_NICKNAME = 'tan';
-
-async function buildDefaultChildLink(parentId: string): Promise<PairedChildLink> {
-  const data = await loadAppData();
-  const level = getLevel(totalXpFromQuests(data.quests, data.profile.xp_bonus)).level;
-  return {
-    childId: data.profile.id,
-    nickname: DEFAULT_CHILD_NICKNAME,
-    level,
-    coins: data.profile.coins,
-    streakDays: data.profile.streak_days,
-    pairedAt: new Date().toISOString(),
-  };
+  return store.childrenByParent[parentId] ?? [];
 }
 
 /**
  * Remove a paired child from a parent's list (and the parent from the child's
  * side), plus the child's isolated per-child data. Returns false when the
- * child was not paired with this parent. Unpairing the default child "tan"
- * sets has_unpaired_default so it is never re-seeded automatically.
+ * child was not paired with this parent.
  */
 export async function unpairChildFromParent(parentId: string, childId: string): Promise<boolean> {
   const store = await loadQrLinksStore();
@@ -2115,15 +2126,8 @@ export async function unpairChildFromParent(parentId: string, childId: string): 
   const parents = store.parentsByChild[childId] ?? [];
   store.parentsByChild[childId] = parents.filter((p) => p.parentId !== parentId);
 
-  await AsyncStorage.setItem(QR_LINKS_KEY, JSON.stringify(store));
+  await AsyncStorage.setItem(demoScopedKey(QR_LINKS_KEY), JSON.stringify(store));
   await clearChildData(childId);
-  if (target.nickname.toLowerCase() === DEFAULT_CHILD_NICKNAME) {
-    try {
-      await AsyncStorage.setItem(DEFAULT_CHILD_UNPAIRED_KEY, 'true');
-    } catch {
-      // storage unavailable — flag simply won't persist this session
-    }
-  }
   return true;
 }
 
@@ -2499,4 +2503,53 @@ export async function resetLocalData(): Promise<AppData> {
   cache = defaultData();
   await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(cache));
   return cache;
+}
+
+// ---------------------------------------------------------------------------
+// Demo mode ("Try Demo") — sample data in an isolated, offline sandbox
+// ---------------------------------------------------------------------------
+
+/**
+ * Switch to the sample demo: cloud off, a separate hero profile slot, and a
+ * pre-paired demo parent. Real accounts are untouched; call `exitDemoSession`
+ * to go back. Story and check-in data are seeded by `demoSession.ts`.
+ */
+export async function startDemoSession(): Promise<AppData> {
+  setDemoActive(true);
+  supabase = null;
+  activeProfileId = DEMO_HERO_ID;
+  cache = null;
+  const data = buildDemoAppData(defaultArticles());
+  await AsyncStorage.setItem(storageKeyForProfile(DEMO_HERO_ID), JSON.stringify(data));
+  const now = new Date().toISOString();
+  const store: QrLinksStore = {
+    childrenByParent: {
+      [DEMO_PARENT_ID]: [
+        {
+          childId: DEMO_HERO_ID,
+          nickname: DEMO_HERO_NAME,
+          level: getLevel(totalXpFromQuests(data.quests, data.profile.xp_bonus)).level,
+          coins: data.profile.coins,
+          streakDays: data.profile.streak_days,
+          pairedAt: now,
+        },
+      ],
+    },
+    parentsByChild: {
+      [DEMO_HERO_ID]: [{ parentId: DEMO_PARENT_ID, name: DEMO_PARENT_NAME, pairedAt: now }],
+    },
+  };
+  await AsyncStorage.setItem(demoScopedKey(QR_LINKS_KEY), JSON.stringify(store));
+  cache = data;
+  notifyAppDataChanged();
+  return data;
+}
+
+/** Leave the demo and restore the real (possibly cloud-connected) session state. */
+export async function exitDemoSession(): Promise<void> {
+  setDemoActive(false);
+  supabase = realSupabase;
+  activeProfileId = null;
+  cache = null;
+  notifyAppDataChanged();
 }

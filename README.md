@@ -19,8 +19,9 @@
 
 ## Live Link
 
-- **Blank Version (For New Users):** *(To be added)*
-- **Sample Data Version (Full Demo):** *(To be added)*
+- **App link:** *(To be added)*
+- **Blank Version (For New Users):** open the app, pick **Child** or **Parent**, and sign in or sign up with a Gmail. A new account starts empty.
+- **Sample Data Version (Full Demo):** on the first screen choose **TRY DEMO → Demo Hero** or **Demo Parent**. No sign-in or PIN is needed. It opens a ready-made account with 14 days of quest history, a streak, rewards and a small story map. Use **VIEW AS PARENT / VIEW AS HERO** to switch sides, **RESET** to restore the sample data and **EXIT** to leave. Demo data is kept separate from real accounts and is never sent to the cloud.
 
 ---
 

@@ -11,6 +11,8 @@ const FULL_TAGLINE = "WHO'S PLAYING TODAY?";
 
 interface RoleSelectionScreenProps {
   onSelectRole: (role: UserRole) => void;
+  /** Open the pre-filled sample account for a role (no sign-in). Hidden when omitted. */
+  onTryDemo?: (role: UserRole) => void;
 }
 
 /**
@@ -18,7 +20,7 @@ interface RoleSelectionScreenProps {
  * glides upward into place, then the tagline types out, pauses 1.5s, and the
  * role-selection card floats in.
  */
-export function RoleSelectionScreen({ onSelectRole }: RoleSelectionScreenProps) {
+export function RoleSelectionScreen({ onSelectRole, onTryDemo }: RoleSelectionScreenProps) {
   const theme = useAppTheme();
   const { hudLabelText } = usePixelStyles();
 
@@ -125,6 +127,28 @@ export function RoleSelectionScreen({ onSelectRole }: RoleSelectionScreenProps) 
               textStyle={{ fontSize: 16 }}
             />
           </PixelCard>
+
+          {onTryDemo ? (
+            <PixelCard title="TRY DEMO" badge="NO SIGN-IN" badgeColor={theme.diamond}>
+              <PixelSlot>
+                <Text style={hudLabelText}>
+                  Explore a ready-made account with sample quests, rewards and a story map. Nothing is saved to your real account.
+                </Text>
+              </PixelSlot>
+              <PixelButton
+                icon="pixel_monster" label="Demo Hero"
+                onPress={() => onTryDemo('child')}
+                color={theme.diamond}
+                textStyle={{ fontSize: 16 }}
+              />
+              <PixelButton
+                icon="shield" label="Demo Parent"
+                onPress={() => onTryDemo('parent')}
+                color={theme.diamond}
+                textStyle={{ fontSize: 16 }}
+              />
+            </PixelCard>
+          ) : null}
 
           <Text style={[hudLabelText, { textAlign: 'center', marginTop: theme.spacing.sm, letterSpacing: 1 }]}>
             MAINQUEST · ANTI-GAMING-ADDICTION COMPANION
