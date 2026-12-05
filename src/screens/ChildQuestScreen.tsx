@@ -444,6 +444,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
           proof_image_url: proofUrl,
           ai_feedback: verdict.feedback,
           pending_proofs: undefined,
+          ...(verdict.verified ? { verified_at: new Date().toISOString() } : {}),
         });
         if (verdict.verified) {
           const reward = effectiveQuestRewards(quest);
@@ -554,6 +555,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
         proof_image_url: proofUrl,
         ai_feedback: verdict.feedback,
         pending_proofs: undefined,
+        ...(verdict.verified ? { verified_at: new Date().toISOString() } : {}),
       });
       if (verdict.verified) {
         const reward = effectiveQuestRewards(quest);

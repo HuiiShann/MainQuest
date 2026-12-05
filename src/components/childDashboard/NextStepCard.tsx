@@ -7,6 +7,7 @@ import { useAppTheme } from '../../theme/ThemeContext';
 import { makeType } from '../../theme/hudTheme';
 import { Quest } from '../../types/database';
 import { cleanQuestTitle, compareQuestPriority, effectiveQuestRewards } from '../../services/questRules';
+import { formatQuestDate } from '../../services/format';
 
 export type NextStep =
   | { kind: 'verify'; quest: Quest; photos: number }
@@ -51,24 +52,30 @@ export function NextStepCard({ step, onOpenQuest, onForge, onPlay }: Props) {
   let action: { label: string; variant: HudButtonVariant; onPress: () => void } | null = null;
 
   switch (step.kind) {
-    case 'verify':
+    case 'verify': {
+      const uploaded = formatQuestDate(step.quest.created_at);
       icon = 'camera';
       headline = `Send your proof for "${cleanQuestTitle(step.quest.title)}"`;
-      detail = `${step.photos} photo${step.photos === 1 ? '' : 's'} ready · +${step.quest.xp_coins} coins`;
+      detail = `${step.photos} photo${step.photos === 1 ? '' : 's'} ready · +${step.quest.xp_coins} coins${uploaded ? ` · ${uploaded}` : ''}`;
       action = { label: 'Open quest', variant: 'verify', onPress: () => onOpenQuest(step.quest) };
       break;
-    case 'retry':
+    }
+    case 'retry': {
+      const uploaded = formatQuestDate(step.quest.created_at);
       icon = 'cross';
       headline = `Try again: "${cleanQuestTitle(step.quest.title)}"`;
-      detail = 'Add clearer photos and submit again.';
+      detail = `Add clearer photos and submit again.${uploaded ? ` · ${uploaded}` : ''}`;
       action = { label: 'Open quest', variant: 'primary', onPress: () => onOpenQuest(step.quest) };
       break;
+    }
     case 'do': {
       const reward = effectiveQuestRewards(step.quest);
+      const uploaded = formatQuestDate(step.quest.created_at);
       icon = 'sword';
       headline = cleanQuestTitle(step.quest.title);
       detail = (
         <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
+          {uploaded ? <Text style={typeStyles.muted}>{uploaded}</Text> : null}
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
             <AnimatedPixelCoin size={14} />
             <Text style={typeStyles.coins}>+{reward.coins} coins</Text>

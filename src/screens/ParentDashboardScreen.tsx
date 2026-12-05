@@ -25,7 +25,7 @@ import { RewardsSection } from './parent/RewardsSection';
 import { GuidesSection } from './parent/GuidesSection';
 import { DailyLimitControl } from './parent/DailyLimitControl';
 import { ThemePickerSlot } from '../components/ThemePickerSlot';
-import { displayName } from '../services/format';
+import { displayName, formatQuestDate, getQuestDoneIso } from '../services/format';
 
 export type { ParentSection };
 
@@ -510,6 +510,15 @@ export function ParentDashboardScreen(props: {
                       {selectedQuest.xp_coins} coins · +{selectedQuest.reward_mins} mins
                     </Text>
                   </View>
+                  {selectedQuest.status === 'verified' ? (
+                    <Text style={[captionText, { color: theme.successText, marginTop: 4 }]}>
+                      Done {formatQuestDate(getQuestDoneIso(selectedQuest))}
+                    </Text>
+                  ) : formatQuestDate(selectedQuest.created_at) ? (
+                    <Text style={[captionText, { color: theme.textMuted, marginTop: 4 }]}>
+                      {formatQuestDate(selectedQuest.created_at)}
+                    </Text>
+                  ) : null}
                 </PixelSlot>
 
                 <PixelSlot>

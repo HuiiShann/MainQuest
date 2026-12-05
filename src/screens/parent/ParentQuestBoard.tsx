@@ -8,6 +8,7 @@ import { useAppTheme } from '../../theme/ThemeContext';
 import { makeType, readableInk } from '../../theme/hudTheme';
 import { Quest } from '../../types/database';
 import { cleanQuestTitle, isOverdue } from '../../services/questRules';
+import { formatQuestDate, getQuestDoneIso } from '../../services/format';
 import { normalizeSubject } from '../../services/ilmuAi';
 import { ParentQuestFilter } from './useParentDashboard';
 import { EmptyState } from '../../components/EmptyState';
@@ -27,7 +28,7 @@ interface Props {
 
 /** "Overdue 3 days" / "Due today" / "Due in 2 days" — no date math for the parent. */
 function dueLabel(q: Quest, now: Date = new Date()): string {
-  if (q.status === 'verified') return 'Done';
+  if (q.status === 'verified') return '';
   if (!q.due_date) return '';
   const due = new Date(q.due_date.length === 10 ? `${q.due_date}T00:00:00` : q.due_date);
   if (Number.isNaN(due.getTime())) return '';
@@ -70,7 +71,11 @@ export function ParentQuestBoard({ quests, verifiedCount: _verifiedCount, questF
   const overdueCount = inSubject.filter(overdue).length;
   const filtered = inSubject
     .filter(matchesFilter)
-    .sort((a, b) => reviewRank(a) - reviewRank(b) || (a.due_date ?? '').localeCompare(b.due_date ?? ''));
+    .sort((a, b) =>
+      questFilter === 'proof'
+        ? getQuestDoneIso(b).localeCompare(getQuestDoneIso(a))
+        : reviewRank(a) - reviewRank(b) || (a.due_date ?? '').localeCompare(b.due_date ?? ''),
+    );
   const visible = showAll ? filtered : filtered.slice(0, PREVIEW_COUNT);
   const tabCount = (s: SubjectTab) =>
     quests.filter((q) => matchesFilter(q) && (s === 'All' || subjectOf(q) === s)).length;
@@ -108,6 +113,8 @@ export function ParentQuestBoard({ quests, verifiedCount: _verifiedCount, questF
               const tone = subjectTone(subj);
               const late = overdue(q);
               const due = dueLabel(q);
+              const dateText = formatQuestDate(q.status === 'verified' ? getQuestDoneIso(q) : q.created_at);
+              const dateLabel = dateText ? (q.status === 'verified' ? `Done ${dateText}` : dateText) : q.status === 'verified' ? 'Done' : '';
               const hasProof = Boolean(q.proof_image_url);
               const statusIcon: PixelIconName = q.status === 'verified' ? 'check' : q.status === 'rejected' ? 'cross' : 'hourglass';
               return (
@@ -115,7 +122,7 @@ export function ParentQuestBoard({ quests, verifiedCount: _verifiedCount, questF
                   <Pressable
                     onPress={() => onOpenQuest(q)}
                     accessibilityRole="button"
-                    accessibilityLabel={`${cleanQuestTitle(q.title)}, ${subj}, ${q.status}${due ? `, ${due}` : ''}${hasProof ? ', has proof' : ''}`}
+                    accessibilityLabel={`${cleanQuestTitle(q.title)}, ${subj}, ${q.status}${dateLabel ? `, ${dateLabel}` : ''}${due ? `, ${due}` : ''}${hasProof ? ', has proof' : ''}`}
                     style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}
                   >
                     {/* Same row layout as the Child "Today's Quest Log" compact card. */}
@@ -126,8 +133,13 @@ export function ParentQuestBoard({ quests, verifiedCount: _verifiedCount, questF
                         </Text>
                         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 5 }}>
                           {subject === 'All' ? <Chip label={subj} tone={tone} /> : null}
+                          {dateLabel ? (
+                            <Text style={[type.muted, q.status === 'verified' ? { color: theme.successText } : null]}>
+                              {dateLabel}
+                            </Text>
+                          ) : null}
                           {due ? (
-                            <Text style={[type.muted, late ? { color: theme.danger } : q.status === 'verified' ? { color: theme.successText } : null]}>
+                            <Text style={[type.muted, late ? { color: theme.danger } : null]}>
                               {due}
                             </Text>
                           ) : null}

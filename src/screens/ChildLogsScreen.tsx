@@ -20,6 +20,7 @@ import {
 } from '../services/storageService';
 import { getClearedStoryStages, loadStoryData, subscribeStoryData } from '../services/storyService';
 import { cleanQuestTitle } from '../services/questRules';
+import { formatQuestDate, getQuestDoneIso } from '../services/format';
 import { makeType } from '../theme/hudTheme';
 import { EmptyState } from '../components/EmptyState';
 
@@ -42,9 +43,7 @@ function dayLabel(iso: string): string {
   const dayDiff = Math.round((startOfDay(now) - startOfDay(d)) / 86400000);
   if (dayDiff === 0) return 'TODAY';
   if (dayDiff === 1) return 'YESTERDAY';
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  return mm + '-' + dd;
+  return formatQuestDate(iso) || iso.slice(0, 10);
 }
 
 /**
@@ -112,10 +111,10 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: (questId?: str
     verified.reduce((sum, q) => sum + q.xp_coins, 0) +
     clearedStages.reduce((sum, c) => sum + c.rewardCoins, 0);
 
-  // Group verified quests by local day, newest first.
+  // Group verified quests by local verification day, newest done first.
   const grouped = new Map<string, Quest[]>();
-  for (const q of [...verified].sort((a, b) => (a.created_at < b.created_at ? 1 : -1))) {
-    const label = dayLabel(q.created_at);
+  for (const q of [...verified].sort((a, b) => (getQuestDoneIso(a) < getQuestDoneIso(b) ? 1 : -1))) {
+    const label = dayLabel(getQuestDoneIso(q));
     const list = grouped.get(label);
     if (list) list.push(q);
     else grouped.set(label, [q]);
@@ -167,14 +166,19 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: (questId?: str
                       {cleanQuestTitle(q.title)}
                     </Text>
                   </View>
-                  {/* Row 2: rewards + missing-photo badge if legacy offline entry */}
-                  <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 2 }}>
+                  {/* Row 2: rewards + done date + missing-photo badge if legacy offline entry */}
+                  <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 2 }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                       <PixelCoin size={11} style={{ marginRight: 4 }} />
                       <Text style={[captionText, { color: theme.goldText }]}>
                         +{q.xp_coins} coins · +{q.reward_mins} mins
                       </Text>
                     </View>
+                    {formatQuestDate(getQuestDoneIso(q)) ? (
+                      <Text style={[captionText, { color: theme.successText }]}>
+                        Done {formatQuestDate(getQuestDoneIso(q))}
+                      </Text>
+                    ) : null}
                     {!q.proof_image_url || !q.proof_image_url.trim() ? (
                       <Text style={[hudLabelText, { color: theme.danger, fontSize: 10 }]}>NO PHOTO</Text>
                     ) : null}
@@ -236,6 +240,11 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: (questId?: str
                     {q.title}
                   </Text>
                 </View>
+                {formatQuestDate(q.created_at) ? (
+                  <Text style={[captionText, { color: theme.textMuted, marginTop: 2 }]}>
+                    {formatQuestDate(q.created_at)}
+                  </Text>
+                ) : null}
                 {q.ai_feedback ? (
                   <Text style={[captionText, { color: theme.textSecondary, marginTop: 2 }]} numberOfLines={2}>
                     {q.ai_feedback}

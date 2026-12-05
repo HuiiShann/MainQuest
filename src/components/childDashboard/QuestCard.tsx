@@ -8,6 +8,7 @@ import { useAppTheme } from '../../theme/ThemeContext';
 import { makeType } from '../../theme/hudTheme';
 import { Quest } from '../../types/database';
 import { cleanQuestTitle, effectiveQuestRewards } from '../../services/questRules';
+import { formatQuestDate, getQuestDoneIso } from '../../services/format';
 
 export const QUEST_SUBJECTS = ['Math', 'English', 'Science', 'General'] as const;
 
@@ -69,6 +70,8 @@ export function QuestCard(props: Props) {
   // Pending work shows an hourglass — a check would read as "already done".
   const statusIcon = quest.status === 'rejected' ? 'cross' : quest.status === 'verified' ? 'check' : 'hourglass';
   const photoCount = `${staged.length} photo${staged.length === 1 ? '' : 's'} ready`;
+  const questDate = formatQuestDate(quest.status === 'verified' ? getQuestDoneIso(quest) : quest.created_at);
+  const questDateLabel = questDate ? (quest.status === 'verified' ? `Done ${questDate}` : questDate) : '';
 
   return (
     <PixelSlot>
@@ -92,6 +95,11 @@ export function QuestCard(props: Props) {
             </Text>
             <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 5 }}>
               {props.hideSubjectChip ? null : <Chip label={subject} tone={tone} />}
+              {questDateLabel ? (
+                <Text style={[typeStyles.muted, quest.status === 'verified' ? { color: theme.successText } : null]}>
+                  {questDateLabel}
+                </Text>
+              ) : null}
               {subtasks.length > 0 ? (
                 <Chip
                   label={`${doneSubtasks}/${subtasks.length} steps`}

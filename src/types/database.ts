@@ -45,6 +45,8 @@ export interface Quest {
   ai_feedback: string | null;
   due_date: string | null;
   created_at: string;
+  /** Timestamp when the homework quest was verified as done (local + derived from proof URL across devices). */
+  verified_at?: string | null;
   /** Optional AI-generated checkpoint subtasks under this main quest (only when online). */
   subtasks?: QuestSubtask[];
   /** Proof photos saved while offline, queued for automatic AI verification when Wi-Fi returns. */

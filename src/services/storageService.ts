@@ -238,9 +238,9 @@ function defaultData(): AppData {
   };
 }
 
-/** Strip local-only Quest fields (`subtasks`, `pending_proofs`) before upserting to Supabase. */
-function toCloudQuestRow(q: Quest): Omit<Quest, 'subtasks' | 'pending_proofs'> {
-  const { subtasks: _s, pending_proofs: _p, ...row } = q;
+/** Strip local-only Quest fields (`subtasks`, `pending_proofs`, `verified_at`) before upserting to Supabase. */
+function toCloudQuestRow(q: Quest): Omit<Quest, 'subtasks' | 'pending_proofs' | 'verified_at'> {
+  const { subtasks: _s, pending_proofs: _p, verified_at: _v, ...row } = q;
   return row;
 }
 
@@ -512,6 +512,7 @@ export async function syncFromSupabase(options?: { readOnlyCloud?: boolean }): P
           const local = localQuestById.get(cq.id);
           return {
             ...cq,
+            verified_at: cq.verified_at ?? local?.verified_at,
             subtasks: cq.subtasks ?? local?.subtasks,
             pending_proofs: cq.pending_proofs ?? local?.pending_proofs,
           };
@@ -975,7 +976,17 @@ export async function updateQuest(questId: string, patch: Partial<Quest>): Promi
   let updatedRow: Quest | null = null;
   data.quests = data.quests.map((q) => {
     if (q.id !== questId) return q;
-    updatedRow = { ...q, ...patch };
+    const verifiedAt =
+      patch.status === 'verified'
+        ? patch.verified_at ?? q.verified_at ?? new Date().toISOString()
+        : patch.verified_at !== undefined
+          ? patch.verified_at
+          : q.verified_at;
+    updatedRow = {
+      ...q,
+      ...patch,
+      ...(verifiedAt !== undefined ? { verified_at: verifiedAt } : {}),
+    };
     return updatedRow;
   });
   await markQuestsUnsynced([questId]);
@@ -1705,7 +1716,11 @@ export async function syncIsolatedChildFromSupabase(
     if (rErr) logSupabaseError('childSync:rewards', rErr);
     if (profile) {
       const p = normalizeProfileAvatarFields(profile as Profile);
-      const cloudQuests = (quests ?? []) as Quest[];
+      const localQuestById = new Map(local.quests.map((q) => [q.id, q]));
+      const cloudQuests = ((quests ?? []) as Quest[]).map((cq) => ({
+        ...cq,
+        verified_at: cq.verified_at ?? localQuestById.get(cq.id)?.verified_at,
+      }));
       const cloudRewards = (rewards ?? []) as RewardRule[];
       const synced: ChildDataRecord = {
         ...local,
