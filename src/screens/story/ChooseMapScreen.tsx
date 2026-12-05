@@ -30,6 +30,13 @@ import {
 const CHOOSE_MAP_BG = require('../../../assets/chooseMapBackground.jpeg');
 const PLUS_BUTTON_IMG = require('../../../assets/plus_button.png');
 const SETTING_ICON_IMG = require('../../../assets/settingIcon.png');
+<<<<<<< Updated upstream
+=======
+const OLD_SCRIPT_IMG = require('../../../assets/old_script.png');
+const CAMERA_IMG = require('../../../assets/camera.png');
+const TREASURE_MAP_IMG = require('../../../assets/UI_emoji/03_treasure_map.png');
+const HAMMER_IMG = require('../../../assets/UI_emoji/02_hammer.png');
+>>>>>>> Stashed changes
 const SEASONAL_CARD_BGS = [
   require('../../../assets/autumn.jpeg'),
   require('../../../assets/spring.jpeg'),
@@ -408,9 +415,12 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
       <Modal visible={sheet.visible} transparent animationType="slide">
         <View style={{ flex: 1, backgroundColor: 'rgba(20,10,4,0.9)', justifyContent: 'flex-end' }}>
           <View style={{ backgroundColor: C.parchment, borderWidth: 4, borderColor: C.umberOutline, padding: 16 }}>
-            <Text style={{ fontFamily: fonts.px, fontSize: 16, fontWeight: '700', color: C.signText, marginBottom: 10 }}>
-              {sheet.mapId ? '➕ ADD CHAPTERS TO MAP' : '🗺 NEW SUBJECT MAP'}
-            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 10 }}>
+              <Image source={TREASURE_MAP_IMG} resizeMode="contain" style={{ width: 18, height: 18, marginRight: 6 }} />
+              <Text style={{ fontFamily: fonts.px, fontSize: 16, fontWeight: '700', color: C.signText }}>
+                {sheet.mapId ? 'ADD CHAPTERS TO MAP' : 'NEW SUBJECT MAP'}
+              </Text>
+            </View>
             {!sheet.mapId ? (
               <TextInput
                 value={subjectName}
@@ -470,7 +480,9 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
               </View>
               <View style={{ flex: 2 }}>
                 <PixelButton
-                  label="⚒️ FORGE IN BACKGROUND"
+                  label="FORGE IN BACKGROUND"
+                  image={HAMMER_IMG}
+                  imageSize={14}
                   onPress={confirmUpload}
                   color={C.goldActive}
                   style={{ marginBottom: 0 }}

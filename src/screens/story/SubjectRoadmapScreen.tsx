@@ -59,6 +59,12 @@ const AVATAR_SPEED_PX = 225;
 const CHECKPOINT_RADIUS_PX = 54;
 const BACK_ARROW_IMG = require('../../../assets/back_arrow_button.png');
 const PLUS_BUTTON_IMG = require('../../../assets/plus_button.png');
+<<<<<<< Updated upstream
+=======
+const CROWN_IMG = require('../../../assets/UI_emoji/01_crown.png');
+const OLD_SCRIPT_IMG = require('../../../assets/old_script.png');
+const CAMERA_IMG = require('../../../assets/camera.png');
+>>>>>>> Stashed changes
 
 interface UploadState {
   visible: boolean;
@@ -474,7 +480,8 @@ export function SubjectRoadmapScreen({
 
                 {/* Standable woodenBoard.png signboard with smooth 2000ms darkening */}
                 <CheckpointWoodenSign
-                  label={ch.bossDefeated ? `${ch.label} 👑` : ch.label}
+                  label={ch.label}
+                  badge={ch.bossDefeated ? CROWN_IMG : undefined}
                   darken={darken}
                   minWidth={108}
                 />
