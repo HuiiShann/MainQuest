@@ -460,7 +460,11 @@ export async function reconcileChildQuestsToSupabase(): Promise<void> {
         .from('quests')
         .upsert(data.quests.map(toCloudQuestRow));
       if (upsertError) {
-        logSupabaseError('reconcile:upsert', upsertError);
+        const { error: legacyErr } = await supabase
+          .from('quests')
+          .upsert(data.quests.map(toLegacyCloudQuestRow));
+        if (legacyErr) logSupabaseError('reconcile:upsert', legacyErr);
+        else await clearUnsyncedQuestIds(data.quests.map((q) => q.id));
       } else {
         await clearUnsyncedQuestIds(data.quests.map((q) => q.id));
       }
@@ -551,7 +555,11 @@ export async function syncFromSupabase(options?: { readOnlyCloud?: boolean }): P
           return {
             ...cq,
             verified_at: cq.verified_at ?? local?.verified_at,
-            subtasks: cq.subtasks ?? local?.subtasks,
+            // Never let an empty cloud `[]` wipe non-empty local checkpoint subtasks.
+            subtasks:
+              Array.isArray(cq.subtasks) && cq.subtasks.length > 0
+                ? cq.subtasks
+                : local?.subtasks,
             pending_proofs: cq.pending_proofs ?? local?.pending_proofs,
           };
         });
@@ -953,11 +961,18 @@ export async function addQuests(quests: Omit<Quest, 'id' | 'profile_id' | 'statu
   data.quests = [...created, ...data.quests];
   await markQuestsUnsynced(created.map((q) => q.id));
   await persistLocal(data);
-  if (supabase) {
+  if (supabase && !IS_DEMO_MODE) {
     try {
       const { error } = await supabase.from('quests').upsert(created.map(toCloudQuestRow));
-      if (error) logSupabaseError('quest:insert', error);
-      else await clearUnsyncedQuestIds(created.map((q) => q.id));
+      if (error) {
+        const { error: legacyErr } = await supabase
+          .from('quests')
+          .upsert(created.map(toLegacyCloudQuestRow));
+        if (legacyErr) logSupabaseError('quest:insert', legacyErr);
+        else await clearUnsyncedQuestIds(created.map((q) => q.id));
+      } else {
+        await clearUnsyncedQuestIds(created.map((q) => q.id));
+      }
     } catch (err) {
       logSupabaseError('quest:insert', err);
     }
@@ -985,11 +1000,18 @@ export async function updateQuest(questId: string, patch: Partial<Quest>): Promi
   });
   await markQuestsUnsynced([questId]);
   await persistLocal(data);
-  if (supabase && updatedRow && isUuid(questId)) {
+  if (supabase && !IS_DEMO_MODE && updatedRow && isUuid(questId)) {
     try {
       const { error } = await supabase.from('quests').upsert(toCloudQuestRow(updatedRow));
-      if (error) logSupabaseError('quest:update', error);
-      else await clearUnsyncedQuestIds([questId]);
+      if (error) {
+        const { error: legacyErr } = await supabase
+          .from('quests')
+          .upsert(toLegacyCloudQuestRow(updatedRow));
+        if (legacyErr) logSupabaseError('quest:update', legacyErr);
+        else await clearUnsyncedQuestIds([questId]);
+      } else {
+        await clearUnsyncedQuestIds([questId]);
+      }
     } catch (err) {
       logSupabaseError('quest:update', err);
     }
