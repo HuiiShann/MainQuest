@@ -187,7 +187,7 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: (questId?: str
         {verified.length === 0 ? (
           <PixelSlot>
             <EmptyState icon="old_script" text="No completed quests yet. Your legend starts on the Dashboard." />
-            <PixelButton icon="check" label="Go to quests" onPress={() => onGoToQuests()} color={theme.enchanted} style={{ marginTop: theme.spacing.xs, marginBottom: 0 }} />
+            <PixelButton icon="sword" label="Go to quests" onPress={() => onGoToQuests()} color={theme.enchanted} style={{ marginTop: theme.spacing.xs, marginBottom: 0 }} />
           </PixelSlot>
         ) : (
           visibleGroups.map(([label, dayQuests]) => (

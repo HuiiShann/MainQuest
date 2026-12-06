@@ -12,6 +12,7 @@
  */
 
 import { useSafeInsets } from '../../components/AppSafeArea';
+import { PixelGlyph } from '../../components/story/PixelGlyph';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Image,
@@ -312,7 +313,7 @@ export function ChapterBuildingScreen({
               } else {
                 const done = (fresh ?? chapter).subChapters.filter((s) => s.studied).length;
                 setBossHint(
-                  `🔒 Boss locked! Study all ${(fresh ?? chapter).subChapters.length} scrolls first (${done} done).`,
+                  `Boss locked! Study all ${(fresh ?? chapter).subChapters.length} scrolls first (${done} done).`,
                 );
                 setTimeout(() => setBossHint(null), 4200);
               }
@@ -440,7 +441,7 @@ export function ChapterBuildingScreen({
                 ) : null}
                 {dwell?.subId === s.id ? <DwellProgress progress={dwellProgress} /> : null}
                 <CheckpointWoodenSign
-                  label={s.studied ? `${s.label} ✓` : s.label}
+                  label={s.label}
                   darken={darken}
                   minWidth={98}
                 />
@@ -501,16 +502,19 @@ export function ChapterBuildingScreen({
                   paddingVertical: 4,
                 }}
               >
-                <Text
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <PixelGlyph name={bossDefeated ? 'crown' : bossUnlocked ? 'sword' : 'lock'} size={16} style={{ marginRight: 5 }} />
+                  <Text
                   style={{
                     fontFamily: fonts.px,
-                    fontSize: 11,
+                    fontSize: 12.5,
                     fontWeight: '700',
                     color: bossDefeated ? C.signText : C.pathCream,
                   }}
                 >
-                  {bossDefeated ? 'BOSS ✓' : bossUnlocked ? '⚔️ BOSS (Quiz)' : '🔒 BOSS (Quiz)'}
+                  {bossDefeated ? 'BOSS DEFEATED' : 'BOSS (Quiz)'}
                 </Text>
+                </View>
               </View>
               {dwell?.subId === 'boss' ? (
                 <View
@@ -585,7 +589,7 @@ export function ChapterBuildingScreen({
 
         <WoodenHeaderBoard
           title={formatChapterHeading(chapter.label, chapter.title)}
-          subtitle={`📖 ${studiedCount}/${subs.length} scrolls studied${bossUnlocked ? ' · ⚔️ Boss ready!' : ''}`}
+          subtitle={`${studiedCount}/${subs.length} scrolls studied${bossUnlocked ? ' · Boss ready!' : ''}`}
           titleSize={13}
           style={{ marginHorizontal: 10 }}
         />
@@ -609,13 +613,16 @@ export function ChapterBuildingScreen({
           zIndex: 28,
         }}
       >
-        <Text style={{ fontFamily: fonts.px, fontSize: 11, color: C.pathCream }} numberOfLines={3}>
-          {bossHint ??
-            (bossUnlocked
-              ? '⚔️ Boss unlocked — walk to the bottom monster and stand 2s to fight!'
-              : '🕹 Stand on a scroll sign for 2s to study · Beat the boss at the end')}
-        </Text>
-        <Text style={{ fontFamily: fonts.px, fontSize: 9.5, color: C.parchment, marginTop: 3 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <PixelGlyph name={bossHint ? 'lock' : bossUnlocked ? 'sword' : 'controller'} size={18} style={{ marginRight: 6 }} />
+          <Text style={{ flex: 1, fontFamily: fonts.px, fontSize: 12.5, color: C.pathCream }} numberOfLines={3}>
+            {bossHint ??
+              (bossUnlocked
+                ? 'Boss unlocked — walk to the bottom monster and stand 2s to fight!'
+                : 'Stand on a scroll sign for 2s to study · Beat the boss at the end')}
+          </Text>
+        </View>
+        <Text style={{ fontFamily: fonts.px, fontSize: 11, color: C.parchment, marginTop: 3 }}>
           AI can make mistakes, check important information.
         </Text>
       </View>
@@ -730,9 +737,11 @@ export function ChapterBuildingScreen({
                       marginBottom: 14,
                     }}
                   >
-                    <Text
+                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+<PixelGlyph name="pin" size={16} style={{ marginRight: 6 }} />
+<Text
                       style={{
-                        fontFamily: 'monospace',
+                        fontFamily: fonts.px,
                         fontSize: 12,
                         fontWeight: '700',
                         color: C.timberDeep,
@@ -740,8 +749,9 @@ export function ChapterBuildingScreen({
                         marginBottom: 8,
                       }}
                     >
-                      📌 KEY POINTS
+                      KEY POINTS
                     </Text>
+</View>
                     {readingSub.keyPoints.map((point, pi) => (
                       <View
                         key={pi}
@@ -765,7 +775,7 @@ export function ChapterBuildingScreen({
                         <Text
                           style={{
                             flex: 1,
-                            fontFamily: 'monospace',
+                            fontFamily: fonts.px,
                             fontSize: 12.5,
                             lineHeight: 19,
                             color: C.signText,
@@ -789,19 +799,22 @@ export function ChapterBuildingScreen({
                       marginBottom: 14,
                     }}
                   >
-                    <Text
+                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+<PixelGlyph name="bulb" size={16} style={{ marginRight: 6 }} />
+<Text
                       style={{
-                        fontFamily: 'monospace',
-                        fontSize: 11,
+                        fontFamily: fonts.px,
+                        fontSize: 12.5,
                         fontWeight: '700',
                         color: C.timberDeep,
                         letterSpacing: 1,
                         marginBottom: 5,
                       }}
                     >
-                      💡 EXAMPLE
+                      EXAMPLE
                     </Text>
-                    <Text style={{ fontFamily: 'monospace', fontSize: 12.5, lineHeight: 19, color: C.signText }}>
+</View>
+                    <Text style={{ fontFamily: fonts.px, fontSize: 12.5, lineHeight: 19, color: C.signText }}>
                       {cleanNoteText(readingSub.example)}
                     </Text>
                   </View>
@@ -821,14 +834,20 @@ export function ChapterBuildingScreen({
                 ) : null}
 
                 {readingSub.diagram.caption ? (
-                  <Text style={{ fontFamily: fonts.px, fontSize: 12, color: C.timberDeep, textAlign: 'center', marginBottom: 8 }}>
-                    ✨ {cleanNoteText(readingSub.diagram.caption)}
-                  </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginBottom: 8 }}>
+                    <PixelGlyph name="sparkle" size={16} style={{ marginRight: 6 }} />
+                    <Text style={{ flexShrink: 1, fontFamily: fonts.px, fontSize: 12.5, color: C.timberDeep, textAlign: 'center' }}>
+                      {cleanNoteText(readingSub.diagram.caption)}
+                    </Text>
+                  </View>
                 ) : null}
 
-                <Text style={{ fontFamily: fonts.px, fontSize: 11, color: C.timberDeep, textAlign: 'center', marginTop: 6, marginBottom: 8 }}>
-                  ✅ Scroll studied! Find the next one, or fight the boss when all are done.
-                </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 6, marginBottom: 8 }}>
+                  <PixelGlyph name="check" size={16} style={{ marginRight: 6 }} />
+                  <Text style={{ flexShrink: 1, fontFamily: fonts.px, fontSize: 12, color: C.timberDeep, textAlign: 'center' }}>
+                    Scroll studied! Find the next one, or fight the boss when all are done.
+                  </Text>
+                </View>
                 <Pressable
                   onPress={closeScroll}
                   accessibilityRole="button"

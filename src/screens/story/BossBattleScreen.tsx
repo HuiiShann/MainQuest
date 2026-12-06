@@ -10,6 +10,7 @@
  */
 
 import { useSafeInsets } from '../../components/AppSafeArea';
+import { PixelGlyph } from '../../components/story/PixelGlyph';
 import React, { useCallback, useRef, useState } from 'react';
 import { Image, ImageSourcePropType, Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { FantasyMapColors as C } from '../../theme/storyMapTheme';
@@ -230,7 +231,7 @@ export function BossBattleScreen({
             <Text
               style={{
                 fontFamily: fonts.px,
-                fontSize: 11,
+                fontSize: 12.5,
                 fontWeight: '700',
                 color: C.goldActive,
                 marginTop: 2,
@@ -334,7 +335,7 @@ export function BossBattleScreen({
                       {String.fromCharCode(65 + i)}. {opt}
                     </Text>
                     {revealed && isCorrect ? (
-                      <Text style={{ fontFamily: fonts.px, fontSize: 11, color: C.mossDeep, marginTop: 4 }}>{question.explanation}</Text>
+                      <Text style={{ fontFamily: fonts.px, fontSize: 12.5, color: C.mossDeep, marginTop: 4 }}>{question.explanation}</Text>
                     ) : null}
                   </Pressable>
                 );
@@ -477,7 +478,10 @@ export function BossBattleScreen({
           </View>
           <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
             {rt.mistakes.length === 0 ? (
-              <Text style={{ fontFamily: fonts.px, fontSize: 14, color: C.pathCream }}>Perfect run — no mistakes to review! 🎉</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <PixelGlyph name="crown" size={22} style={{ marginRight: 8 }} />
+                <Text style={{ flex: 1, fontFamily: fonts.px, fontSize: 14, color: C.pathCream }}>Perfect run — no mistakes to review!</Text>
+              </View>
             ) : (
               rt.mistakes.map((m, i) => (
                 <View key={i} style={{ backgroundColor: C.parchment, borderWidth: 3, borderColor: C.umberOutline, padding: 12, marginBottom: 10 }}>
@@ -491,7 +495,7 @@ export function BossBattleScreen({
                     Correct: {m.question.options[m.question.correctIndex]}
                   </Text>
                   {m.question.explanation ? (
-                    <Text style={{ fontFamily: fonts.px, fontSize: 11, color: C.timberDeep, marginTop: 4 }}>{m.question.explanation}</Text>
+                    <Text style={{ fontFamily: fonts.px, fontSize: 12.5, color: C.timberDeep, marginTop: 4 }}>{m.question.explanation}</Text>
                   ) : null}
                 </View>
               ))

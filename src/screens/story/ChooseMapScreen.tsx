@@ -8,6 +8,7 @@
  */
 
 import { useSafeInsets } from '../../components/AppSafeArea';
+import { PixelGlyph } from '../../components/story/PixelGlyph';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
@@ -93,9 +94,9 @@ function DownloadingOverlay({ progress, statusText, failed }: { progress: number
         <View style={{ position: 'absolute', left: 24, top: 24, width: 16, height: 16, borderRadius: 8, backgroundColor: failed ? C.bossRed : C.pathCream, borderWidth: 2, borderColor: C.umberOutline }} />
       </View>
       <Text style={{ fontFamily: fonts.px, fontSize: 16, fontWeight: '700', color: failed ? C.bossRed : C.pathCream }}>
-        {failed ? '✗' : `${Math.round(progress)}%`}
+        {failed ? 'FAILED' : `${Math.round(progress)}%`}
       </Text>
-      <Text style={{ fontFamily: fonts.px, fontSize: 10, color: C.pathCream, textAlign: 'center', paddingHorizontal: 8 }} numberOfLines={4}>
+      <Text style={{ fontFamily: fonts.px, fontSize: 11.5, color: C.pathCream, textAlign: 'center', paddingHorizontal: 8 }} numberOfLines={4}>
         {statusText}
       </Text>
     </View>
@@ -423,7 +424,7 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
                     if (job.status === 'error') {
                       // Full reason + remedies, with Retry / Dismiss actions.
                       notice(
-                        '⚠️ MAP NOT CREATED',
+                        'MAP NOT CREATED',
                         job.errorMessage ?? 'Generation failed.',
                         'error',
                         () => dismissGenerationJob(job.id),
@@ -433,6 +434,8 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
                   }}
                 >
                   {job.status === 'error' ? (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
+                      <PixelGlyph name="warn" size={16} style={{ marginRight: 5 }} />
                     <Text
                       style={{
                         fontFamily: fonts.px,
@@ -443,8 +446,9 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
                       }}
                       numberOfLines={2}
                     >
-                      ⚠️ Tap for details
+                      Tap for details
                     </Text>
+                    </View>
                   ) : (
                     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
                       <AnimatedPixelHourglass size={14} style={{ marginRight: 5 }} />
@@ -504,7 +508,7 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
                         paddingHorizontal: 7,
                       }}
                     >
-                      <Text style={{ fontFamily: fonts.px, fontSize: 11, fontWeight: '700', color: C.pathCream }}>
+                      <Text style={{ fontFamily: fonts.px, fontSize: 12.5, fontWeight: '700', color: C.pathCream }}>
                         {done}/{map.chapters.length}
                       </Text>
                       <Image
@@ -704,7 +708,7 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
             {photos.length > 0 ? (
               <View style={{ marginBottom: 8 }}>
                 {photos.length > 1 ? (
-                  <Text style={{ fontFamily: fonts.px, fontSize: 11, fontWeight: '700', color: C.timberDeep, marginBottom: 4 }}>
+                  <Text style={{ fontFamily: fonts.px, fontSize: 12.5, fontWeight: '700', color: C.timberDeep, marginBottom: 4 }}>
                     {photos.length} photos selected
                   </Text>
                 ) : null}

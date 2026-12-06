@@ -73,7 +73,7 @@ export function QuickReauthScreen({
             color={accent}
           />
           <PixelButton
-            icon="question_mark"
+            icon="cross"
             label="Not me / change account"
             onPress={onSwitchAccount}
             color={theme.slotSurface}

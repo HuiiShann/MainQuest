@@ -16,6 +16,7 @@
  */
 
 import { useSafeInsets } from '../../components/AppSafeArea';
+import { PixelGlyph } from '../../components/story/PixelGlyph';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Image,
@@ -733,10 +734,13 @@ export function SubjectRoadmapScreen({
           zIndex: 28,
         }}
       >
-        <Text style={{ fontFamily: fonts.px, fontSize: 10, color: C.pathCream }} numberOfLines={2}>
-          🕹 Hold joystick to walk · Stand 2s on a Chap sign to enter · 👑 boss beaten
-        </Text>
-        <Text style={{ fontFamily: fonts.px, fontSize: 9.5, color: C.parchment, marginTop: 3 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <PixelGlyph name="controller" size={18} style={{ marginRight: 6 }} />
+          <Text style={{ flex: 1, fontFamily: fonts.px, fontSize: 12.5, color: C.pathCream }} numberOfLines={2}>
+            Hold joystick to walk · Stand 2s on a Chap sign to enter · Crown = boss beaten
+          </Text>
+        </View>
+        <Text style={{ fontFamily: fonts.px, fontSize: 11, color: C.parchment, marginTop: 3 }}>
           AI can make mistakes, check important information.
         </Text>
       </View>
@@ -750,9 +754,12 @@ export function SubjectRoadmapScreen({
       <Modal visible={upload.visible} transparent animationType="slide">
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, backgroundColor: 'rgba(20,10,4,0.9)', justifyContent: 'flex-end' }}>
           <View style={{ backgroundColor: C.parchment, borderWidth: 4, borderColor: C.umberOutline, padding: 16, paddingBottom: 16 + safe.bottom }}>
-            <Text style={{ fontFamily: fonts.px, fontSize: 16, fontWeight: '700', color: C.signText, marginBottom: 10 }}>
-              ➕ ADD CHAPTERS TO {map.subject.toUpperCase()}
-            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 10 }}>
+              <PixelGlyph name="plus" size={20} style={{ marginRight: 8 }} />
+              <Text style={{ flex: 1, fontFamily: fonts.px, fontSize: 16, fontWeight: '700', color: C.signText }}>
+                ADD CHAPTERS TO {map.subject.toUpperCase()}
+              </Text>
+            </View>
             <TextInput
               value={typedNotes}
               onChangeText={setTypedNotes}
@@ -867,7 +874,7 @@ export function SubjectRoadmapScreen({
                 }}
               >
                 <Image source={OLD_SCRIPT_IMG} resizeMode="contain" style={{ width: 16, height: 16, marginRight: 6 }} />
-                <Text style={{ flex: 1, fontFamily: fonts.px, fontSize: 11, color: C.signText }} numberOfLines={1}>
+                <Text style={{ flex: 1, fontFamily: fonts.px, fontSize: 12.5, color: C.signText }} numberOfLines={1}>
                   {pdfInfo.description}
                 </Text>
                 {!upload.parsing ? (
@@ -886,7 +893,7 @@ export function SubjectRoadmapScreen({
             {photos.length > 0 ? (
               <View style={{ marginBottom: 8 }}>
                 {photos.length > 1 ? (
-                  <Text style={{ fontFamily: fonts.px, fontSize: 11, fontWeight: '700', color: C.timberDeep, marginBottom: 4 }}>
+                  <Text style={{ fontFamily: fonts.px, fontSize: 12.5, fontWeight: '700', color: C.timberDeep, marginBottom: 4 }}>
                     {photos.length} photos selected
                   </Text>
                 ) : null}
@@ -914,7 +921,7 @@ export function SubjectRoadmapScreen({
                       ) : (
                         <Image source={PICTURE_IMG} resizeMode="contain" style={{ width: 18, height: 18, marginRight: 8 }} />
                       )}
-                      <Text style={{ flex: 1, fontFamily: fonts.px, fontSize: 11, color: C.signText }} numberOfLines={1}>
+                      <Text style={{ flex: 1, fontFamily: fonts.px, fontSize: 12.5, color: C.signText }} numberOfLines={1}>
                         {photo.label || `Photo ${idx + 1}`}
                       </Text>
                       {!upload.parsing ? (
@@ -936,7 +943,7 @@ export function SubjectRoadmapScreen({
             {upload.parsing && upload.statusText ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
                 <AnimatedPixelHourglass size={16} style={{ marginRight: 6 }} />
-                <Text style={{ flex: 1, fontFamily: fonts.px, fontSize: 11, fontWeight: '700', color: C.timberDeep }}>
+                <Text style={{ flex: 1, fontFamily: fonts.px, fontSize: 12.5, fontWeight: '700', color: C.timberDeep }}>
                   {upload.statusText}
                 </Text>
               </View>
