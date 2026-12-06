@@ -172,9 +172,10 @@ function MentorFloatingButton({ onPress }: { onPress: () => void }) {
   const [panHandlers, setPanHandlers] = useState<object>({});
   // Built in an effect so it can close over the live screen size: the button may
   // travel from its resting corner (bottom 16 / right 16) to the opposite edges only.
+  // Fixed travel range from the resting corner; the button can never leave the screen.
+  const minX = -Math.max(1, win.width - BUTTON_SIZE - 32);
+  const minY = -Math.max(1, win.height - BUTTON_SIZE - 32 - insets.top - insets.bottom - 8);
   useEffect(() => {
-    const minX = -Math.max(0, win.width - BUTTON_SIZE - 32);
-    const minY = -Math.max(0, win.height - BUTTON_SIZE - 32 - insets.top - insets.bottom - 8);
     let x = 0;
     let y = 0;
     const idX = pan.x.addListener(({ value }) => {
@@ -206,7 +207,7 @@ function MentorFloatingButton({ onPress }: { onPress: () => void }) {
       pan.x.removeListener(idX);
       pan.y.removeListener(idY);
     };
-  }, [pan, win.width, win.height, insets.top, insets.bottom]);
+  }, [pan, minX, minY]);
 
   const animateTo = (target: number) => {
     Animated.spring(scale, {
@@ -258,9 +259,15 @@ function MentorFloatingButton({ onPress }: { onPress: () => void }) {
         right: 16,
         width: BUTTON_SIZE,
         height: BUTTON_SIZE,
-        transform: [{ translateX: pan.x }, { translateY: Animated.add(pan.y, bob) }, { scale }],
+        // Drag is JS-driven and clamped to the screen; bob/scale are native-driven and live on
+        // the inner view, because one node cannot mix both drivers (that throws on drag).
+        transform: [
+          { translateX: pan.x.interpolate({ inputRange: [minX, 0], outputRange: [minX, 0], extrapolate: 'clamp' }) },
+          { translateY: pan.y.interpolate({ inputRange: [minY, 0], outputRange: [minY, 0], extrapolate: 'clamp' }) },
+        ],
       }}
     >
+      <Animated.View style={{ width: BUTTON_SIZE, height: BUTTON_SIZE, transform: [{ translateY: bob }, { scale }] }}>
       {/* Circular drop shadow aligned directly behind the button */}
       <View
         pointerEvents="none"
@@ -303,6 +310,7 @@ function MentorFloatingButton({ onPress }: { onPress: () => void }) {
           <MentorAvatarIcon />
         </View>
       </Pressable>
+      </Animated.View>
     </Animated.View>
   );
 }

@@ -23,7 +23,7 @@ module.exports = {
     android: {
       package: isDemo ? 'com.mainquest.app.demo' : 'com.mainquest.app',
       adaptiveIcon: {
-        backgroundColor: '#E6F4FE',
+        backgroundColor: '#0C1939',
         foregroundImage: './assets/icon_logo/android-icon-foreground.png',
         backgroundImage: './assets/icon_logo/android-icon-background.png',
         monochromeImage: './assets/icon_logo/android-icon-monochrome.png',
