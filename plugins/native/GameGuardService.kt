@@ -128,7 +128,7 @@ class GameGuardService : Service() {
       )
     } else null
     return NotificationCompat.Builder(this, CHANNEL_ID)
-      .setSmallIcon(applicationInfo.icon)
+      .setSmallIcon(android.R.drawable.ic_dialog_info)
       .setContentTitle("MainQuest game time guard")
       .setContentText("MainQuest is tracking game time.")
       .setOngoing(true)
@@ -238,7 +238,7 @@ class GameGuardService : Service() {
         )
       } else null
       val n = NotificationCompat.Builder(this, ALERT_CHANNEL_ID)
-        .setSmallIcon(applicationInfo.icon)
+        .setSmallIcon(android.R.drawable.ic_dialog_info)
         .setContentTitle(title)
         .setContentText(text)
         .setAutoCancel(true)
