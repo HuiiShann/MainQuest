@@ -11,6 +11,7 @@
  *   opens the Scroll Reader; studying all scrolls unlocks the Boss Battle.
  */
 
+import { useSafeInsets } from '../../components/AppSafeArea';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Image,
@@ -105,6 +106,7 @@ export function ChapterBuildingScreen({
   onBack: () => void;
   onOpenBoss: () => void;
 }) {
+  const safe = useSafeInsets();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const [subs, setSubs] = useState<StorySubChapter[]>(chapter.subChapters);
   const [bossDefeated, setBossDefeated] = useState(Boolean(chapter.bossDefeated));
@@ -632,6 +634,8 @@ export function ChapterBuildingScreen({
             alignItems: 'center',
             justifyContent: 'center',
             paddingHorizontal: 8,
+            paddingTop: safe.top,
+            paddingBottom: safe.bottom,
           }}
         >
           {readingSub ? (

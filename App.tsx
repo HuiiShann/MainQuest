@@ -370,6 +370,9 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
       });
     const publish = async () => {
       if (!isNativeMonitorAvailable() || !(await hasUsagePermission())) return;
+      // With the background Game Guard running it is the only uploader: two writers
+      // with slightly different numbers made the guardian's total go stale.
+      if (isGameGuardAvailable()) return;
       const [totalMinutes, logs] = await Promise.all([
         getTodayGameMinutes(dailyLimitMins),
         getTodayGameLogs(dailyLimitMins),

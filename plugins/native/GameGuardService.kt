@@ -49,7 +49,7 @@ class GameGuardService : Service() {
     const val KEY_CLOUD_KEY = "cloud_key"
     const val KEY_CLOUD_PROFILE = "cloud_profile"
     private const val UPLOAD_EVERY_MS = 60_000L
-    private const val UPLOAD_FORCE_MS = 5 * 60_000L
+    private const val UPLOAD_FORCE_MS = 2 * 60_000L
     private const val POLICY_PULL_MS = 30_000L
     private const val POLL_MS = 2000L
     private const val RELAUNCH_COOLDOWN_MS = 3000L

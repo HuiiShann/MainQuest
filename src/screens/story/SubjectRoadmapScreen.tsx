@@ -15,6 +15,7 @@
  *   and pasted chapter notes without producing empty or duplicate chapters.
  */
 
+import { useSafeInsets } from '../../components/AppSafeArea';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Image,
@@ -114,6 +115,7 @@ export function SubjectRoadmapScreen({
   onBack: () => void;
   onEnterChapter: (chapter: StoryChapter) => void;
 }) {
+  const safe = useSafeInsets();
   const { notice, noticeElement } = useNotice();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const [chapters, setChapters] = useState<StoryChapter[]>(() =>
@@ -747,7 +749,7 @@ export function SubjectRoadmapScreen({
       {/* Upload-append modal */}
       <Modal visible={upload.visible} transparent animationType="slide">
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, backgroundColor: 'rgba(20,10,4,0.9)', justifyContent: 'flex-end' }}>
-          <View style={{ backgroundColor: C.parchment, borderWidth: 4, borderColor: C.umberOutline, padding: 16 }}>
+          <View style={{ backgroundColor: C.parchment, borderWidth: 4, borderColor: C.umberOutline, padding: 16, paddingBottom: 16 + safe.bottom }}>
             <Text style={{ fontFamily: fonts.px, fontSize: 16, fontWeight: '700', color: C.signText, marginBottom: 10 }}>
               ➕ ADD CHAPTERS TO {map.subject.toUpperCase()}
             </Text>

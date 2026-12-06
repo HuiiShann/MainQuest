@@ -458,7 +458,7 @@ export function PomodoroShieldView({
               </View>
               {dailyLimitMins !== undefined ? (
                 <Text style={[captionText, { color: theme.textSecondary, marginTop: 4 }]} numberOfLines={2}>
-                  {bankMins !== undefined ? `${bankMins}m earned · ` : ''}limit {dailyLimitMins}m
+                  {bankMins !== undefined ? `${bankMins}m saved (carries over) · ` : ''}daily cap {dailyLimitMins}m
                 </Text>
               ) : null}
             </PixelSlot>

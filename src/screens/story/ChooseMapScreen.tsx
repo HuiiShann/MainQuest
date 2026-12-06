@@ -7,6 +7,7 @@
  * background job finishes, or shows a retry badge on error.
  */
 
+import { useSafeInsets } from '../../components/AppSafeArea';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
@@ -102,6 +103,7 @@ function DownloadingOverlay({ progress, statusText, failed }: { progress: number
 }
 
 export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) => void }) {
+  const safe = useSafeInsets();
   const { notice, noticeElement } = useNotice();
   const [maps, setMaps] = useState<SubjectMap[]>([]);
   const [jobs, setJobs] = useState<GenerationJobList>([]);
@@ -552,7 +554,7 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
       {/* Upload sheet (new map or append chapters) */}
       <Modal visible={sheet.visible} transparent animationType="slide">
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, backgroundColor: 'rgba(20,10,4,0.9)', justifyContent: 'flex-end' }}>
-          <View style={{ backgroundColor: C.parchment, borderWidth: 4, borderColor: C.umberOutline, padding: 16 }}>
+          <View style={{ backgroundColor: C.parchment, borderWidth: 4, borderColor: C.umberOutline, padding: 16, paddingBottom: 16 + safe.bottom }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 10 }}>
               <Image source={TREASURE_MAP_IMG} resizeMode="contain" style={{ width: 18, height: 18, marginRight: 6 }} />
               <Text style={{ fontFamily: fonts.px, fontSize: 16, fontWeight: '700', color: C.signText }}>

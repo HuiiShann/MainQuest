@@ -1,3 +1,4 @@
+import { useSafeInsets } from '../components/AppSafeArea';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Image, Modal, Pressable, RefreshControl, ScrollView, ScrollViewInstance, Text, TextInput, View } from 'react-native';
 import { PixelCoin } from '../components/PixelCoin';
@@ -52,6 +53,7 @@ export function ParentDashboardScreen(props: {
   /** Jump to a Parent tab (e.g. Summary's "Adjust limit" opens Settings). */
   onNavigate?: (tab: ParentSection) => void;
 }) {
+  const safe = useSafeInsets();
   const { selectedChildId: liftedChildId, onPairedChildrenChange } = props;
   const [showChangePinView, setShowChangePinView] = useState(false);
   const [qrVisible, setQrVisible] = useState(false);
@@ -530,6 +532,8 @@ export function ParentDashboardScreen(props: {
             backgroundColor: theme.overlayScrim,
             justifyContent: 'center',
             padding: theme.spacing.md,
+            paddingTop: theme.spacing.md + safe.top,
+            paddingBottom: theme.spacing.md + safe.bottom,
           }}
         >
           {selectedQuest ? (
@@ -652,6 +656,8 @@ export function ParentDashboardScreen(props: {
             backgroundColor: theme.overlayScrim,
             justifyContent: 'center',
             padding: theme.spacing.md,
+            paddingTop: theme.spacing.md + safe.top,
+            paddingBottom: theme.spacing.md + safe.bottom,
           }}
         >
           {selectedArticle

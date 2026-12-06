@@ -9,6 +9,7 @@
  * offers Quit / Replay / resume X. Recap reviews missed questions.
  */
 
+import { useSafeInsets } from '../../components/AppSafeArea';
 import React, { useCallback, useRef, useState } from 'react';
 import { Image, ImageSourcePropType, Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { FantasyMapColors as C } from '../../theme/storyMapTheme';
@@ -104,6 +105,7 @@ export function BossBattleScreen({
   /** Home → all the way back to Choose Map (bottom nav restored). */
   onHome: () => void;
 }) {
+  const safe = useSafeInsets();
   const { width: windowWidth } = useWindowDimensions();
   const [rt, setRt] = useState<BattleRuntime>(() => freshRuntime(chapter.quiz));
   const [selected, setSelected] = useState<number | null>(null);
@@ -466,7 +468,7 @@ export function BossBattleScreen({
 
       {/* ---- Recap mistakes modal ---- */}
       <Modal visible={showRecap} transparent animationType="slide">
-        <View style={{ flex: 1, backgroundColor: 'rgba(20,10,4,0.95)', padding: 18, paddingTop: 56 }}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(20,10,4,0.95)', padding: 18, paddingTop: 56, paddingBottom: 18 + safe.bottom }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
             <Text style={{ flex: 1, fontFamily: fonts.px, fontSize: 18, fontWeight: '700', color: C.pathCream }}>Recap Mistakes</Text>
             <Pressable onPress={() => setShowRecap(false)} hitSlop={8}>

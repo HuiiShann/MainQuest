@@ -140,7 +140,7 @@ export function ChildResourceBar({ onOpenTimer, onOpenReward }: Props) {
         <ResourceChip
           icon={<AnimatedPixelHourglass size={16} />}
           value={`${gameMins}m`}
-          a11y={`${gameMins} game minutes earned. Open timer`}
+          a11y={`${gameMins} game minutes saved up. They carry over to the next day. Open timer`}
           onPress={onOpenTimer}
         />
       </View>
