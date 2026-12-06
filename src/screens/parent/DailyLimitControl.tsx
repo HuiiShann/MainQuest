@@ -10,6 +10,8 @@ export const DAILY_LIMIT = { min: 15, max: 240, step: 15 } as const;
 interface Props {
   dailyLimitMins: number;
   childId?: string | null;
+  /** Child's Gmail — locates their cloud profile so the new cap reaches their phone. */
+  childEmail?: string;
   childNickname?: string;
   /** Called after the new limit is saved, so the app can use it right away. */
   onChange?: (mins: number) => void;
@@ -19,7 +21,7 @@ interface Props {
  * Parent setting: maximum game minutes the child may play per day.
  * Adjusts locally with − / + and persists only when the parent taps Save.
  */
-export function DailyLimitControl({ dailyLimitMins, childId, childNickname, onChange }: Props) {
+export function DailyLimitControl({ dailyLimitMins, childId, childEmail, childNickname, onChange }: Props) {
   const theme = useAppTheme();
   const { hudLabelText, hudValueText, captionText } = usePixelStyles();
   const [draftMins, setDraftMins] = useState(dailyLimitMins);
@@ -41,7 +43,7 @@ export function DailyLimitControl({ dailyLimitMins, childId, childNickname, onCh
     setSaving(true);
     try {
       if (childId) {
-        await updateChildDailyLimit(childId, draftMins);
+        await updateChildDailyLimit(childId, draftMins, childEmail);
       } else {
         await updateProfile({ daily_game_limit_mins: draftMins });
       }

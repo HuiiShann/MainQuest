@@ -4,7 +4,7 @@ import { AnimatedPixelCoin, AnimatedPixelFire, AnimatedPixelHourglass } from './
 import { DailyCheckInModal, isoDay, loadMonth, monthKey } from './DailyCheckInModal';
 import { useAppTheme } from '../theme/ThemeContext';
 import { fonts } from '../theme/hudTheme';
-import { loadAppData, subscribeAppData } from '../services/storageService';
+import { fetchDailyCheckInsFromCloud, loadAppData, subscribeAppData } from '../services/storageService';
 import { PixelNoticeModal } from './PixelNoticeModal';
 
 interface Props {
@@ -36,6 +36,12 @@ function useChildResources(): Resources & { load: () => Promise<void> } {
       gameMins: Math.max(0, Math.floor(data.profile.unlocked_playtime_mins)),
       checkedInToday: month.days.includes(isoDay(now)),
     });
+    // A new device has no local check-ins: also ask the cloud so the dot clears.
+    if (!month.days.includes(isoDay(now))) {
+      void fetchDailyCheckInsFromCloud().then((days) => {
+        if (days.includes(isoDay(now))) setRes((r) => ({ ...r, checkedInToday: true }));
+      });
+    }
   }, []);
 
   useEffect(() => {

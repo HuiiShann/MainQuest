@@ -53,6 +53,7 @@ import {
   saveRememberedUser,
   signOutSupabaseSession,
   pullRewardsFromCloud,
+  settleRealPlayAgainstBank,
   syncFromSupabase,
   updateProfile,
   uploadGameUsageToCloud,
@@ -363,7 +364,10 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
   // game usage once a minute so the guardian sees it live.
   useEffect(() => {
     if (!ready || entryStage !== 'mainApp' || role !== 'child' || IS_DEMO_MODE || demoMode) return;
-    const pull = () => void pullRewardsFromCloud();
+    const pull = () =>
+      void pullRewardsFromCloud().then((lim) => {
+        if (lim) setDailyLimitMins(lim);
+      });
     const publish = async () => {
       if (!isNativeMonitorAvailable() || !(await hasUsagePermission())) return;
       const [totalMinutes, logs] = await Promise.all([
@@ -391,10 +395,12 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
         const month = await loadMonth(monthKey(now));
         const limit = data.profile.daily_game_limit_mins ?? dailyLimitMins;
         const used = usageOk ? await getTodayGameMinutes(limit) : 0;
+        if (usageOk) await settleRealPlayAgainstBank(used);
+        const bankNow = usageOk ? (await loadAppData()).profile.unlocked_playtime_mins ?? 0 : data.profile.unlocked_playtime_mins ?? 0;
         const session = getTimerSnapshot().gameTime;
         await applyGuard({
           policy,
-          bankMins: Math.floor(data.profile.unlocked_playtime_mins ?? 0),
+          bankMins: Math.floor(bankNow),
           dailyLimitMins: limit,
           usedTodayMins: used,
           sessionUntilMs: session && session.endTimeMs > Date.now() ? session.endTimeMs : 0,

@@ -28,7 +28,7 @@ import { GuidesSection } from './parent/GuidesSection';
 import { DailyLimitControl } from './parent/DailyLimitControl';
 import { PlayHoursControl } from './parent/PlayHoursControl';
 import { ThemePickerSlot } from '../components/ThemePickerSlot';
-import { displayName, formatQuestDate, getQuestDoneIso } from '../services/format';
+import { displayName, formatQuestDate, getQuestDoneIso, splitProofUrls } from '../services/format';
 
 export type { ParentSection };
 
@@ -211,6 +211,7 @@ export function ParentDashboardScreen(props: {
             <DailyLimitControl
               dailyLimitMins={childLimits[editingLimitChild.childId] ?? 60}
               childId={editingLimitChild.childId}
+              childEmail={editingLimitChild.email}
               childNickname={editingLimitChild.nickname}
               onChange={(mins) => {
                 // Refresh the pill on their PAIRED CHILDREN row immediately.
@@ -573,19 +574,26 @@ export function ParentDashboardScreen(props: {
 
                 <PixelSlot>
                   <Text style={[hudLabelText, { marginBottom: theme.spacing.xs }]}>CHILD SNAPSHOT</Text>
-                  {selectedQuest.proof_image_url && !proofLoadError ? (
-                    <Image
-                      source={{ uri: selectedQuest.proof_image_url }}
-                      resizeMode="contain"
-                      onError={() => setProofLoadError(true)}
-                      style={{
-                        width: '100%',
-                        height: 260,
-                        backgroundColor: theme.canvas,
-                        borderWidth: 2,
-                        borderColor: theme.outline,
-                      }}
-                    />
+                  {splitProofUrls(selectedQuest.proof_image_url).length > 0 && !proofLoadError ? (
+                    splitProofUrls(selectedQuest.proof_image_url).map((uri, i, all) => (
+                      <View key={uri} style={{ marginBottom: i < all.length - 1 ? theme.spacing.sm : 0 }}>
+                        {all.length > 1 ? (
+                          <Text style={[captionText, { marginBottom: 2 }]}>PHOTO {i + 1} / {all.length}</Text>
+                        ) : null}
+                        <Image
+                          source={{ uri }}
+                          resizeMode="contain"
+                          onError={() => setProofLoadError(true)}
+                          style={{
+                            width: '100%',
+                            height: 260,
+                            backgroundColor: theme.canvas,
+                            borderWidth: 2,
+                            borderColor: theme.outline,
+                          }}
+                        />
+                      </View>
+                    ))
                   ) : (
                     <View
                       style={{

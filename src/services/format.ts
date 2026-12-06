@@ -163,3 +163,8 @@ export function formatGameAppName(appName: string | null | undefined, appPackage
   if (!spaced) return source;
   return spaced.replace(/\b[a-z]/g, (ch) => ch.toUpperCase());
 }
+
+/** A quest's proof_image_url may hold several photo URLs joined by newlines. */
+export function splitProofUrls(value?: string | null): string[] {
+  return (value ?? '').split('\n').map((u) => u.trim()).filter(Boolean);
+}

@@ -207,11 +207,8 @@ export function SummarySection({
                     { label: 'View quests', onPress: onOpenQuests },
                   ]
                 : severity === 'warn'
-                  ? [
-                      { label: 'View daily log', onPress: () => setShowDailyDetail(true) },
-                      { label: 'View quests', onPress: onOpenQuests },
-                    ]
-                  : [{ label: 'View daily log', onPress: () => setShowDailyDetail(true) }]
+                  ? [{ label: 'View quests', onPress: onOpenQuests }]
+                  : []
             }
           />
 

@@ -24,7 +24,8 @@ import {
   subscribeAppData,
   syncPlaytimeToBackend,
   updateQuest,
-  uploadHomeworkProof,
+  uploadHomeworkProofs,
+  settleRealPlayAgainstBank,
 } from '../services/storageService';
 import { getTodayGameMinutes, isNativeMonitorAvailable, triggerOvertimeLockOverlay } from '../native/androidMonitor';
 import {
@@ -114,6 +115,11 @@ export const ChildQuestScreen = function ChildQuestScreen(
     // Only real tracked usage counts against today's limit; the web/iOS mock
     // numbers must not shrink the child's available time.
     const used = await getTodayGameMinutes(dailyLimitMins);
+    if (isNativeMonitorAvailable()) {
+      await settleRealPlayAgainstBank(used);
+      const fresh = await loadAppData();
+      setUnlockedSeconds(Math.round(fresh.profile.unlocked_playtime_mins * 60));
+    }
     setUsedTodayMins(isNativeMonitorAvailable() ? used : 0);
   }, [dailyLimitMins]);
 
@@ -440,8 +446,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
           break;
         }
         const verdict = outcome.result;
-        const lastPhoto = pending[pending.length - 1];
-        const proofUrl = await uploadHomeworkProof(lastPhoto.uri, quest.id, lastPhoto.base64);
+        const proofUrl = await uploadHomeworkProofs(pending, quest.id);
         await updateQuest(quest.id, {
           status: verdict.verified ? 'verified' : 'rejected',
           proof_image_url: proofUrl,
@@ -550,9 +555,8 @@ export const ChildQuestScreen = function ChildQuestScreen(
         );
         return;
       }
-      // Upload the last photo for the cloud proof record (local-first storage).
-      const lastPhoto = allPhotos[allPhotos.length - 1];
-      const proofUrl = await uploadHomeworkProof(lastPhoto.uri, quest.id, lastPhoto.base64);
+      // Upload every photo for the cloud proof record (local-first storage).
+      const proofUrl = await uploadHomeworkProofs(allPhotos, quest.id);
       // uploadHomeworkProof falls back to the on-device path when the cloud upload
       // fails — tell the child instead of silently leaving the parent without a photo.
       const uploadNote = /^https?:/i.test(proofUrl)

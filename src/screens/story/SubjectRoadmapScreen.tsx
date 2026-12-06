@@ -133,6 +133,12 @@ export function SubjectRoadmapScreen({
   } | null>(null);
 
   // Sync latest saved progress (studied scrolls / boss defeated) on mount.
+  // The how-to hint covers the map, so it fades after a few seconds.
+  const [hintOn, setHintOn] = useState(true);
+  useEffect(() => {
+    const t = setTimeout(() => setHintOn(false), 6000);
+    return () => clearTimeout(t);
+  }, []);
   useEffect(() => {
     let active = true;
     void loadStoryData().then((d) => {
@@ -712,6 +718,7 @@ export function SubjectRoadmapScreen({
       <View
         pointerEvents="none"
         style={{
+          opacity: hintOn ? 1 : 0,
           position: 'absolute',
           left: 12,
           right: 80,

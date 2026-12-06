@@ -1,10 +1,11 @@
 import { useSafeInsets } from './AppSafeArea';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
   KeyboardAvoidingView,
   Modal,
+  PanResponder,
   Platform,
   Pressable,
   ScrollView,
@@ -115,7 +116,7 @@ function FormattedChatText({
   );
 }
 
-const BUTTON_SIZE = 44;
+const BUTTON_SIZE = 58;
 
 /**
  * Pixel-art Mentor wizard character badge (hat, face, glowing eyes, beard)
@@ -161,6 +162,32 @@ function MentorFloatingButton({ onPress }: { onPress: () => void }) {
   const [hovered, setHovered] = useState(false);
   const [pressed, setPressed] = useState(false);
   const [scale] = useState(() => new Animated.Value(1));
+  // Gentle idle bob so the mentor is noticeable, and drag-to-move so it never
+  // blocks what the child is looking at (e.g. the story map or a boss fight).
+  const [bob] = useState(() => new Animated.Value(0));
+  const [pan] = useState(() => new Animated.ValueXY());
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(bob, { toValue: -5, duration: 900, useNativeDriver: true }),
+        Animated.timing(bob, { toValue: 0, duration: 900, useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [bob]);
+  const [panResponder] = useState(() =>
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > 8 || Math.abs(g.dy) > 8,
+      onPanResponderGrant: () => {
+        pan.extractOffset();
+      },
+      onPanResponderMove: Animated.event([null, { dx: pan.x, dy: pan.y }], { useNativeDriver: false }),
+      onPanResponderRelease: () => {
+        pan.flattenOffset();
+      },
+    }),
+  );
 
   const animateTo = (target: number) => {
     Animated.spring(scale, {
@@ -203,6 +230,7 @@ function MentorFloatingButton({ onPress }: { onPress: () => void }) {
   const shadowOffset = hovered ? 4 : 3;
   return (
     <Animated.View
+      {...panResponder.panHandlers}
       style={{
         position: 'absolute',
         // Sits clear of the bottom nav bar; the dashboard ScrollView adds
@@ -211,7 +239,7 @@ function MentorFloatingButton({ onPress }: { onPress: () => void }) {
         right: 16,
         width: BUTTON_SIZE,
         height: BUTTON_SIZE,
-        transform: [{ scale }],
+        transform: [{ translateX: pan.x }, { translateY: Animated.add(pan.y, bob) }, { scale }],
       }}
     >
       {/* Circular drop shadow aligned directly behind the button */}
@@ -252,7 +280,9 @@ function MentorFloatingButton({ onPress }: { onPress: () => void }) {
           ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null),
         }}
       >
-        <MentorAvatarIcon />
+        <View style={{ transform: [{ scale: 1.3 }] }}>
+          <MentorAvatarIcon />
+        </View>
       </Pressable>
     </Animated.View>
   );

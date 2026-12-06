@@ -1615,19 +1615,23 @@ function mergeById<T extends { id: string }>(cloud: T[], local: T[]): T[] {
  * cloud, so a guardian's approvals / new rewards show up without reopening the
  * app. Leaves profile, quests and chapters alone (cheap and race-safe).
  */
-export async function pullRewardsFromCloud(): Promise<void> {
-  if (!supabase || IS_DEMO_MODE) return;
+export async function pullRewardsFromCloud(): Promise<number | null> {
+  if (!supabase || IS_DEMO_MODE) return null;
   try {
     const data = await loadAppData();
-    if (!isUuid(data.profile.id)) return;
+    if (!isUuid(data.profile.id)) return null;
     const id = data.profile.id;
-    const [{ data: rewards }, { data: requests }, { data: redemptions }] = await Promise.all([
+    const [{ data: rewards }, { data: requests }, { data: redemptions }, { data: limitRow }] = await Promise.all([
       supabase.from('reward_rules').select('*').eq('profile_id', id),
       supabase.from('reward_requests').select('*').eq('profile_id', id),
       supabase.from('redemptions').select('*').eq('profile_id', id),
+      supabase.from('profiles').select('daily_game_limit_mins').eq('id', id).maybeSingle(),
     ]);
+    const cloudLimit = Number((limitRow as { daily_game_limit_mins?: number } | null)?.daily_game_limit_mins);
+    const limitChanged = Number.isFinite(cloudLimit) && cloudLimit > 0 && cloudLimit !== data.profile.daily_game_limit_mins;
     const next: AppData = {
       ...data,
+      profile: limitChanged ? { ...data.profile, daily_game_limit_mins: cloudLimit } : data.profile,
       rewards: mergeById((rewards ?? []) as RewardRule[], data.rewards),
       rewardRequests: mergeById((requests ?? []) as RewardRequest[], data.rewardRequests ?? []),
       redemptions: mergeById((redemptions ?? []) as Redemption[], data.redemptions ?? []),
@@ -1635,9 +1639,11 @@ export async function pullRewardsFromCloud(): Promise<void> {
     const same =
       JSON.stringify([next.rewards, next.rewardRequests, next.redemptions]) ===
       JSON.stringify([data.rewards, data.rewardRequests ?? [], data.redemptions ?? []]);
-    if (!same) await persistLocal(next);
+    if (!same || limitChanged) await persistLocal(next);
+    return limitChanged ? cloudLimit : null;
   } catch (err) {
     logSupabaseError('pull:rewards', err);
+    return null;
   }
 }
 
@@ -2328,14 +2334,25 @@ export async function clearChildData(childId: string): Promise<void> {
 }
 
 /** Update max daily game limit for a specific child (primary or paired). */
-export async function updateChildDailyLimit(childId: string, mins: number): Promise<void> {
+export async function updateChildDailyLimit(childId: string, mins: number, email?: string): Promise<void> {
   const data = await loadAppData();
   if (childId === data.profile.id) {
     await updateProfile({ daily_game_limit_mins: mins });
-    return;
+  } else {
+    const existing = await getChildData(childId);
+    await saveChildData({ ...existing, dailyLimitMins: mins });
   }
-  const existing = await getChildData(childId);
-  await saveChildData({ ...existing, dailyLimitMins: mins });
+  // Write the cap straight to the child's cloud profile so it survives the next
+  // refresh and the child's phone can pull it.
+  if (!supabase || IS_DEMO_MODE || isDemoActive()) return;
+  const cloudId = email?.trim() ? profileIdForEmail(email) : childId;
+  if (!isUuid(cloudId)) return;
+  try {
+    const { error } = await supabase.from('profiles').update({ daily_game_limit_mins: mins }).eq('id', cloudId);
+    if (error) logSupabaseError('limit:update', error);
+  } catch (err) {
+    logSupabaseError('limit:update', err);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -3003,6 +3020,52 @@ export async function uploadHomeworkProof(
     }
   }
   return localUri;
+}
+
+/**
+ * Real game play (Android usage tracking) spends the child's earned game time.
+ * Minutes played since the last settle are taken off the saved bank, so the
+ * "YOU CAN PLAY TODAY" countdown actually goes down while they play.
+ */
+export async function settleRealPlayAgainstBank(usedTodayMins: number): Promise<void> {
+  if (isDemoActive() || IS_DEMO_MODE || !(usedTodayMins >= 0)) return;
+  const key = scopedKey('mainquest_play_settled_v1');
+  try {
+    const today = localDayISO();
+    const raw = await AsyncStorage.getItem(key);
+    const prev = raw ? (JSON.parse(raw) as { day: string; mins: number }) : null;
+    const settled = prev && prev.day === today ? prev.mins : 0;
+    const delta = Math.floor(usedTodayMins) - settled;
+    if (delta <= 0) return;
+    await AsyncStorage.setItem(key, JSON.stringify({ day: today, mins: Math.floor(usedTodayMins) }));
+    const data = await loadAppData();
+    const bank = data.profile.unlocked_playtime_mins ?? 0;
+    if (bank <= 0) return;
+    await updateProfile({ unlocked_playtime_mins: Math.max(0, bank - delta) });
+  } catch (err) {
+    logSupabaseError('play:settle', err);
+  }
+}
+
+/**
+ * Upload every proof photo of a quest. Several photos are stored in the single
+ * `proof_image_url` column joined by newlines (see `splitProofUrls`), so the
+ * guardian can open all of them without a schema change.
+ */
+export async function uploadHomeworkProofs(
+  photos: { uri: string; base64?: string }[],
+  questId: string,
+): Promise<string> {
+  const urls: string[] = [];
+  for (const ph of photos) {
+    urls.push(await uploadHomeworkProof(ph.uri, questId, ph.base64));
+  }
+  const joined = urls.join('\n');
+  if (urls.length > 1 && supabase && !IS_DEMO_MODE && isUuid(questId) && urls.every((u) => /^https?:/i.test(u))) {
+    const { error } = await supabase.from('quests').update({ proof_image_url: joined }).eq('id', questId);
+    if (error) logSupabaseError('quest:proof_urls', error);
+  }
+  return joined;
 }
 
 /** Reset all local state back to demo defaults (useful for testing). */

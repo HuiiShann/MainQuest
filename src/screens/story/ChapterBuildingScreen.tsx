@@ -111,6 +111,12 @@ export function ChapterBuildingScreen({
   const [viewportHeight, setViewportHeight] = useState(Math.max(400, windowHeight - 100));
   const [readingSub, setReadingSub] = useState<StorySubChapter | null>(null);
   const [bossHint, setBossHint] = useState<string | null>(null);
+  // The how-to hint covers the map, so it fades after a few seconds.
+  const [hintOn, setHintOn] = useState(true);
+  useEffect(() => {
+    const t = setTimeout(() => setHintOn(false), 6000);
+    return () => clearTimeout(t);
+  }, []);
   const [dwell, setDwell] = useState<{ subId: string; progress: number } | null>(null);
   const [nearSubId, setNearSubId] = useState<string | null>(null);
 
@@ -588,6 +594,7 @@ export function ChapterBuildingScreen({
       <View
         pointerEvents="none"
         style={{
+          opacity: (hintOn || Boolean(bossHint)) ? 1 : 0,
           position: 'absolute',
           left: 12,
           right: 80,
