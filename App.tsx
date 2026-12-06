@@ -398,7 +398,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
         const month = await loadMonth(monthKey(now));
         const limit = data.profile.daily_game_limit_mins ?? dailyLimitMins;
         const used = usageOk ? await getTodayGameMinutes(limit) : 0;
-        if (usageOk) await settleRealPlayAgainstBank(used);
+        if (usageOk) await settleRealPlayAgainstBank(used, Boolean(getTimerSnapshot().gameTime));
         const bankNow = usageOk ? (await loadAppData()).profile.unlocked_playtime_mins ?? 0 : data.profile.unlocked_playtime_mins ?? 0;
         const session = getTimerSnapshot().gameTime;
         await applyGuard({

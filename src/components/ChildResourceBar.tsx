@@ -20,6 +20,7 @@ interface Resources {
   checkedInToday: boolean;
 }
 
+let lastCloudCheckAt = 0;
 const EMPTY: Resources = { streakDays: 0, coins: 0, gameMins: 0, checkedInToday: true };
 
 /** Live streak / coins / game-time numbers; re-reads after every data write.
@@ -37,7 +38,9 @@ function useChildResources(): Resources & { load: () => Promise<void> } {
       checkedInToday: month.days.includes(isoDay(now)),
     });
     // A new device has no local check-ins: also ask the cloud so the dot clears.
-    if (!month.days.includes(isoDay(now))) {
+    // Asked at most once a minute: this runs after every data write.
+    if (!month.days.includes(isoDay(now)) && Date.now() - lastCloudCheckAt > 60_000) {
+      lastCloudCheckAt = Date.now();
       void fetchDailyCheckInsFromCloud().then((days) => {
         if (days.includes(isoDay(now))) setRes((r) => ({ ...r, checkedInToday: true }));
       });

@@ -27,6 +27,7 @@ import {
   uploadHomeworkProofs,
   settleRealPlayAgainstBank,
 } from '../services/storageService';
+import { getTimerSnapshot } from '../services/timerManager';
 import { getTodayGameMinutes, isNativeMonitorAvailable, triggerOvertimeLockOverlay } from '../native/androidMonitor';
 import {
   clampCoins,
@@ -116,7 +117,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
     // numbers must not shrink the child's available time.
     const used = await getTodayGameMinutes(dailyLimitMins);
     if (isNativeMonitorAvailable()) {
-      await settleRealPlayAgainstBank(used);
+      await settleRealPlayAgainstBank(used, Boolean(getTimerSnapshot().gameTime));
       const fresh = await loadAppData();
       setUnlockedSeconds(Math.round(fresh.profile.unlocked_playtime_mins * 60));
     }

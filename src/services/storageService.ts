@@ -3027,7 +3027,7 @@ export async function uploadHomeworkProof(
  * Minutes played since the last settle are taken off the saved bank, so the
  * "YOU CAN PLAY TODAY" countdown actually goes down while they play.
  */
-export async function settleRealPlayAgainstBank(usedTodayMins: number): Promise<void> {
+export async function settleRealPlayAgainstBank(usedTodayMins: number, sessionActive = false): Promise<void> {
   if (isDemoActive() || IS_DEMO_MODE || !(usedTodayMins >= 0)) return;
   const key = scopedKey('mainquest_play_settled_v1');
   try {
@@ -3038,6 +3038,9 @@ export async function settleRealPlayAgainstBank(usedTodayMins: number): Promise<
     const delta = Math.floor(usedTodayMins) - settled;
     if (delta <= 0) return;
     await AsyncStorage.setItem(key, JSON.stringify({ day: today, mins: Math.floor(usedTodayMins) }));
+    // An in-app "Use game time" session already deducts its own minutes when it ends;
+    // mark these minutes as settled without taking them off the bank a second time.
+    if (sessionActive) return;
     const data = await loadAppData();
     const bank = data.profile.unlocked_playtime_mins ?? 0;
     if (bank <= 0) return;
