@@ -26,7 +26,7 @@ import {
   updateProfile,
   updateRewardRuleForChild,
 } from '../../services/storageService';
-import { AnalyticsSummary, buildLocalAnalytics, fetchParentAnalytics } from '../../services/analyticsService';
+import { AnalyticsSummary, buildLocalAnalytics, fetchParentAnalytics, withRealGameUsage } from '../../services/analyticsService';
 import { isDemoActive } from '../../services/demoMode';
 import { getTodayGameLogs, getTodayGameMinutes, hasUsagePermission, isNativeMonitorAvailable } from '../../native/androidMonitor';
 
@@ -185,7 +185,14 @@ export function useParentDashboard({
       }
       if (isDemoActive()) setUsageFromCloud(false);
       setNeedsUsagePermission(false);
-      setAnalytics(buildLocalAnalytics(child.quests, child.redemptions, analyticsRange));
+      const childCloudId = pairedLink?.email ? profileIdForEmail(pairedLink.email) : selectedChildId;
+      const childSummary = await withRealGameUsage(
+        buildLocalAnalytics(child.quests, child.redemptions, analyticsRange),
+        childCloudId ?? selectedChildId,
+        analyticsRange,
+      );
+      if (seq !== refreshSeqRef.current) return;
+      setAnalytics(childSummary);
       return;
     }
 
@@ -227,9 +234,12 @@ export function useParentDashboard({
       todayLogs = await getTodayGameLogs(primaryLimit);
     }
     // No cloud (offline / demo) or the RPC failed: summarise from the local quest list.
-    const summary =
+    const summary = await withRealGameUsage(
       (await fetchParentAnalytics(data.profile.id, analyticsRange)) ??
-      buildLocalAnalytics(data.quests, data.redemptions ?? [], analyticsRange);
+        buildLocalAnalytics(data.quests, data.redemptions ?? [], analyticsRange),
+      primaryLink?.email ? profileIdForEmail(primaryLink.email) : data.profile.id,
+      analyticsRange,
+    );
     const needsPerm = isNativeMonitorAvailable() && !(await hasUsagePermission());
     if (seq !== refreshSeqRef.current) return;
     setGameMinutes(todayMins);
@@ -335,14 +345,23 @@ export function useParentDashboard({
       if (cancelled) return;
       const primaryChildId = resolvePrimaryChildId(paired, data.profile);
       const isPrimary = !selectedChildId || selectedChildId === primaryChildId;
+      const link = paired.find((c) => c.childId === (selectedChildId ?? primaryChildId)) ?? null;
       if (!isPrimary && selectedChildId) {
         const child = await getChildData(selectedChildId);
-        if (!cancelled) setAnalytics(buildLocalAnalytics(child.quests, child.redemptions, analyticsRange));
+        const childSummary = await withRealGameUsage(
+          buildLocalAnalytics(child.quests, child.redemptions, analyticsRange),
+          link?.email ? profileIdForEmail(link.email) : selectedChildId,
+          analyticsRange,
+        );
+        if (!cancelled) setAnalytics(childSummary);
         return;
       }
-      const summary =
+      const summary = await withRealGameUsage(
         (await fetchParentAnalytics(data.profile.id, analyticsRange)) ??
-        buildLocalAnalytics(data.quests, data.redemptions ?? [], analyticsRange);
+          buildLocalAnalytics(data.quests, data.redemptions ?? [], analyticsRange),
+        link?.email ? profileIdForEmail(link.email) : data.profile.id,
+        analyticsRange,
+      );
       if (!cancelled) setAnalytics(summary);
     });
     return () => {

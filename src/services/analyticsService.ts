@@ -8,7 +8,7 @@
 import { Quest, Redemption } from '../types/database';
 import { IS_DEMO_MODE } from '../config/appVariant';
 import { buildDemoAnalyticsDays } from '../data/demoSeedData';
-import { DEMO_PROFILE_ID, getSupabaseClient, logSupabaseError } from './storageService';
+import { DEMO_PROFILE_ID, fetchGameUsageHistory, getSupabaseClient, logSupabaseError } from './storageService';
 import { demoPlaytimeFor } from './demoData';
 import { isDemoActive } from './demoMode';
 
@@ -151,6 +151,25 @@ export function buildLocalAnalytics(
   // day-specific from them (keeps the chart honest with zeros).
   void redemptions;
   return summary;
+}
+
+/**
+ * The playtime_logs behind the weekly/monthly RPC only record in-app "Use game
+ * time" sessions. Real phone game usage is uploaded daily to game_usage_daily,
+ * so overlay it: a day with a real report uses that number for gaming time.
+ */
+export async function withRealGameUsage(
+  summary: AnalyticsSummary,
+  profileId: string,
+  days: number,
+): Promise<AnalyticsSummary> {
+  if (isDemoActive() || IS_DEMO_MODE) return summary;
+  const usage = await fetchGameUsageHistory(profileId, days);
+  if (usage.length === 0) return summary;
+  const byDay = new Map(usage.map((u) => [u.day, u.minutes]));
+  return summarize(
+    summary.days.map((d) => (byDay.has(d.day) ? { ...d, playtime_mins: byDay.get(d.day) ?? d.playtime_mins } : d)),
+  );
 }
 
 /** Verify a parent PIN against the profile row via the verify_parent_pin RPC. */

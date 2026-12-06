@@ -1576,6 +1576,34 @@ export async function fetchGameUsageFromCloud(profileId: string): Promise<CloudG
   }
 }
 
+/**
+ * Real tracked game minutes per local day for the last `days` days (one row per
+ * day uploaded by the child's phone). Empty when offline, in the demo, or unpaired.
+ */
+export async function fetchGameUsageHistory(
+  profileId: string,
+  days: number,
+): Promise<{ day: string; minutes: number }[]> {
+  if (!supabase || IS_DEMO_MODE || !isUuid(profileId)) return [];
+  try {
+    const since = new Date();
+    since.setDate(since.getDate() - Math.max(1, days));
+    const sinceISO = `${since.getFullYear()}-${String(since.getMonth() + 1).padStart(2, '0')}-${String(since.getDate()).padStart(2, '0')}`;
+    const { data, error } = await supabase
+      .from('game_usage_daily')
+      .select('usage_date, total_minutes')
+      .eq('profile_id', profileId)
+      .gte('usage_date', sinceISO);
+    if (error || !Array.isArray(data)) return [];
+    return (data as { usage_date: string; total_minutes: number | null }[]).map((r) => ({
+      day: String(r.usage_date).slice(0, 10),
+      minutes: Math.max(0, Number(r.total_minutes ?? 0)),
+    }));
+  } catch {
+    return [];
+  }
+}
+
 /** Merge two id-keyed lists; cloud copies win (a guardian's decision lands here), local-only rows stay. */
 function mergeById<T extends { id: string }>(cloud: T[], local: T[]): T[] {
   const ids = new Set(cloud.map((c) => c.id));
