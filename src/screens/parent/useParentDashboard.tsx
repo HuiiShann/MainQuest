@@ -186,8 +186,25 @@ export function useParentDashboard({
     setChildAvatarGender(data.profile.avatar_gender ?? 'boy');
     setChildEquippedOutfit(data.profile.equipped_outfit ?? 'default');
     setChildXpBonus(data.profile.xp_bonus ?? 0);
-    const todayMins = await getTodayGameMinutes(primaryLimit);
-    const todayLogs = await getTodayGameLogs(primaryLimit);
+    // Game time source: sample numbers only in the demo; a paired child's own phone
+    // upload; this phone's real tracker when nothing is paired (single-device use).
+    // Never the web / iOS / Expo Go mock numbers for a real account.
+    const primaryLink = pairedLink ?? paired.find((c) => c.childId === primaryChildId) ?? null;
+    let todayMins = 0;
+    let todayLogs: Awaited<ReturnType<typeof getTodayGameLogs>> = [];
+    if (isDemoActive()) {
+      todayMins = await getTodayGameMinutes(primaryLimit);
+      todayLogs = await getTodayGameLogs(primaryLimit);
+    } else if (primaryLink) {
+      const cloudUsage = await fetchGameUsageFromCloud(
+        primaryLink.email ? profileIdForEmail(primaryLink.email) : data.profile.id,
+      );
+      todayMins = cloudUsage?.totalMinutes ?? 0;
+      todayLogs = (cloudUsage?.logs ?? []) as typeof todayLogs;
+    } else if (isNativeMonitorAvailable()) {
+      todayMins = await getTodayGameMinutes(primaryLimit);
+      todayLogs = await getTodayGameLogs(primaryLimit);
+    }
     // No cloud (offline / demo) or the RPC failed: summarise from the local quest list.
     const summary =
       (await fetchParentAnalytics(data.profile.id, analyticsRange)) ??

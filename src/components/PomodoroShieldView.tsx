@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { AppState, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import {
   PixelButton,
@@ -9,6 +10,7 @@ import {
   usePixelStyles,
 } from './PixelCard';
 import { PixelCoin } from './PixelCoin';
+import { PixelHourglassTimer } from './PixelHourglassTimer';
 import { useAppTheme } from '../theme/ThemeContext';
 import { useNotice } from './PixelNoticeModal';
 import { Quest } from '../types/database';
@@ -20,7 +22,7 @@ import {
   isNativeMonitorAvailable,
   openUsageAccessSettings,
 } from '../native/androidMonitor';
-import { isDemoActive } from '../services/demoMode';
+import { isDemoActive, profileScopedKey } from '../services/demoMode';
 import { loadAppData, subscribeAppData } from '../services/storageService';
 import { cleanQuestTitle, compareQuestPriority } from '../services/questRules';
 import { formatGameAppName } from '../services/format';
@@ -46,6 +48,7 @@ import {
 
 type TimerScene = 'hub' | 'setup' | 'active' | 'complete' | 'gametime';
 type PresetMode = '30m' | '60m' | 'custom';
+const TIMER_SETUP_KEY = 'mainquest_timer_setup_v1';
 
 interface PomodoroShieldViewProps {
   /** Seconds the child can play today (earned time capped by today's limit). */
@@ -81,6 +84,8 @@ export function PomodoroShieldView({
   onFinishGameSession: _onFinishGameSession,
 }: PomodoroShieldViewProps) {
   const theme = useAppTheme();
+  const { width: winWidth } = useWindowDimensions();
+  const glassSize = Math.min(Math.max(Math.round(winWidth * 0.62), 168), 260);
   const { notice, noticeElement } = useNotice();
   const { hudTitleText, hudLabelText, hudValueText, bodyText, captionText } = usePixelStyles();
 
@@ -105,6 +110,40 @@ export function PomodoroShieldView({
   const [customFocusMins, setCustomFocusMins] = useState(25);
   const [customBreakMins, setCustomBreakMins] = useState(5);
   const [customRounds, setCustomRounds] = useState(1);
+
+  // Remember the chosen cycle (30m / 60m / custom and its numbers) across tab switches and restarts.
+  const [setupLoaded, setSetupLoaded] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    void AsyncStorage.getItem(profileScopedKey(TIMER_SETUP_KEY))
+      .then((raw) => {
+        if (cancelled || !raw) return;
+        const saved = JSON.parse(raw) as {
+          preset?: PresetMode;
+          focus?: number;
+          brk?: number;
+          rounds?: number;
+        };
+        if (saved.preset === '30m' || saved.preset === '60m' || saved.preset === 'custom') setPreset(saved.preset);
+        if (Number.isFinite(saved.focus)) setCustomFocusMins(Math.max(1, Math.round(saved.focus as number)));
+        if (Number.isFinite(saved.brk)) setCustomBreakMins(Math.max(0, Math.round(saved.brk as number)));
+        if (Number.isFinite(saved.rounds)) setCustomRounds(Math.max(1, Math.round(saved.rounds as number)));
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setSetupLoaded(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  useEffect(() => {
+    if (!setupLoaded) return;
+    void AsyncStorage.setItem(
+      profileScopedKey(TIMER_SETUP_KEY),
+      JSON.stringify({ preset, focus: customFocusMins, brk: customBreakMins, rounds: customRounds }),
+    ).catch(() => {});
+  }, [setupLoaded, preset, customFocusMins, customBreakMins, customRounds]);
   /** Live unfinished quests loaded from storage + parent prop (always excludes verified quests). */
   const [liveQuests, setLiveQuests] = useState<Quest[] | null>(null);
   const [selectedQuestId, setSelectedQuestId] = useState<string | null>(null);
@@ -358,6 +397,16 @@ export function PomodoroShieldView({
     return (
       <View>
         <PixelCard icon="shield" title="FOCUS SHIELD">
+          <View style={{ paddingVertical: theme.spacing.md }}>
+            <PixelHourglassTimer
+              size={glassSize}
+              progress={1}
+              color={theme.primary}
+              time={formatClock(totalConfiguredMins * 60)}
+              label="READY"
+              caption={`${effectiveConfig.rounds}x ${effectiveConfig.focusMins}m focus + ${effectiveConfig.breakMins}m break`}
+            />
+          </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
             <PixelCoin size={16} style={{ marginRight: theme.spacing.xs }} />
             <Text style={[bodyText, { color: theme.goldText, flex: 1 }]}>Earn +5 coins for every 30 min of focus</Text>
@@ -369,7 +418,7 @@ export function PomodoroShieldView({
             <View style={{ flex: 1 }}>
               <PixelButton
                 icon="sword"
-                label={`Start ${effectiveConfig.focusMins}m`}
+                label={`Start ${totalConfiguredMins}m`}
                 onPress={() => void startPomodoro()}
                 color={theme.success}
                 style={{ marginBottom: 0, flex: 1, minHeight: 48 }}
@@ -820,7 +869,6 @@ export function PomodoroShieldView({
     const remainingSeconds = timer.pomodoroRemainingSeconds;
     const activeSoundId = activePomodoro.soundId;
     const accent = isFocus ? theme.primary : theme.success;
-    const elapsed = Math.max(0, phaseTotalSeconds - remainingSeconds);
 
     return (
       <View>
@@ -840,17 +888,20 @@ export function PomodoroShieldView({
           ) : null}
 
           <View style={{ alignItems: 'center', paddingVertical: theme.spacing.lg }}>
-            <Text style={{ fontFamily: theme.typography.mono, fontSize: 54, fontWeight: '700', color: accent }}>
-              {formatClock(remainingSeconds)}
-            </Text>
+            <PixelHourglassTimer
+              size={glassSize}
+              progress={remainingSeconds / Math.max(1, phaseTotalSeconds)}
+              color={accent}
+              time={formatClock(remainingSeconds)}
+              label={isFocus ? 'FOCUS' : 'BREAK'}
+              caption={`ROUND ${round}/${totalRounds}`}
+            />
             <Text style={[captionText, { color: theme.textSecondary, marginTop: theme.spacing.xs, textAlign: 'center' }]}>
               {isFocus
                 ? 'Stay focused, hero. Timer & soft chime keep running across tabs, app close, or lock screen.'
                 : 'Stretch, drink water, and rest your eyes before the next round.'}
             </Text>
           </View>
-
-          <PixelProgressBar value={elapsed} max={Math.max(1, phaseTotalSeconds)} color={accent} />
 
           {/* Round progress indicators */}
           <View style={{ flexDirection: 'row', justifyContent: 'center', marginTop: theme.spacing.sm, marginBottom: theme.spacing.md }}>
@@ -1008,23 +1059,23 @@ export function PomodoroShieldView({
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
             <Text style={[hudLabelText, { color: theme.textMuted }]}>TODAY&apos;S PHONE GAME TIME</Text>
             <Text style={[hudLabelText, { color: theme.primary }]}>
-              {todayGameMinutes != null ? `${todayGameMinutes} MIN` : '…'}
+              {!showPhoneUsage ? '—' : todayGameMinutes != null ? `${todayGameMinutes} MIN` : '…'}
             </Text>
           </View>
         </PixelSlot>
         <View style={{ alignItems: 'center', paddingVertical: theme.spacing.lg }}>
-          <Text style={{ fontFamily: theme.typography.mono, fontSize: 54, fontWeight: '700', color: theme.goldText }}>
-            {formatClock(gameRemainingSeconds)}
-          </Text>
+          <PixelHourglassTimer
+            size={glassSize}
+            progress={gameRemainingSeconds / Math.max(1, gameTotalSeconds)}
+            color={theme.gold}
+            time={formatClock(gameRemainingSeconds)}
+            label="GAME TIME"
+            caption="LEFT TO PLAY"
+          />
           <Text style={[captionText, { color: theme.textSecondary, marginTop: theme.spacing.xs, textAlign: 'center' }]}>
             Earned minutes drain in real time — even across tabs, app close, or lock screen.
           </Text>
         </View>
-        <PixelProgressBar
-          value={gameRemainingSeconds}
-          max={Math.max(1, gameTotalSeconds)}
-          color={theme.gold}
-        />
         <PixelButton
           label="Stop playing"
           onPress={stopGameTimeEarly}
