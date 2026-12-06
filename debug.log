@@ -1,0 +1,17 @@
+[1206/190331.796:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1206/190332.136:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1206/190332.611:WARNING:ui\gl\angle_platform_impl.cc:39] vulkan_icd.cpp:391 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1206/190336.815:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1206/190346.829:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1206/190406.854:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1206/191222.948:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1206/191222.978:WARNING:ui\gl\angle_platform_impl.cc:39] vulkan_icd.cpp:391 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1206/191222.980:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1206/191227.986:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1206/191238.001:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1206/191258.007:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1206/191549.152:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1206/191549.152:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1206/191549.200:WARNING:ui\gl\angle_platform_impl.cc:39] vulkan_icd.cpp:391 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1206/191554.187:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1206/191604.212:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
