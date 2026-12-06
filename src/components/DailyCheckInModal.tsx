@@ -1,3 +1,4 @@
+import { useSafeInsets } from './AppSafeArea';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -90,6 +91,7 @@ interface DailyCheckInModalProps {
  */
 export function DailyCheckInModal({ visible, onClose, onChanged, onLevelUp }: DailyCheckInModalProps) {
   const theme = useAppTheme();
+  const safe = useSafeInsets();
   const { hudTitleText, hudLabelText, captionText } = usePixelStyles();
   // Snapshot of "now" taken once per mount so derived date constants stay
   // referentially stable for memoization.
@@ -199,7 +201,7 @@ export function DailyCheckInModal({ visible, onClose, onChanged, onLevelUp }: Da
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: theme.overlayScrim, justifyContent: 'center', padding: theme.spacing.md }}>
+      <View style={{ flex: 1, backgroundColor: theme.overlayScrim, justifyContent: 'center', padding: theme.spacing.md, paddingTop: theme.spacing.md + safe.top, paddingBottom: theme.spacing.md + safe.bottom }}>
         <PixelCard
           title="DAILY CHECK-IN"
           badge={`${checkedCount}/${daysInMonth}`}

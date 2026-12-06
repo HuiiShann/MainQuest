@@ -1,3 +1,4 @@
+import { useSafeInsets } from './AppSafeArea';
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Modal, Pressable, Text, TextInput, TextInputInstance, View } from 'react-native';
 import { PixelIcon, PixelSlot, usePixelStyles } from './PixelCard';
@@ -59,6 +60,7 @@ export function RolePinModal({
   parentEmail,
 }: RolePinModalProps) {
   const theme = useAppTheme();
+  const safe = useSafeInsets();
   const { hudLabelText, hudTitleText } = usePixelStyles();
   // The FORGOT PIN flow can promote verify -> set_pin in-place after the
   // Gmail OTP verifies; otherwise the caller's prop wins.
@@ -242,7 +244,7 @@ export function RolePinModal({
   if (resetStep === 'otp_reset') {
     return (
       <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
-        <View style={{ flex: 1, backgroundColor: theme.overlayScrim, justifyContent: 'center', padding: theme.spacing.lg }}>
+        <View style={{ flex: 1, backgroundColor: theme.overlayScrim, justifyContent: 'center', padding: theme.spacing.lg, paddingTop: theme.spacing.lg + safe.top, paddingBottom: theme.spacing.lg + safe.bottom }}>
           <View
             style={{
               backgroundColor: theme.cardSurface,
@@ -376,7 +378,7 @@ export function RolePinModal({
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
-      <View style={{ flex: 1, backgroundColor: theme.overlayScrim, justifyContent: 'center', padding: theme.spacing.lg }}>
+      <View style={{ flex: 1, backgroundColor: theme.overlayScrim, justifyContent: 'center', padding: theme.spacing.lg, paddingTop: theme.spacing.lg + safe.top, paddingBottom: theme.spacing.lg + safe.bottom }}>
         <View
           style={{
             backgroundColor: theme.cardSurface,

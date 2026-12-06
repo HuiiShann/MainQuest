@@ -1,3 +1,4 @@
+import { useSafeInsets } from './AppSafeArea';
 import React, { useEffect, useState } from 'react';
 import { Modal, Platform, Pressable, Text, TextInput, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
@@ -43,6 +44,7 @@ export function QrPairingModal({
   initialTab = 'my_qr',
 }: QrPairingModalProps) {
   const theme = useAppTheme();
+  const safe = useSafeInsets();
   const { hudTitleText, hudLabelText, bodyText, captionText } = usePixelStyles();
   const [tab, setTab] = useState<'my_qr' | 'scan'>(initialTab);
 
@@ -176,7 +178,7 @@ export function QrPairingModal({
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={handleClose}>
-      <View style={{ flex: 1, backgroundColor: theme.overlayScrim, justifyContent: 'center', padding: theme.spacing.md }}>
+      <View style={{ flex: 1, backgroundColor: theme.overlayScrim, justifyContent: 'center', padding: theme.spacing.md, paddingTop: theme.spacing.md + safe.top, paddingBottom: theme.spacing.md + safe.bottom }}>
         <PixelCard
           icon="shield"
           title="QR FAMILY PAIRING"

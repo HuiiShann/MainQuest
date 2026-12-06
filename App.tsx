@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AppState, Image, KeyboardAvoidingView, Platform, Pressable, SafeAreaView as RNSafeAreaView, ScrollView, StyleProp, Text, View, ViewStyle } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafeAreaView } from './src/components/AppSafeArea';
+import { AppState, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   Inter_400Regular,
@@ -75,16 +76,6 @@ type EntryStage = 'splash' | 'roleSelection' | 'quickConfirm' | 'signInForm' | '
 
 const SESSION_KEY = scopedKey('mainquest_session_v1');
 const DASHBOARD_BG = require('./assets/background/dashboardBackground.jpeg');
-/**
- * RN's SafeAreaView only insets on iOS. On Android (edge-to-edge) content draws
- * under the status bar and the system navigation bar, so pad by the real insets.
- */
-function SafeAreaView({ style, children }: { style?: StyleProp<ViewStyle>; children: React.ReactNode }) {
-  const insets = useSafeAreaInsets();
-  if (Platform.OS !== 'android') return <RNSafeAreaView style={style}>{children}</RNSafeAreaView>;
-  return <View style={[style, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>{children}</View>;
-}
-
 const PARENT_BG = require('./assets/background/parentBackground.jpeg');
 
 interface StoredSession {

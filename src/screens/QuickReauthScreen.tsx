@@ -1,5 +1,6 @@
+import { SafeAreaView } from '../components/AppSafeArea';
 import React from 'react';
-import { SafeAreaView, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import {
   PixelButton,

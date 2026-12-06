@@ -1,3 +1,4 @@
+import { useSafeInsets } from '../AppSafeArea';
 import React from 'react';
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { PixelIcon } from '../PixelCard';
@@ -20,6 +21,7 @@ interface Props {
  */
 export function ProofSheet({ visible, busy, onClose, children, overlay }: Props) {
   const theme = useAppTheme();
+  const safe = useSafeInsets();
   const type = makeType(theme);
   const close = () => {
     if (!busy) onClose();
@@ -45,7 +47,7 @@ export function ProofSheet({ visible, busy, onClose, children, overlay }: Props)
             borderColor: theme.border,
             paddingHorizontal: theme.spacing.md,
             paddingTop: 8,
-            paddingBottom: theme.spacing.lg,
+            paddingBottom: theme.spacing.lg + safe.bottom,
           }}
         >
           <View style={{ alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: theme.border, marginBottom: 8 }} />

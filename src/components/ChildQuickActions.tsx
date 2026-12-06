@@ -1,3 +1,4 @@
+import { useSafeInsets } from './AppSafeArea';
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
@@ -268,6 +269,7 @@ interface ChatMessageItem {
  */
 export function ChildQuickActions() {
   const theme = useAppTheme();
+  const safe = useSafeInsets();
   const { notice, noticeElement } = useNotice();
   const { bodyText, captionText, hudLabelText } = usePixelStyles();
   const [chatVisible, setChatVisible] = useState(false);
@@ -304,7 +306,7 @@ export function ChildQuickActions() {
       <Modal visible={chatVisible} transparent animationType="slide" onRequestClose={() => setChatVisible(false)}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={{ flex: 1, backgroundColor: theme.overlayScrim, paddingTop: 60, paddingBottom: 20, paddingHorizontal: theme.spacing.md }}
+          style={{ flex: 1, backgroundColor: theme.overlayScrim, paddingTop: Math.max(60, safe.top + 16), paddingBottom: 20 + safe.bottom, paddingHorizontal: theme.spacing.md }}
         >
           <View style={{ flex: 1 }}>
             <PixelCard icon="wizard" title="HOMEWORK MENTOR" badge="AI TUTOR" badgeColor={theme.enchanted} style={{ flex: 1, marginBottom: 0 }}>

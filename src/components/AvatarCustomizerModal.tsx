@@ -1,3 +1,4 @@
+import { useSafeInsets } from './AppSafeArea';
 import React, { useEffect, useState } from 'react';
 import { Image, ImageStyle, Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { HudButton } from './hud';
@@ -38,6 +39,7 @@ const pixelatedStyle: ImageStyle | null =
  */
 export function AvatarCustomizerModal({ visible, config, onClose, onGoEarnCoins, onGoStory }: AvatarCustomizerModalProps) {
   const theme = useAppTheme();
+  const safe = useSafeInsets();
   const typeStyles = makeType(theme);
   const { hudTitleText, hudLabelText, bodyText, captionText } = usePixelStyles();
   const { notice, noticeElement } = useNotice();
@@ -266,7 +268,7 @@ export function AvatarCustomizerModal({ visible, config, onClose, onGoEarnCoins,
         animationType="fade"
         onRequestClose={() => setPendingSkin(null)}
       >
-        <View style={{ flex: 1, backgroundColor: theme.overlayScrim, justifyContent: 'center', padding: theme.spacing.lg }}>
+        <View style={{ flex: 1, backgroundColor: theme.overlayScrim, justifyContent: 'center', padding: theme.spacing.lg, paddingTop: theme.spacing.lg + safe.top, paddingBottom: theme.spacing.lg + safe.bottom }}>
           <View
             style={{
               backgroundColor: theme.panel,

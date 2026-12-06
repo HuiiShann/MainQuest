@@ -1,3 +1,4 @@
+import { useSafeInsets } from './AppSafeArea';
 import React, { useCallback, useRef, useState } from 'react';
 import { Modal, ScrollView, Text, View } from 'react-native';
 import { PixelButton, PixelCard, PixelIconName, usePixelStyles } from './PixelCard';
@@ -27,12 +28,13 @@ interface PixelNoticeModalProps {
  */
 export function PixelNoticeModal({ visible, title, message, tone = 'info', action, onClose }: PixelNoticeModalProps) {
   const theme = useAppTheme();
+  const safe = useSafeInsets();
   const { bodyText } = usePixelStyles();
   const color = tone === 'success' ? theme.success : tone === 'error' ? theme.danger : theme.primary;
   const icon = tone === 'success' ? 'check' : tone === 'error' ? 'cross' : 'question_mark';
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: theme.overlayScrim, justifyContent: 'center', padding: theme.spacing.lg }}>
+      <View style={{ flex: 1, backgroundColor: theme.overlayScrim, justifyContent: 'center', padding: theme.spacing.lg, paddingTop: theme.spacing.lg + safe.top, paddingBottom: theme.spacing.lg + safe.bottom }}>
         <View style={{ width: '100%', maxWidth: 340, maxHeight: '90%', alignSelf: 'center' }}>
           <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}>
             <PixelCard icon={icon} title={title} style={{ marginBottom: 0 }}>

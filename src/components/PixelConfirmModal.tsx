@@ -1,3 +1,4 @@
+import { useSafeInsets } from './AppSafeArea';
 import React from 'react';
 import { Modal, ScrollView, Text, View } from 'react-native';
 import { PixelButton, PixelCard, usePixelStyles } from './PixelCard';
@@ -31,10 +32,11 @@ export function PixelConfirmModal({
   onCancel,
 }: PixelConfirmModalProps) {
   const theme = useAppTheme();
+  const safe = useSafeInsets();
   const { bodyText } = usePixelStyles();
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
-      <View style={{ flex: 1, backgroundColor: theme.overlayScrim, justifyContent: 'center', padding: theme.spacing.lg }}>
+      <View style={{ flex: 1, backgroundColor: theme.overlayScrim, justifyContent: 'center', padding: theme.spacing.lg, paddingTop: theme.spacing.lg + safe.top, paddingBottom: theme.spacing.lg + safe.bottom }}>
         <View style={{ width: '100%', maxWidth: 340, alignSelf: 'center' }}>
           {/* ScrollView keeps long messages from overflowing small screens. */}
           <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}>

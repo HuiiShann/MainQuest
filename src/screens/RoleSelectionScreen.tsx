@@ -1,5 +1,6 @@
+import { SafeAreaView } from '../components/AppSafeArea';
 import React, { useEffect, useState } from 'react';
-import { Animated, Easing, SafeAreaView, ScrollView, Text } from 'react-native';
+import { Animated, Easing, ScrollView, Text } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { usePixelStyles, PixelButton, PixelCard, PixelSlot } from '../components/PixelCard';
 import { useAppTheme } from '../theme/ThemeContext';
