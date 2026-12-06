@@ -1,0 +1,8 @@
+# Dependencies & temporary build/recording artifacts
+node_modules/
+.web-dist/
+.tmp-*/
+out/
+
+# Exceeds GitHub 100MB single-file limit (already captured in public/assets/clips/06-story-game-boss.mp4)
+materials/Science_textbook.pdf

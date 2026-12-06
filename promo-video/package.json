@@ -4,7 +4,10 @@
   "private": true,
   "scripts": {
     "studio": "remotion studio src/index.ts",
-    "render": "remotion render src/index.ts MainQuestShowcase out/MainQuest_Keynote_Showcase.mp4 --fps=60 --codec=h264 --crf=18 --concurrency=2 --timeout=120000"
+    "capture": "node scripts/capture-clips.mjs",
+    "render": "remotion render src/index.ts MainQuestShowcase out/MainQuest_Keynote_Showcase_VideoLogo.mp4 --fps=30 --codec=h264 --crf=18 --concurrency=2 --timeout=120000",
+    "render:video-logo": "remotion render src/index.ts MainQuestShowcase out/MainQuest_Keynote_Showcase_VideoLogo.mp4 --fps=30 --codec=h264 --crf=18 --concurrency=2 --timeout=120000",
+    "render:static-logo": "remotion render src/index.ts MainQuestShowcaseStaticLogo out/MainQuest_Keynote_Showcase_2min_StaticLogo.mp4 --fps=30 --codec=h264 --crf=18 --concurrency=2 --timeout=120000"
   },
   "dependencies": {
     "@remotion/cli": "^4.0.0",
