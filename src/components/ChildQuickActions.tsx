@@ -7,6 +7,7 @@ import {
   Modal,
   PanResponder,
   Platform,
+  useWindowDimensions,
   Pressable,
   ScrollView,
   Text,
@@ -166,18 +167,23 @@ function MentorFloatingButton({ onPress }: { onPress: () => void }) {
   // blocks what the child is looking at (e.g. the story map or a boss fight).
   const [bob] = useState(() => new Animated.Value(0));
   const [pan] = useState(() => new Animated.ValueXY());
+  const win = useWindowDimensions();
+  const insets = useSafeInsets();
+  const [panHandlers, setPanHandlers] = useState<object>({});
+  // Built in an effect so it can close over the live screen size: the button may
+  // travel from its resting corner (bottom 16 / right 16) to the opposite edges only.
   useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(bob, { toValue: -5, duration: 900, useNativeDriver: true }),
-        Animated.timing(bob, { toValue: 0, duration: 900, useNativeDriver: true }),
-      ]),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [bob]);
-  const [panResponder] = useState(() =>
-    PanResponder.create({
+    const minX = -Math.max(0, win.width - BUTTON_SIZE - 32);
+    const minY = -Math.max(0, win.height - BUTTON_SIZE - 32 - insets.top - insets.bottom - 8);
+    let x = 0;
+    let y = 0;
+    const idX = pan.x.addListener(({ value }) => {
+      x = value;
+    });
+    const idY = pan.y.addListener(({ value }) => {
+      y = value;
+    });
+    const responder = PanResponder.create({
       onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > 8 || Math.abs(g.dy) > 8,
       onPanResponderGrant: () => {
         pan.extractOffset();
@@ -185,9 +191,22 @@ function MentorFloatingButton({ onPress }: { onPress: () => void }) {
       onPanResponderMove: Animated.event([null, { dx: pan.x, dy: pan.y }], { useNativeDriver: false }),
       onPanResponderRelease: () => {
         pan.flattenOffset();
+        // Snap back inside the screen if it was dragged past an edge.
+        const cx = Math.min(0, Math.max(minX, x));
+        const cy = Math.min(0, Math.max(minY, y));
+        if (cx !== x || cy !== y) {
+          Animated.spring(pan, { toValue: { x: cx, y: cy }, useNativeDriver: false, bounciness: 6 }).start();
+        }
       },
-    }),
-  );
+    });
+    // The responder depends on the live window size, so it can only exist after layout.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPanHandlers(responder.panHandlers);
+    return () => {
+      pan.x.removeListener(idX);
+      pan.y.removeListener(idY);
+    };
+  }, [pan, win.width, win.height, insets.top, insets.bottom]);
 
   const animateTo = (target: number) => {
     Animated.spring(scale, {
@@ -230,7 +249,7 @@ function MentorFloatingButton({ onPress }: { onPress: () => void }) {
   const shadowOffset = hovered ? 4 : 3;
   return (
     <Animated.View
-      {...panResponder.panHandlers}
+      {...panHandlers}
       style={{
         position: 'absolute',
         // Sits clear of the bottom nav bar; the dashboard ScrollView adds

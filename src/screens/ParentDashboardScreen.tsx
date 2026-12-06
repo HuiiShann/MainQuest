@@ -215,7 +215,7 @@ export function ParentDashboardScreen(props: {
               childId={editingLimitChild.childId}
               childEmail={editingLimitChild.email}
               childNickname={editingLimitChild.nickname}
-              onChange={(mins) => {
+              onChange={(mins, sync) => {
                 // Refresh the pill on their PAIRED CHILDREN row immediately.
                 setChildLimits((prev) => ({ ...prev, [editingLimitChild.childId]: mins }));
                 // Keep the app-level limit (Child Mode timer) in step for the
@@ -224,7 +224,15 @@ export function ParentDashboardScreen(props: {
                   ctx.setActiveDailyLimitMins(mins);
                   props.onDailyLimitChange?.(mins);
                 }
-                notice('LIMIT SAVED', `${editingLimitChild.nickname}'s daily game limit is now ${mins} min.`, 'success');
+                if (sync === 'local-only') {
+                  notice(
+                    'SAVED ON THIS PHONE ONLY',
+                    `${editingLimitChild.nickname}'s phone could not be reached: they may not have signed in on their own phone yet, or you are offline. The ${mins} min limit will reach them once they sign in and you save it again.`,
+                    'info',
+                  );
+                } else {
+                  notice('LIMIT SAVED', `${editingLimitChild.nickname}'s daily game limit is now ${mins} min.`, 'success');
+                }
                 setEditingLimitChild(null);
               }}
             />

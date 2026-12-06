@@ -3,7 +3,7 @@ import { Text, View } from 'react-native';
 import { HudButton } from '../../components/hud';
 import { PixelSlot, usePixelStyles } from '../../components/PixelCard';
 import { useAppTheme } from '../../theme/ThemeContext';
-import { updateChildDailyLimit, updateProfile } from '../../services/storageService';
+import { LimitSyncResult, updateChildDailyLimit, updateProfile } from '../../services/storageService';
 
 export const DAILY_LIMIT = { min: 15, max: 240, step: 15 } as const;
 
@@ -14,7 +14,7 @@ interface Props {
   childEmail?: string;
   childNickname?: string;
   /** Called after the new limit is saved, so the app can use it right away. */
-  onChange?: (mins: number) => void;
+  onChange?: (mins: number, sync?: LimitSyncResult) => void;
 }
 
 /**
@@ -42,12 +42,13 @@ export function DailyLimitControl({ dailyLimitMins, childId, childEmail, childNi
     if (saving || draftMins === dailyLimitMins) return;
     setSaving(true);
     try {
+      let sync: LimitSyncResult = 'synced';
       if (childId) {
-        await updateChildDailyLimit(childId, draftMins, childEmail);
+        sync = await updateChildDailyLimit(childId, draftMins, childEmail);
       } else {
         await updateProfile({ daily_game_limit_mins: draftMins });
       }
-      onChange?.(draftMins);
+      onChange?.(draftMins, sync);
     } finally {
       setSaving(false);
     }

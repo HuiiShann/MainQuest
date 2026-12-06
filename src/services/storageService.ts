@@ -2334,7 +2334,10 @@ export async function clearChildData(childId: string): Promise<void> {
 }
 
 /** Update max daily game limit for a specific child (primary or paired). */
-export async function updateChildDailyLimit(childId: string, mins: number, email?: string): Promise<void> {
+/** 'synced' = the child's cloud profile now has the cap; 'local-only' = saved here only. */
+export type LimitSyncResult = 'synced' | 'local-only';
+
+export async function updateChildDailyLimit(childId: string, mins: number, email?: string): Promise<LimitSyncResult> {
   const data = await loadAppData();
   if (childId === data.profile.id) {
     await updateProfile({ daily_game_limit_mins: mins });
@@ -2344,14 +2347,24 @@ export async function updateChildDailyLimit(childId: string, mins: number, email
   }
   // Write the cap straight to the child's cloud profile so it survives the next
   // refresh and the child's phone can pull it.
-  if (!supabase || IS_DEMO_MODE || isDemoActive()) return;
+  if (!supabase || IS_DEMO_MODE || isDemoActive()) return 'synced';
   const cloudId = email?.trim() ? profileIdForEmail(email) : childId;
-  if (!isUuid(cloudId)) return;
+  if (!isUuid(cloudId)) return 'local-only';
   try {
-    const { error } = await supabase.from('profiles').update({ daily_game_limit_mins: mins }).eq('id', cloudId);
-    if (error) logSupabaseError('limit:update', error);
+    const { data: rows, error } = await supabase
+      .from('profiles')
+      .update({ daily_game_limit_mins: mins })
+      .eq('id', cloudId)
+      .select('id');
+    if (error) {
+      logSupabaseError('limit:update', error);
+      return 'local-only';
+    }
+    // No row updated: the child has never signed in on their own phone.
+    return (rows ?? []).length > 0 ? 'synced' : 'local-only';
   } catch (err) {
     logSupabaseError('limit:update', err);
+    return 'local-only';
   }
 }
 
