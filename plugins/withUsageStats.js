@@ -15,6 +15,7 @@
  */
 
 const { AndroidConfig, withAndroidManifest, withDangerousMod, withMainApplication } = require('expo/config-plugins');
+/* global __dirname */
 const fs = require('fs');
 const path = require('path');
 
@@ -37,6 +38,8 @@ function addUsageStatsPermissions(androidManifest) {
     { $: { 'android:name': 'android.permission.SYSTEM_ALERT_WINDOW' } },
     { $: { 'android:name': 'android.permission.ACCESS_NOTIFICATION_POLICY' } },
     { $: { 'android:name': 'android.permission.POST_NOTIFICATIONS' } },
+    { $: { 'android:name': 'android.permission.FOREGROUND_SERVICE' } },
+    { $: { 'android:name': 'android.permission.FOREGROUND_SERVICE_SPECIAL_USE' } },
   ];
   for (const perm of wanted) {
     const name = perm.$['android:name'];
@@ -539,12 +542,40 @@ import com.facebook.react.uimanager.ViewManager
 
 class UsageStatsPackage : ReactPackage {
   override fun createNativeModules(reactContext: ReactApplicationContext): List<NativeModule> =
-    listOf(UsageStatsModule(reactContext))
+    listOf(UsageStatsModule(reactContext), GameGuardModule(reactContext))
 
   override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<*, *>> =
     emptyList()
 }
 `;
+
+
+/** Registers the game guard foreground service in <application>. */
+function addGameGuardService(androidManifest, packageId) {
+  const app = androidManifest.manifest && androidManifest.manifest.application && androidManifest.manifest.application[0];
+  if (!app) return androidManifest;
+  const services = app.service ?? [];
+  const name = packageId + '.GameGuardService';
+  if (!services.some((svc) => svc.$ && svc.$['android:name'] === name)) {
+    services.push({
+      $: {
+        'android:name': name,
+        'android:exported': 'false',
+        'android:foregroundServiceType': 'specialUse',
+      },
+      property: [
+        {
+          $: {
+            'android:name': 'android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE',
+            'android:value': 'parental_game_time_guard',
+          },
+        },
+      ],
+    });
+  }
+  app.service = services;
+  return androidManifest;
+}
 
 // ---------------------------------------------------------------- mod writers
 
@@ -569,6 +600,10 @@ function withUsageStatsSources(config, packagePath) {
       const pkgName = packagePath.split('.').join('.');
       fs.writeFileSync(path.join(pkgDir, 'UsageStatsModule.kt'), USAGE_STATS_MODULE_KT.replaceAll('%PACKAGE_NAME%', pkgName));
       fs.writeFileSync(path.join(pkgDir, 'UsageStatsPackage.kt'), USAGE_STATS_PACKAGE_KT.replaceAll('%PACKAGE_NAME%', pkgName));
+      for (const file of ['GameGuardService.kt', 'GameGuardModule.kt']) {
+        const template = fs.readFileSync(path.join(__dirname, 'native', file), 'utf8');
+        fs.writeFileSync(path.join(pkgDir, file), template.replaceAll('%PACKAGE_NAME%', pkgName));
+      }
       return config;
     },
   ]);
@@ -587,6 +622,7 @@ module.exports = function withUsageStats(config) {
   // 1. Manifest permissions
   config = withAndroidManifest(config, (config) => {
     addUsageStatsPermissions(config.modResults);
+    addGameGuardService(config.modResults, packageId);
     return config;
   });
 

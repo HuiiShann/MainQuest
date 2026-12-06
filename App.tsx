@@ -30,7 +30,11 @@ import { fonts } from './src/theme/hudTheme';
 import { DEFAULT_THEME_ID, THEMES, ThemeProvider, useAppTheme } from './src/theme/ThemeContext';
 import { IS_DEMO_MODE, scopedKey } from './src/config/appVariant';
 import { UserRole } from './src/types/database';
-import { initTimerManager } from './src/services/timerManager';
+import { getTimerSnapshot, initTimerManager } from './src/services/timerManager';
+import { applyGuard, canDrawOverlays, consumeGuardLockReason, isGameGuardAvailable, openOverlaySettings, type GuardLockReason } from './src/native/gameGuard';
+import { formatMinuteOfDay, loadPlayPolicy, pullPlayPolicy } from './src/services/playPolicy';
+import { isoDay, loadMonth, monthKey } from './src/components/DailyCheckInModal';
+import { useNotice } from './src/components/PixelNoticeModal';
 import { syncStoryFromSupabase } from './src/services/storyService';
 import {
   PairedChildLink,
@@ -193,6 +197,8 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
   const [dailyLimitMins, setDailyLimitMins] = useState(60);
   const [pinModalVisible, setPinModalVisible] = useState(false);
   const [usagePromptVisible, setUsagePromptVisible] = useState(false);
+  const [overlayPromptVisible, setOverlayPromptVisible] = useState(false);
+  const { notice: lockNotice, noticeElement: lockNoticeElement } = useNotice();
   /** Which RolePinModal mode the gate is in: verify existing or capture a new PIN. */
   const [pinModalMode, setPinModalMode] = useState<'verify' | 'set_pin'>('verify');
   /** RememberedUser context for the active PIN flow (email for reset, PIN persist). */
@@ -366,14 +372,78 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
       ]);
       await uploadGameUsageToCloud({ totalMinutes, logs });
     };
+    // Game guard (Android APK): push the guardian's play rules + today's allowance
+    // to the on-device service that locks game apps, and explain any lock.
+    let overlayAsked = false;
+    const syncGuard = async () => {
+      if (!isGameGuardAvailable() || !isNativeMonitorAvailable()) return;
+      try {
+        const data = await loadAppData();
+        const policy = await pullPlayPolicy(data.profile.id);
+        const usageOk = await hasUsagePermission();
+        const overlayOk = await canDrawOverlays();
+        if (policy.lockEnabled && usageOk && !overlayOk && !overlayAsked) {
+          overlayAsked = true;
+          setOverlayPromptVisible(true);
+        }
+        const now = new Date();
+        const todayDate = isoDay(now);
+        const month = await loadMonth(monthKey(now));
+        const limit = data.profile.daily_game_limit_mins ?? dailyLimitMins;
+        const used = usageOk ? await getTodayGameMinutes(limit) : 0;
+        const session = getTimerSnapshot().gameTime;
+        await applyGuard({
+          policy,
+          bankMins: Math.floor(data.profile.unlocked_playtime_mins ?? 0),
+          dailyLimitMins: limit,
+          usedTodayMins: used,
+          sessionUntilMs: session && session.endTimeMs > Date.now() ? session.endTimeMs : 0,
+          checkedInDate: month.days.includes(todayDate) ? todayDate : '',
+          todayDate,
+          trackingOk: usageOk,
+          cloud:
+            process.env.EXPO_PUBLIC_SUPABASE_URL && process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY
+              ? {
+                  url: process.env.EXPO_PUBLIC_SUPABASE_URL,
+                  anonKey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY,
+                  profileId: data.profile.id,
+                }
+              : undefined,
+        });
+      } catch {
+        // best-effort
+      }
+    };
+    const explainLock = async () => {
+      const reason = await consumeGuardLockReason();
+      if (!reason) return;
+      const policy = await loadPlayPolicy((await loadAppData()).profile.id);
+      const messages: Record<GuardLockReason, [string, string]> = {
+        TIME_UP: ['GAME TIME IS UP', 'You have used all your game time for today. Finish more quests to earn more, hero!'],
+        OUTSIDE_HOURS: [
+          'NOT PLAY TIME',
+          `Games are open from ${formatMinuteOfDay(policy.startMin)} to ${formatMinuteOfDay(policy.endMin)}. Come back then!`,
+        ],
+        NO_CHECKIN: ['CHECK IN FIRST', 'Do your daily check-in on the dashboard to unlock games today.'],
+      };
+      const [title, message] = messages[reason];
+      lockNotice(title, message, 'info');
+    };
     pull();
     void publish();
-    const pullTimer = setInterval(pull, 8000);
+    void syncGuard();
+    void explainLock();
+    const pullTimer = setInterval(() => {
+      pull();
+      void syncGuard();
+    }, 8000);
     const publishTimer = setInterval(() => void publish(), 60000);
     const appSub = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
         pull();
         void publish();
+        void syncGuard();
+        void explainLock();
       }
     });
     return () => {
@@ -381,7 +451,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
       clearInterval(publishTimer);
       appSub.remove();
     };
-  }, [ready, entryStage, role, demoMode, dailyLimitMins]);
+  }, [ready, entryStage, role, demoMode, dailyLimitMins, lockNotice]);
 
   /**
    * Persist a freshly set parent PIN: profile.parent_pin + RememberedUser +
@@ -940,6 +1010,19 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
         }}
         onCancel={() => setUsagePromptVisible(false)}
       />
+      <PixelConfirmModal
+        visible={overlayPromptVisible}
+        title="ALLOW GAME LOCK?"
+        message="Your guardian turned on Game Lock. Allow MainQuest to show over other apps so it can bring you back here when game time is up. Tap ALLOW, switch it ON, then return to the app."
+        confirmLabel="ALLOW"
+        cancelLabel="LATER"
+        onConfirm={() => {
+          setOverlayPromptVisible(false);
+          void openOverlaySettings();
+        }}
+        onCancel={() => setOverlayPromptVisible(false)}
+      />
+      {lockNoticeElement}
       </HudScreen>
     </SafeAreaView>
   );

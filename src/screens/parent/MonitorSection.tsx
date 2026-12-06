@@ -41,6 +41,8 @@ export function MonitorSection({
     gameLogs,
     needsUsagePermission,
     isSampleUsage,
+    usageFromCloud,
+    reportAgeMins,
     showAllQuests,
     setShowAllQuests,
     overtime,
@@ -112,6 +114,25 @@ export function MonitorSection({
           badge={overtime ? 'OVERTIME ALERT' : 'WITHIN LIMITS'}
           badgeColor={overtime ? theme.danger : theme.success}
         >
+          {overtime && !isSampleUsage ? (
+            <PixelSlot style={{ borderColor: theme.dangerEdge }}>
+              <Text style={[hudLabelText, { color: theme.danger }]}>OVER TODAY&apos;S LIMIT</Text>
+              <Text style={[captionText, { color: theme.textPrimary, marginTop: 2 }]}>
+                {displayName(childName)} has played {gameMinutes} min today — {gameMinutes - dailyLimitMins} min past the {dailyLimitMins} min limit.
+              </Text>
+            </PixelSlot>
+          ) : null}
+          {usageFromCloud && !isSampleUsage && (reportAgeMins === null || reportAgeMins > 20) ? (
+            <PixelSlot style={{ borderColor: theme.goldBorder }}>
+              <Text style={[hudLabelText, { color: theme.goldText }]}>
+                {reportAgeMins === null ? 'NO REPORT FROM CHILD PHONE TODAY' : `NO REPORT FOR ${reportAgeMins} MIN`}
+              </Text>
+              <Text style={[captionText, { color: theme.textPrimary, marginTop: 2 }]}>
+                Game time below may be out of date. Usage Access may be off, the app was stopped, or the phone is offline —
+                ask {displayName(childName)} to open MainQuest once.
+              </Text>
+            </PixelSlot>
+          ) : null}
           {isSampleUsage ? (
             <PixelSlot style={{ borderColor: theme.goldBorder }}>
               <Text style={[hudLabelText, { color: theme.goldText }]}>SAMPLE DATA</Text>

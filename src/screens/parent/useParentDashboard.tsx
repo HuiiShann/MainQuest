@@ -44,6 +44,14 @@ export const slotInputStyle = (theme: AppTheme) => ({
 });
 
 /** All Parent Mode state + actions, shared by the per-tab sections. */
+/** Whole minutes since an ISO timestamp; null when there is none. */
+function minutesSince(iso?: string): number | null {
+  if (!iso) return null;
+  const t = new Date(iso).getTime();
+  if (!Number.isFinite(t)) return null;
+  return Math.max(0, Math.round((Date.now() - t) / 60000));
+}
+
 export function useParentDashboard({
   dailyLimitMins,
   childName = 'Little Bro',
@@ -85,7 +93,13 @@ export function useParentDashboard({
   /** Real builds only: Usage Access not yet granted -> show the setup banner. */
   const [needsUsagePermission, setNeedsUsagePermission] = useState(false);
   /** Web / iOS / Expo Go show mock usage — label it so parents don't take it as real. */
-  const isSampleUsage = !isNativeMonitorAvailable();
+  const isSampleUsage = isDemoActive();
+  /**
+   * Cloud-sourced usage (child on another phone): minutes since that phone last
+   * reported, so a silent / switched-off tracker is visible. null age = no report today.
+   */
+  const [usageFromCloud, setUsageFromCloud] = useState(false);
+  const [reportAgeMins, setReportAgeMins] = useState<number | null>(null);
   const [ruleTitle, setRuleTitle] = useState('');
   const [ruleCost, setRuleCost] = useState('');
   const [ruleMins, setRuleMins] = useState('');
@@ -166,7 +180,10 @@ export function useParentDashboard({
         if (seq !== refreshSeqRef.current) return;
         setGameMinutes(cloudUsage?.totalMinutes ?? 0);
         setGameLogs(cloudUsage?.logs ?? []);
+        setUsageFromCloud(true);
+        setReportAgeMins(minutesSince(cloudUsage?.updatedAt));
       }
+      if (isDemoActive()) setUsageFromCloud(false);
       setNeedsUsagePermission(false);
       setAnalytics(buildLocalAnalytics(child.quests, child.redemptions, analyticsRange));
       return;
@@ -192,6 +209,8 @@ export function useParentDashboard({
     const primaryLink = pairedLink ?? paired.find((c) => c.childId === primaryChildId) ?? null;
     let todayMins = 0;
     let todayLogs: Awaited<ReturnType<typeof getTodayGameLogs>> = [];
+    let cloudAge: number | null = null;
+    let fromCloud = false;
     if (isDemoActive()) {
       todayMins = await getTodayGameMinutes(primaryLimit);
       todayLogs = await getTodayGameLogs(primaryLimit);
@@ -201,6 +220,8 @@ export function useParentDashboard({
       );
       todayMins = cloudUsage?.totalMinutes ?? 0;
       todayLogs = (cloudUsage?.logs ?? []) as typeof todayLogs;
+      cloudAge = minutesSince(cloudUsage?.updatedAt);
+      fromCloud = true;
     } else if (isNativeMonitorAvailable()) {
       todayMins = await getTodayGameMinutes(primaryLimit);
       todayLogs = await getTodayGameLogs(primaryLimit);
@@ -213,6 +234,8 @@ export function useParentDashboard({
     if (seq !== refreshSeqRef.current) return;
     setGameMinutes(todayMins);
     setGameLogs(todayLogs);
+    setUsageFromCloud(fromCloud);
+    setReportAgeMins(cloudAge);
     setAnalytics(summary);
     setNeedsUsagePermission(needsPerm);
   }, [analyticsRange, childName, dailyLimitMins, selectedChildId]);
@@ -489,6 +512,8 @@ export function useParentDashboard({
     needsUsagePermission,
     setNeedsUsagePermission,
     isSampleUsage,
+    usageFromCloud,
+    reportAgeMins,
     ruleTitle,
     setRuleTitle,
     ruleCost,

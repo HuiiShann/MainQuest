@@ -12,6 +12,7 @@ import {
   getOrCreateAccountId,
   getPairedChildrenForParent,
   loadRememberedUser,
+  profileIdForEmail,
   saveAccountRecord,
   saveRememberedUser,
   unpairChildFromParent,
@@ -25,6 +26,7 @@ import { SummarySection } from './parent/SummarySection';
 import { RewardsSection } from './parent/RewardsSection';
 import { GuidesSection } from './parent/GuidesSection';
 import { DailyLimitControl } from './parent/DailyLimitControl';
+import { PlayHoursControl } from './parent/PlayHoursControl';
 import { ThemePickerSlot } from '../components/ThemePickerSlot';
 import { displayName, formatQuestDate, getQuestDoneIso } from '../services/format';
 
@@ -115,6 +117,10 @@ export function ParentDashboardScreen(props: {
   const [confirmingUnpair, setConfirmingUnpair] = useState<PairedChildLink | null>(null);
   /** Child whose daily-limit edit sub-page is open (settings only). */
   const [editingLimitChild, setEditingLimitChild] = useState<PairedChildLink | null>(null);
+  /** Child the GAME LOCK card is editing (defaults to the active / first child). */
+  const [lockChildId, setLockChildId] = useState<string | null>(null);
+  const lockChild =
+    pairedChildren.find((c) => c.childId === (lockChildId ?? activeChildId)) ?? pairedChildren[0] ?? null;
   /** Per-child daily limits for the PAIRED CHILDREN pills, keyed by childId. */
   const [childLimits, setChildLimits] = useState<Record<string, number>>({});
 
@@ -270,6 +276,43 @@ export function ParentDashboardScreen(props: {
             />
           </PixelCard>
         ) : (
+          <>
+          {lockChild ? (
+            <PixelCard title="GAME LOCK" badge="ANDROID" badgeColor={theme.gold}>
+              {pairedChildren.length > 1 ? (
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.xs, marginBottom: theme.spacing.sm }}>
+                  {pairedChildren.map((c) => {
+                    const on = c.childId === lockChild.childId;
+                    return (
+                      <Pressable
+                        key={c.childId}
+                        onPress={() => setLockChildId(c.childId)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Edit game lock for ${c.nickname}`}
+                        style={{
+                          backgroundColor: on ? theme.primary : theme.slotSurface,
+                          paddingHorizontal: 10,
+                          paddingVertical: 6,
+                          borderWidth: 1,
+                          borderColor: on ? theme.primary : theme.outline,
+                        }}
+                      >
+                        <Text style={[hudLabelText, { color: on ? readableInk(theme.primary) : theme.textSecondary, fontSize: 11 }]}>
+                          {c.nickname.toUpperCase()}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              ) : null}
+              <PlayHoursControl
+                key={lockChild.childId}
+                profileId={lockChild.email ? profileIdForEmail(lockChild.email) : lockChild.childId}
+                childNickname={lockChild.nickname}
+                onSaved={() => notice('GAME LOCK SAVED', `${lockChild.nickname}'s game lock rules are updated.`, 'success')}
+              />
+            </PixelCard>
+          ) : null}
           <PixelCard title="GUARDIAN SETTINGS" badge="APP" badgeColor={theme.enchanted}>
             <PixelSlot>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -474,6 +517,7 @@ export function ParentDashboardScreen(props: {
             ) : null}
             {onLogOut ? <PixelButton label={IS_DEMO_MODE ? 'Switch to child view' : props.onResetDemo ? 'Exit demo' : 'Log out'} onPress={onLogOut} color={IS_DEMO_MODE ? theme.primary : theme.danger} style={{ marginBottom: 0 }} /> : null}
           </PixelCard>
+          </>
         )
       ) : null}
 

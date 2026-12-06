@@ -173,6 +173,12 @@ function todayISO(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
+/** Local calendar day (YYYY-MM-DD) — game usage resets at the phone's local midnight. */
+export function localDayISO(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 function defaultProfile(): Profile {
   return {
     id: IS_DEMO_MODE ? DEMO_PROFILE_ID : uid(),
@@ -1522,6 +1528,8 @@ export async function syncPlaytimeToBackend(
 export interface CloudGameUsage {
   totalMinutes: number;
   logs: { app_package: string; app_name: string; minutes_used: number; is_overtime: boolean }[];
+  /** ISO time the child's phone last reported (cloud reads only). */
+  updatedAt?: string;
 }
 
 /**
@@ -1535,7 +1543,7 @@ export async function uploadGameUsageToCloud(usage: CloudGameUsage): Promise<voi
     if (!isUuid(data.profile.id)) return;
     const { error } = await supabase.from('game_usage_daily').upsert({
       profile_id: data.profile.id,
-      usage_date: todayISO(),
+      usage_date: localDayISO(),
       total_minutes: Math.max(0, Math.round(usage.totalMinutes)),
       logs: usage.logs,
       updated_at: new Date().toISOString(),
@@ -1552,13 +1560,17 @@ export async function fetchGameUsageFromCloud(profileId: string): Promise<CloudG
   try {
     const { data: row, error } = await supabase
       .from('game_usage_daily')
-      .select('total_minutes, logs')
+      .select('total_minutes, logs, updated_at')
       .eq('profile_id', profileId)
-      .eq('usage_date', todayISO())
+      .eq('usage_date', localDayISO())
       .maybeSingle();
     if (error || !row) return null;
-    const r = row as { total_minutes: number; logs: CloudGameUsage['logs'] | null };
-    return { totalMinutes: r.total_minutes ?? 0, logs: Array.isArray(r.logs) ? r.logs : [] };
+    const r = row as { total_minutes: number; logs: CloudGameUsage['logs'] | null; updated_at?: string | null };
+    return {
+      totalMinutes: r.total_minutes ?? 0,
+      logs: Array.isArray(r.logs) ? r.logs : [],
+      updatedAt: r.updated_at ?? undefined,
+    };
   } catch {
     return null;
   }

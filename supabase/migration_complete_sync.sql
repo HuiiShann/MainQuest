@@ -219,3 +219,30 @@ create policy "game_usage_daily_anon_select" on game_usage_daily for select to a
 create policy "game_usage_daily_anon_insert" on game_usage_daily for insert to anon, authenticated with check (true);
 create policy "game_usage_daily_anon_update" on game_usage_daily for update to anon, authenticated using (true) with check (true);
 create policy "game_usage_daily_anon_delete" on game_usage_daily for delete to anon, authenticated using (true);
+
+
+-- ============================================================================
+-- 10) play_policy — guardian-set rules for when a child may play games
+--     (play hours window, check-in requirement, lock on/off). The child's phone
+--     pulls it and the on-device game guard enforces it.
+-- ============================================================================
+create table if not exists play_policy (
+  profile_id uuid primary key references profiles(id) on delete cascade,
+  lock_enabled boolean not null default true,
+  window_enabled boolean not null default false,
+  start_min integer not null default 960,   -- minutes after midnight (16:00)
+  end_min integer not null default 1260,    -- minutes after midnight (21:00)
+  require_checkin boolean not null default false,
+  updated_at timestamptz not null default now()
+);
+
+alter table play_policy enable row level security;
+
+drop policy if exists "play_policy_anon_select" on play_policy;
+drop policy if exists "play_policy_anon_insert" on play_policy;
+drop policy if exists "play_policy_anon_update" on play_policy;
+drop policy if exists "play_policy_anon_delete" on play_policy;
+create policy "play_policy_anon_select" on play_policy for select to anon, authenticated using (true);
+create policy "play_policy_anon_insert" on play_policy for insert to anon, authenticated with check (true);
+create policy "play_policy_anon_update" on play_policy for update to anon, authenticated using (true) with check (true);
+create policy "play_policy_anon_delete" on play_policy for delete to anon, authenticated using (true);
