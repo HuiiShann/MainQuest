@@ -11,12 +11,14 @@ interface Props {
   hasPhoto: boolean;
   onRemovePhoto: () => void;
   onSnapHomework: () => void;
+  /** Pick an existing homework photo (e.g. one the teacher sent) from the gallery. */
+  onPickHomework: () => void;
   onForge: () => void;
   generating: boolean;
 }
 
 /** Homework input (typed or photo) → AI quest generation. */
-export function QuestForgeCard({ homeworkInput, onChangeHomework, hasPhoto, onRemovePhoto, onSnapHomework, onForge, generating }: Props) {
+export function QuestForgeCard({ homeworkInput, onChangeHomework, hasPhoto, onRemovePhoto, onSnapHomework, onPickHomework, onForge, generating }: Props) {
   const theme = useAppTheme();
   const typeStyles = makeType(theme);
   const { hudLabelText, bodyText, captionText } = usePixelStyles();
@@ -79,10 +81,11 @@ export function QuestForgeCard({ homeworkInput, onChangeHomework, hasPhoto, onRe
           </Pressable>
         </View>
       ) : null}
-      <View style={{ flexDirection: 'row', alignItems: 'stretch', gap: 12 }}>
+      {/* Photo sources side by side, the main action full width below. */}
+      <View style={{ flexDirection: 'row', alignItems: 'stretch', gap: 12, marginBottom: 12 }}>
         <View style={{ flex: 1 }}>
           <HudButton
-            label={hasPhoto ? 'Retake photo' : 'Snap list'}
+            label={hasPhoto ? 'Retake' : 'Snap list'}
             variant="secondary"
             icon={<PixelIcon name="camera" size={16} />}
             onPress={onSnapHomework}
@@ -91,14 +94,21 @@ export function QuestForgeCard({ homeworkInput, onChangeHomework, hasPhoto, onRe
         </View>
         <View style={{ flex: 1 }}>
           <HudButton
-            label={generating ? 'Forging…' : 'Forge Quests'}
-            variant="primary"
-            icon={<PixelIcon name="sword" size={16} />}
-            onPress={onForge}
+            label="From gallery"
+            variant="secondary"
+            icon={<PixelIcon name="photo" size={16} />}
+            onPress={onPickHomework}
             disabled={generating}
           />
         </View>
       </View>
+      <HudButton
+        label={generating ? 'Forging…' : 'Forge Quests'}
+        variant="primary"
+        icon={<PixelIcon name="sword" size={16} />}
+        onPress={onForge}
+        disabled={generating}
+      />
     </Panel>
   );
 }

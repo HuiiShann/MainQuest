@@ -3,7 +3,7 @@ import { LayoutChangeEvent, Text, View } from 'react-native';
 import { PixelCoin } from '../../components/PixelCoin';
 import { AnimatedPixelFire } from '../../components/PixelStatIcons';
 import { PixelButton, PixelCard, PixelIcon, PixelSlot } from '../../components/PixelCard';
-import { HudButton } from '../../components/hud';
+import { HudButton, withAlpha } from '../../components/hud';
 import { IconQrScan } from '../../components/IconQrScan';
 import { StudentAvatar } from '../../components/StudentAvatar';
 import { openUsageAccessSettings } from '../../native/androidMonitor';
@@ -123,7 +123,15 @@ export function MonitorSection({
             </PixelSlot>
           ) : null}
           {usageFromCloud && !isSampleUsage && (reportAgeMins === null || reportAgeMins > 20) ? (
-            <PixelSlot style={{ borderColor: theme.goldBorder }}>
+            <PixelSlot
+              style={{
+                // Full yellow frame + soft yellow fill (like Summary's "On track").
+                borderColor: theme.goldBorder,
+                borderBottomColor: theme.goldBorder,
+                borderBottomWidth: 2,
+                backgroundColor: withAlpha(theme.gold, 0.14),
+              }}
+            >
               <Text style={[hudLabelText, { color: theme.goldText }]}>
                 {reportAgeMins === null ? 'NO REPORT FROM CHILD PHONE TODAY' : `NO REPORT FOR ${reportAgeMins} MIN`}
               </Text>

@@ -771,7 +771,14 @@ export function SubjectRoadmapScreen({
       {/* Upload-append modal */}
       <Modal visible={upload.visible} transparent animationType="slide">
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, backgroundColor: 'rgba(20,10,4,0.9)', justifyContent: 'flex-end' }}>
-          <View style={{ backgroundColor: C.parchment, borderWidth: 4, borderColor: C.umberOutline, padding: 16, paddingBottom: 16 + safe.bottom }}>
+          {/* Scrollable so the keyboard can never hide the buttons: the sheet shrinks and
+              the child can scroll to Forge / Cancel while typing. */}
+          <ScrollView
+            style={{ flexGrow: 0, maxHeight: '92%', backgroundColor: C.parchment, borderWidth: 4, borderColor: C.umberOutline }}
+            contentContainerStyle={{ padding: 16, paddingBottom: 16 + safe.bottom }}
+            keyboardShouldPersistTaps="handled"
+            nestedScrollEnabled
+          >
             <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 10 }}>
               <PixelGlyph name="plus" size={20} style={{ marginRight: 8 }} />
               <Text style={{ flex: 1, fontFamily: fonts.px, fontSize: 16, fontWeight: '700', color: C.signText }}>
@@ -782,12 +789,15 @@ export function SubjectRoadmapScreen({
               value={typedNotes}
               onChangeText={setTypedNotes}
               multiline
+              scrollEnabled
+              maxLength={120_000}
               placeholder="Paste textbook chapter content here (or attach PDF/photo below)..."
               placeholderTextColor={C.timberDeep}
               style={{
                 fontFamily: fonts.px,
                 fontSize: 13,
                 minHeight: 80,
+                maxHeight: 140,
                 textAlignVertical: 'top',
                 backgroundColor: '#FFF7E6',
                 borderWidth: 3,
@@ -993,7 +1003,7 @@ export function SubjectRoadmapScreen({
                 />
               </View>
             </View>
-          </View>
+          </ScrollView>
 
           {/* In-modal themed no-text prompt (rendered inside Modal so iOS displays it on top) */}
           {scanNotice ? (

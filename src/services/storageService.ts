@@ -1577,6 +1577,45 @@ export async function fetchGameUsageFromCloud(profileId: string): Promise<CloudG
 }
 
 /**
+ * Guardian summary "Top games": each game's minutes summed over the last
+ * `days` days of uploads (follows the 7d / 30d toggle), most played first.
+ * Empty when offline, in the demo, or nothing was uploaded.
+ */
+export async function fetchTopGamesForRange(
+  profileId: string,
+  days: number,
+): Promise<{ app_name: string; minutes_used: number }[]> {
+  if (!supabase || IS_DEMO_MODE || !isUuid(profileId)) return [];
+  try {
+    const since = new Date();
+    since.setDate(since.getDate() - Math.max(1, days) + 1);
+    const sinceISO = `${since.getFullYear()}-${String(since.getMonth() + 1).padStart(2, '0')}-${String(since.getDate()).padStart(2, '0')}`;
+    const { data, error } = await supabase
+      .from('game_usage_daily')
+      .select('logs')
+      .eq('profile_id', profileId)
+      .gte('usage_date', sinceISO);
+    if (error || !Array.isArray(data)) return [];
+    const totals = new Map<string, { app_name: string; minutes_used: number }>();
+    for (const row of data as { logs: CloudGameUsage['logs'] | null }[]) {
+      for (const log of Array.isArray(row.logs) ? row.logs : []) {
+        const key = log.app_package || log.app_name;
+        const prev = totals.get(key);
+        totals.set(key, {
+          app_name: prev?.app_name ?? log.app_name,
+          minutes_used: (prev?.minutes_used ?? 0) + Math.max(0, Number(log.minutes_used) || 0),
+        });
+      }
+    }
+    return Array.from(totals.values())
+      .filter((g) => g.minutes_used > 0)
+      .sort((a, b) => b.minutes_used - a.minutes_used);
+  } catch {
+    return [];
+  }
+}
+
+/**
  * Real tracked game minutes per local day for the last `days` days (one row per
  * day uploaded by the child's phone). Empty when offline, in the demo, or unpaired.
  */
@@ -1770,7 +1809,47 @@ export async function renameChildNickname(
     await saveRememberedUser({ ...remembered, childNickname: cleanNew });
   }
   await updateProfile({ child_name: cleanNew });
+  // The guardian's PAIRED CHILDREN list reads the nickname stored on the
+  // pairing row, so update it there too (otherwise the old name stays).
+  const data = await loadAppData();
+  const ids = new Set<string>([data.profile.id]);
+  if (remembered?.role === 'child' && remembered.email) ids.add(profileIdForEmail(remembered.email));
+  for (const id of ids) await renamePairingSide({ childId: id, childNickname: cleanNew });
   return { ok: true, nickname: cleanNew };
+}
+
+/**
+ * Keep the names stored on pairing links in step after a rename, locally and
+ * in the cloud, so the other phone shows the new name (it reads the link).
+ */
+export async function renamePairingSide(
+  input: { childId: string; childNickname: string } | { parentId: string; parentName: string },
+): Promise<void> {
+  const store = await loadQrLinksStore();
+  if ('childId' in input) {
+    for (const key of Object.keys(store.childrenByParent)) {
+      store.childrenByParent[key] = store.childrenByParent[key].map((c) =>
+        c.childId === input.childId ? { ...c, nickname: input.childNickname } : c,
+      );
+    }
+  } else {
+    for (const key of Object.keys(store.parentsByChild)) {
+      store.parentsByChild[key] = store.parentsByChild[key].map((p) =>
+        p.parentId === input.parentId ? { ...p, name: input.parentName } : p,
+      );
+    }
+  }
+  await AsyncStorage.setItem(demoScopedKey(QR_LINKS_KEY), JSON.stringify(store));
+  if (!supabase || IS_DEMO_MODE || isDemoActive()) return;
+  try {
+    const { error } =
+      'childId' in input
+        ? await supabase.from('parent_child_links').update({ child_nickname: input.childNickname }).eq('child_id', input.childId)
+        : await supabase.from('parent_child_links').update({ parent_name: input.parentName }).eq('parent_id', input.parentId);
+    if (error) logSupabaseError('pairing:rename', error);
+  } catch (err) {
+    logSupabaseError('pairing:rename', err);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1781,7 +1860,30 @@ const ACCOUNTS_REGISTRY_KEY = scopedKey('mainquest_accounts_v1');
 const ACCOUNT_IDS_KEY = scopedKey('mainquest_account_ids_v1');
 const QR_LINKS_KEY = scopedKey('mainquest_qr_links_v1');
 
-/** Send an OTP PIN to the user's Gmail via Supabase Auth. */
+/**
+ * Turn Supabase Auth errors into plain words for kids and parents. The email
+ * one-time code is always called a "code" ("PIN" means the Guardian PIN only).
+ */
+function friendlyAuthError(message: string, step: 'send' | 'verify'): string {
+  const m = (message || '').toLowerCase();
+  if (/expired|invalid|token/.test(m) && step === 'verify') {
+    return 'This code is wrong or has expired. Check the newest email, or tap Resend code to get a new one.';
+  }
+  if (/rate|too many|security purposes|seconds/.test(m)) {
+    return 'Too many tries. Please wait a minute, then try again.';
+  }
+  if (/network|fetch|failed to fetch|timeout/.test(m)) {
+    return 'No internet connection. Check your Wi-Fi or data and try again.';
+  }
+  if (/email/.test(m) && /invalid/.test(m)) {
+    return 'That email address does not look right. Please check it.';
+  }
+  return step === 'send'
+    ? 'Could not send the code right now. Please try again.'
+    : 'Could not check the code right now. Please try again.';
+}
+
+/** Send a one-time code to the user's Gmail via Supabase Auth. */
 export async function sendGmailOtp(email: string): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!supabase) {
     return { ok: false, error: 'Supabase is not configured. Check your .env file.' };
@@ -1796,12 +1898,12 @@ export async function sendGmailOtp(email: string): Promise<{ ok: true } | { ok: 
   });
   if (error) {
     logSupabaseError('auth:sendOtp', error);
-    return { ok: false, error: error.message };
+    return { ok: false, error: friendlyAuthError(error.message, 'send') };
   }
   return { ok: true };
 }
 
-/** Verify the OTP PIN sent to the user's Gmail via Supabase Auth. */
+/** Verify the one-time code sent to the user's Gmail via Supabase Auth. */
 export async function verifyGmailOtp(
   email: string,
   token: string,
@@ -1812,7 +1914,7 @@ export async function verifyGmailOtp(
   const cleanEmail = email.trim().toLowerCase();
   const cleanToken = token.trim();
   if (!cleanToken) {
-    return { ok: false, error: 'Enter the PIN from your Gmail.' };
+    return { ok: false, error: 'Enter the code from your Gmail.' };
   }
   const { error } = await supabase.auth.verifyOtp({
     email: cleanEmail,
@@ -1821,7 +1923,7 @@ export async function verifyGmailOtp(
   });
   if (error) {
     logSupabaseError('auth:verifyOtp', error);
-    return { ok: false, error: error.message };
+    return { ok: false, error: friendlyAuthError(error.message, 'verify') };
   }
   return { ok: true };
 }

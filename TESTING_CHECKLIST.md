@@ -48,6 +48,24 @@
 - 🔁 Pairing: child scans the parent's QR → the parent's phone now picks it up within ~5 s (it only checked on opening Settings before).
 - 🔁 Unpair: the child's phone now follows the cloud list, so the guardian disappears after they unpair (within ~5 s on the child's Settings tab).
 
+## Round 2 fixes → needs retest 🔁
+- 🔁 Today monitor: "NO REPORT FOR xx MIN" box has a full yellow frame + light yellow fill.
+- 🔁 Sign-in: two buttons — NEW (sign up) / EXISTING (sign in). Sign up with an email that already has an account → popup, then moves to Existing (name is not overwritten). "Number of children" removed.
+- 🔁 Guardian Settings → tap a paired child → that child becomes the selected child.
+- 🔁 Names keep the user's own casing (child + guardian).
+- 🔁 Change PIN (e.g. 8888 → 6666) works; log out / in uses the new PIN.
+- 🔁 Hero renames nickname → guardian sees the new name; guardian renames → child sees it.
+- 🔁 Focus Shield: break / round notifications arrive with the app in the background (auto DND removed).
+- 🔁 Overdue: a quest not done by 23:59 the same day = overdue (50% coins, no game minutes). No future due dates.
+- 🔁 Summary: Top games follow 7d / 30d; Daily log has an explanation line.
+- 🔁 Rewards: "Reward requests from child" → approve adds it to "Reward shop"; "Add a reward" is its own card.
+- 🔁 Snap list: "From gallery" button next to camera.
+- 🔁 Logs: Cleared NPC stages shows 3, rest behind "Show all".
+- 🔁 Ask mentor button gently floats.
+- 🔁 Need more coins: "DO QUESTS" / "GO TO STORY" same casing.
+- 🔁 Story paste-notes sheets: shorter notes box, sheet scrolls so buttons stay reachable with the keyboard open.
+- 🔁 "Use game time" button removed. TIMER tab only shows YOU CAN PLAY TODAY, which goes down by itself while games are played (Android, Usage Access on). Next step card says "See game time".
+
 ## Notes
 - Parent quest board is view-only by design: tap a quest to see its proof and AI feedback (quests are created on the child's side).
-- Focus Shield DND switching back off on cancel: low priority, not tested.
+- Focus Shield no longer turns on Do Not Disturb (it was blocking break notifications).

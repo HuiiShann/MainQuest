@@ -69,13 +69,21 @@ export function dedupeByTitle<T extends { title: string }>(
 }
 
 /**
- * True when the quest's due date (YYYY-MM-DD or ISO) is before now.
- * Quests with `due_date === null` are not treated as overdue so existing/test
- * quests stay in Today's Quest Log with full rewards.
+ * "Finish today's homework today": a quest is due at 23:59 on its due date,
+ * or — when it has none (older quests) — at 23:59 on the day it was added.
+ * The child can't push the date back, so there's no way to dodge overdue.
  */
-export function isOverdue(dueDate: string | null, _createdAt?: string | null, now: Date = new Date()): boolean {
-  if (!dueDate) return false;
-  const due = new Date(dueDate.length === 10 ? `${dueDate}T23:59:59` : dueDate);
+export function isOverdue(dueDate: string | null, createdAt?: string | null, now: Date = new Date()): boolean {
+  let due: Date;
+  if (dueDate) {
+    due = new Date(dueDate.length === 10 ? `${dueDate}T23:59:59` : dueDate);
+  } else if (createdAt) {
+    const created = new Date(createdAt);
+    if (Number.isNaN(created.getTime())) return false;
+    due = new Date(created.getFullYear(), created.getMonth(), created.getDate(), 23, 59, 59);
+  } else {
+    return false;
+  }
   return !Number.isNaN(due.getTime()) && due.getTime() < now.getTime();
 }
 

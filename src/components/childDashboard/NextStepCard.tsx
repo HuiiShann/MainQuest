@@ -20,7 +20,7 @@ export type NextStep =
 /**
  * Pick the single most useful action for the child right now:
  * staged photos to submit > rejected quest to redo > next open quest >
- * forge homework (empty log) > use game time > nothing left.
+ * forge homework (empty log) > see game time > nothing left.
  */
 export function pickNextStep(activeQuests: Quest[], stagedCounts: Record<string, number>, totalQuests: number, gameMinsToday: number): NextStep {
   const withPhotos = activeQuests.find((q) => (stagedCounts[q.id] ?? 0) > 0);
@@ -96,7 +96,7 @@ export function NextStepCard({ step, onOpenQuest, onForge, onPlay }: Props) {
       icon = 'controller';
       headline = 'All quests done!';
       detail = `You have ${step.minutes}m of game time today.`;
-      action = { label: 'Use game time', variant: 'gold', onPress: onPlay };
+      action = { label: 'See game time', variant: 'gold', onPress: onPlay };
       break;
     case 'done':
       icon = 'check';
