@@ -484,6 +484,18 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
     [],
   );
 
+  /** Guardian changed their PIN in Settings: keep the PIN gate in step. */
+  const persistChangedParentPin = useCallback(async (pin: string) => {
+    setParentPin(pin);
+    const user = rememberedUser ?? (await loadRememberedUser());
+    if (user) {
+      const updated: RememberedUser = { ...user, parentPin: pin };
+      setRememberedUser(updated);
+      await saveRememberedUser(updated);
+      await saveAccountRecord(updated);
+    }
+  }, [rememberedUser]);
+
   // Supabase password-recovery is now fully in-app: the FORGOT PIN button in
   // RolePinModal sends/verifies a 6-digit Gmail OTP and captures the new PIN
   // without leaving the app, so no deep-link listener is needed here.
@@ -968,7 +980,8 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
             onDailyLimitChange={setDailyLimitMins}
             activeThemeId={activeThemeId}
             onThemeChange={onThemeChange}
-            onParentPinChange={setParentPin}
+            onParentPinChange={(pin) => void persistChangedParentPin(pin)}
+            currentParentPin={parentPin}
             selectedChildId={selectedChildId}
             onPairedChildrenChange={handlePairedChildrenChange}
             onNavigate={(tab) => setParentTab(tab as ParentTab)}

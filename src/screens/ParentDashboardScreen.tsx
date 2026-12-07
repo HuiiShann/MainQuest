@@ -1,6 +1,6 @@
 import { useSafeInsets } from '../components/AppSafeArea';
-import React, { useCallback, useEffect, useState } from 'react';
-import { Image, Modal, Pressable, RefreshControl, ScrollView, ScrollViewInstance, Text, TextInput, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState, Image, Modal, Pressable, RefreshControl, ScrollView, ScrollViewInstance, Text, TextInput, View } from 'react-native';
 import { PixelCoin } from '../components/PixelCoin';
 import { HudButton, PixelButton, PixelCard, PixelIcon, PixelSlot } from '../components/PixelCard';
 import { QrPairingModal } from '../components/QrPairingModal';
@@ -9,7 +9,7 @@ import { PixelConfirmModal } from '../components/PixelConfirmModal';
 import { readableInk } from '../theme/hudTheme';
 import {
   PairedChildLink,
-  getChildData,
+  getChildDailyLimit,
   getOrCreateAccountId,
   getPairedChildrenForParent,
   loadRememberedUser,
@@ -46,6 +46,8 @@ export function ParentDashboardScreen(props: {
   activeThemeId?: string;
   onThemeChange?: (id: string) => void;
   onParentPinChange?: (pin: string) => void;
+  /** The PIN that unlocks Guardian mode right now. */
+  currentParentPin?: string;
   /** Active child in the App header switcher; null = no child selected yet. */
   selectedChildId?: string | null;
   /** App-level pairing list sync — keeps the header pills in step with this screen. */
@@ -97,6 +99,7 @@ export function ParentDashboardScreen(props: {
     notice('NAME UPDATED', `Guardian name is now "${clean}".`, 'success');
   }, [notice, parentNameDraft]);
 
+  const lastPairingKeyRef = useRef('');
   const refreshPairing = useCallback(async () => {
     const id = await getOrCreateAccountId('parent');
     setParentId(id);
@@ -105,6 +108,11 @@ export function ParentDashboardScreen(props: {
       setParentDisplayName(remembered.name);
     }
     const list = await getPairedChildrenForParent(id);
+    // Polled every few seconds: only push a new list when something changed,
+    // so the screen doesn't re-render (and re-read limits) for nothing.
+    const key = JSON.stringify(list);
+    if (key === lastPairingKeyRef.current) return;
+    lastPairingKeyRef.current = key;
     setPairedChildren(list);
     onPairedChildrenChange?.(list);
     setSelectedChildId((prev) => {
@@ -137,8 +145,7 @@ export function ParentDashboardScreen(props: {
       }
       const entries = await Promise.all(
         pairedChildren.map(async (child) => {
-          const data = await getChildData(child.childId);
-          return [child.childId, data.dailyLimitMins ?? 60] as const;
+          return [child.childId, await getChildDailyLimit(child.childId, child.email)] as const;
         }),
       );
       if (!cancelled) setChildLimits(Object.fromEntries(entries));
@@ -147,7 +154,9 @@ export function ParentDashboardScreen(props: {
     return () => {
       cancelled = true;
     };
-  }, [pairedChildren]);
+    // Re-read when the dashboard's limit changes (e.g. pulled from the cloud),
+    // so the pill never lags behind the dashboard.
+  }, [pairedChildren, ctx.dailyLimitMins]);
 
   const unpairChild = useCallback(
     async (child: PairedChildLink) => {
@@ -160,8 +169,18 @@ export function ParentDashboardScreen(props: {
     [activeChildId, notice, parentId, refreshPairing],
   );
 
+  // Pick up a pairing made on the child's phone (child scans this guardian's
+  // QR) without reopening the app: on mount, every few seconds, and on resume.
   useEffect(() => {
     void Promise.resolve().then(refreshPairing);
+    const timer = setInterval(() => void refreshPairing(), 5000);
+    const appSub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void refreshPairing();
+    });
+    return () => {
+      clearInterval(timer);
+      appSub.remove();
+    };
   }, [refreshPairing]);
 
   return (
@@ -202,14 +221,15 @@ export function ParentDashboardScreen(props: {
       {/* Settings */}
       {activeSection === 'settings' ? (
         editingLimitChild ? (
+          <>
+          <Pressable
+            onPress={() => setEditingLimitChild(null)}
+            accessibilityRole="button"
+            style={{ marginBottom: theme.spacing.xs, alignSelf: 'flex-start', paddingVertical: 6 }}
+          >
+            <Text style={[hudLabelText, { color: theme.primary }]}>◂ BACK TO SETTINGS</Text>
+          </Pressable>
           <PixelCard title={`DAILY GAME LIMIT · ${editingLimitChild.nickname.toUpperCase()}`} badge="PER CHILD" badgeColor={theme.gold}>
-            <Pressable
-              onPress={() => setEditingLimitChild(null)}
-              accessibilityRole="button"
-              style={{ marginBottom: theme.spacing.sm, alignSelf: 'flex-start', paddingVertical: 4 }}
-            >
-              <Text style={[hudLabelText, { color: theme.primary }]}>◂ BACK TO SETTINGS</Text>
-            </Pressable>
             <DailyLimitControl
               dailyLimitMins={childLimits[editingLimitChild.childId] ?? 60}
               childId={editingLimitChild.childId}
@@ -237,19 +257,21 @@ export function ParentDashboardScreen(props: {
               }}
             />
           </PixelCard>
+          </>
         ) : showChangePinView ? (
+          <>
+          <Pressable
+            onPress={() => {
+              setCurrentPinInput('');
+              setPinInput('');
+              setShowChangePinView(false);
+            }}
+            accessibilityRole="button"
+            style={{ marginBottom: theme.spacing.xs, alignSelf: 'flex-start', paddingVertical: 6 }}
+          >
+            <Text style={[hudLabelText, { color: theme.primary }]}>◂ BACK TO SETTINGS</Text>
+          </Pressable>
           <PixelCard title="CHANGE GUARDIAN PIN" badge="SECURITY" badgeColor={theme.primary}>
-            <Pressable
-              onPress={() => {
-                setCurrentPinInput('');
-                setPinInput('');
-                setShowChangePinView(false);
-              }}
-              accessibilityRole="button"
-              style={{ marginBottom: theme.spacing.sm, alignSelf: 'flex-start', paddingVertical: 4 }}
-            >
-              <Text style={[hudLabelText, { color: theme.primary }]}>◂ BACK TO SETTINGS</Text>
-            </Pressable>
             <PixelSlot>
               <Text style={hudLabelText}>ENTER CURRENT PIN</Text>
               <TextInput
@@ -286,6 +308,7 @@ export function ParentDashboardScreen(props: {
               style={{ marginBottom: 0 }}
             />
           </PixelCard>
+          </>
         ) : (
           <>
           {lockChild ? (

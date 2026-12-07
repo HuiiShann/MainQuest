@@ -2337,11 +2337,35 @@ export async function clearChildData(childId: string): Promise<void> {
 /** 'synced' = the child's cloud profile now has the cap; 'local-only' = saved here only. */
 export type LimitSyncResult = 'synced' | 'local-only';
 
+/**
+ * True when this paired child is the one whose data lives in this device's
+ * AppData profile. Same rule as `resolvePrimaryChildId`: the QR pairing id can
+ * differ from `profile.id`, so the child's Gmail is matched too.
+ */
+function isPrimaryChildLink(childId: string, email: string | undefined, profile: Profile): boolean {
+  if (childId === profile.id) return true;
+  return Boolean(email?.trim() && profileIdForEmail(email) === profile.id);
+}
+
+/**
+ * A paired child's daily game limit, read from the same place the parent
+ * dashboard reads it (primary child = AppData profile, others = their record).
+ */
+export async function getChildDailyLimit(childId: string, email?: string): Promise<number> {
+  const data = await loadAppData();
+  if (isPrimaryChildLink(childId, email, data.profile)) {
+    return data.profile.daily_game_limit_mins ?? 60;
+  }
+  const record = await getChildData(childId);
+  return record.dailyLimitMins ?? 60;
+}
+
 export async function updateChildDailyLimit(childId: string, mins: number, email?: string): Promise<LimitSyncResult> {
   const data = await loadAppData();
-  if (childId === data.profile.id) {
+  if (isPrimaryChildLink(childId, email, data.profile)) {
     await updateProfile({ daily_game_limit_mins: mins });
-  } else {
+  }
+  if (childId !== data.profile.id) {
     const existing = await getChildData(childId);
     await saveChildData({ ...existing, dailyLimitMins: mins });
   }
@@ -2554,6 +2578,9 @@ export async function getPairedChildrenForParent(parentId: string): Promise<Pair
           localById.set(r.child_id, {
             childId: r.child_id,
             nickname: r.child_nickname,
+            // The cloud row has no email column: keep the Gmail we paired with,
+            // which is how the primary child is recognised (daily limit, data).
+            email: localById.get(r.child_id)?.email,
             level: r.child_level ?? 1,
             coins: r.child_coins ?? 0,
             streakDays: r.child_streak_days ?? 0,
@@ -2647,24 +2674,25 @@ export async function unpairChildFromParent(parentId: string, childId: string): 
 export async function getPairedParentsForChild(childId: string): Promise<PairedParentLink[]> {
   const store = await loadQrLinksStore();
   let parents = store.parentsByChild[childId] ?? [];
-  if (!IS_DEMO_MODE && supabase) {
+  // Demo accounts share fixed ids across every phone, so their cloud rows are
+  // not trustworthy as the full list: keep the local demo pairing instead.
+  if (!IS_DEMO_MODE && !isDemoActive() && supabase) {
     try {
       const { data: rows, error } = await supabase
         .from('parent_child_links')
         .select('*')
         .eq('child_id', childId);
-      if (!error && rows && rows.length > 0) {
-        const localById = new Map(parents.map((p) => [p.parentId, p]));
-        for (const r of rows as { parent_id: string; parent_name: string; paired_at: string }[]) {
-          localById.set(r.parent_id, {
-            parentId: r.parent_id,
-            name: r.parent_name,
-            pairedAt: r.paired_at,
-          });
-        }
-        parents = Array.from(localById.values());
+      if (!error && rows) {
+        // The cloud is the source of truth: when a guardian unpairs on their
+        // phone the row is deleted, so the parent must disappear here too
+        // (merging into the local list kept them forever).
+        parents = (rows as { parent_id: string; parent_name: string; paired_at: string }[]).map((r) => ({
+          parentId: r.parent_id,
+          name: r.parent_name,
+          pairedAt: r.paired_at,
+        }));
         store.parentsByChild[childId] = parents;
-        await AsyncStorage.setItem(QR_LINKS_KEY, JSON.stringify(store));
+        await AsyncStorage.setItem(demoScopedKey(QR_LINKS_KEY), JSON.stringify(store));
       }
     } catch (err) {
       logSupabaseError('pairing:fetch_parents', err);
