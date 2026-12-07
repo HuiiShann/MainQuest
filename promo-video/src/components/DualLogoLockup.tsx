@@ -95,6 +95,31 @@ const StaticDualLogoLockup: React.FC<Omit<DualLogoLockupProps, 'logoMode'>> = ({
           direction={variant === 'intro' ? 'left' : 'right'}
         />
 
+        {variant === 'intro' ? (
+          <div
+            style={{
+              position: 'absolute',
+              top: 26,
+              left: '50%',
+              transform: 'translateX(-50%)',
+              zIndex: 10,
+              fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, sans-serif',
+              fontSize: 14,
+              fontWeight: 600,
+              letterSpacing: 1.2,
+              color: '#CBD5E1',
+              padding: '7px 20px',
+              borderRadius: 999,
+              backgroundColor: 'rgba(15, 23, 42, 0.72)',
+              border: '1px solid rgba(148, 163, 184, 0.28)',
+              boxShadow: '0 8px 24px rgba(0, 0, 0, 0.35)',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            Remark: Built from Screen Recordings · AI-Generated Keynotes
+          </div>
+        ) : null}
+
         <AbsoluteFill
           style={{
             justifyContent: 'center',

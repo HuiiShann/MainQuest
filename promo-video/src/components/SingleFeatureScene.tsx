@@ -1,7 +1,7 @@
 import React from 'react';
-import { AbsoluteFill, Img, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from 'remotion';
+import { AbsoluteFill, Audio, Img, interpolate, Sequence, spring, staticFile, useCurrentFrame, useVideoConfig } from 'remotion';
 import { CameraMotionPreset, CinematicCameraStage } from './CinematicCameraStage';
-import { DeviceFrame } from './DeviceFrame';
+import { DeviceFrame, JumpCutSpec } from './DeviceFrame';
 import { DynamicBackdrop } from './DynamicBackdrop';
 import { FloatingCalloutSpec, FloatingPopoutBadges } from './FloatingPopoutBadges';
 import { BackgroundKineticWord, KeynoteTitle } from './KeynoteTitle';
@@ -31,6 +31,13 @@ export interface CaptionSpec {
 export interface NotificationBannerSpec {
   src: string;
   startSec: number;
+  audioSrc?: string;
+}
+
+export interface SfxCueSpec {
+  src: string;
+  startSec: number;
+  volume?: number;
 }
 
 interface SingleFeatureSceneProps {
@@ -44,10 +51,12 @@ interface SingleFeatureSceneProps {
   accentColor: string;
   glowColor: string;
   playbackRate?: number;
+  jumpCut?: JumpCutSpec;
   highlights?: string[];
   floatingBadges?: FloatingCalloutSpec[];
   sideMaterials?: SideMaterialSpec[];
   notificationBanner?: NotificationBannerSpec;
+  sfxCues?: SfxCueSpec[];
   captions?: CaptionSpec[];
 }
 
@@ -62,10 +71,12 @@ export const SingleFeatureScene: React.FC<SingleFeatureSceneProps> = ({
   accentColor,
   glowColor,
   playbackRate = 1,
+  jumpCut,
   highlights = [],
   floatingBadges = [],
   sideMaterials = [],
   notificationBanner,
+  sfxCues = [],
   captions = [],
 }) => {
   const frame = useCurrentFrame();
@@ -148,9 +159,21 @@ export const SingleFeatureScene: React.FC<SingleFeatureSceneProps> = ({
             width={468}
             playbackRate={playbackRate}
             glowColor={glowColor}
+            jumpCut={jumpCut}
           />
         </div>
       </CinematicCameraStage>
+
+      {notificationBanner?.audioSrc ? (
+        <Sequence from={notifStartFrame}>
+          <Audio src={staticFile(notificationBanner.audioSrc)} volume={1.0} />
+        </Sequence>
+      ) : null}
+      {sfxCues.map((cue, idx) => (
+        <Sequence key={`${cue.src}-${idx}`} from={Math.round(cue.startSec * fps)}>
+          <Audio src={staticFile(cue.src)} volume={cue.volume ?? 0.85} />
+        </Sequence>
+      ))}
 
       {/* Real OS Push Notification Banner Drop-In (safe top margin inside 1080p) */}
       {notifVisible && notificationBanner ? (

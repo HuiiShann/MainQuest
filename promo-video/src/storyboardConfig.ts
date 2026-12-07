@@ -1,8 +1,10 @@
 import type { CameraMotionPreset } from './components/CinematicCameraStage';
+import type { JumpCutSpec } from './components/DeviceFrame';
 import type { FloatingCalloutSpec } from './components/FloatingPopoutBadges';
 import type {
   CaptionSpec,
   NotificationBannerSpec,
+  SfxCueSpec,
   SideMaterialSpec,
 } from './components/SingleFeatureScene';
 
@@ -20,7 +22,9 @@ export type SceneLayout =
   | 'single-left'
   | 'single-right'
   | 'monitor-pip'
+  | 'dual-gamelock'
   | 'dual-rewards'
+  | 'real-user-proof'
   | 'outro';
 
 export interface StoryboardScene {
@@ -41,11 +45,15 @@ export interface StoryboardScene {
   leftClipSrc?: string;
   rightClipSrc?: string;
   pipClipSrc?: string;
+  proof1Src?: string;
+  proof2Src?: string;
   playbackRate?: number;
+  jumpCut?: JumpCutSpec;
   highlights?: string[];
   floatingBadges?: FloatingCalloutSpec[];
   sideMaterials?: SideMaterialSpec[];
   notificationBanner?: NotificationBannerSpec;
+  sfxCues?: SfxCueSpec[];
   captions?: CaptionSpec[];
 }
 
@@ -114,7 +122,7 @@ export const STORYBOARD_SCENES: StoryboardScene[] = [
   {
     id: '01b-pairing-family',
     layout: 'welcome-pairing',
-    durationSec: 9.4,
+    durationSec: 9.0,
     cameraMotion: 'dual-phone-orbit',
     backgroundWord: 'FAMILY',
     eyebrow: 'FAMILY PAIRING · QR LINK & MULTI-CHILD',
@@ -125,13 +133,13 @@ export const STORYBOARD_SCENES: StoryboardScene[] = [
     leftClipSrc: 'assets/clips/01b-pair-parent.mp4',
     rightClipSrc: 'assets/clips/01c-pair-child.mp4',
     pairedChildrenClipSrc: 'assets/clips/01d-parent-paired-children.mp4',
-    playbackRate: 1.08,
+    playbackRate: 1.13,
   },
   // === ACT 2: Core AI & Learning Value Loops ===
   {
     id: '04-ai-forge',
     layout: 'single-right',
-    durationSec: 11.2,
+    durationSec: 10.8,
     cameraMotion: 'macro-pan-down',
     backgroundWord: 'AI FORGE',
     eyebrow: 'CORE LOOP · AI QUEST FORGE & PROOF',
@@ -140,7 +148,7 @@ export const STORYBOARD_SCENES: StoryboardScene[] = [
     accentColor: '#38BDF8',
     glowColor: 'rgba(56, 189, 248, 0.30)',
     clipSrc: 'assets/clips/04-ai-homework-nextstep.mp4',
-    playbackRate: 1.14,
+    playbackRate: 1.18,
     highlights: ['Snap List → New Quest', 'Next Step → Quest Detail', 'AI Proof → +Coins & Time'],
     sideMaterials: [
       {
@@ -148,7 +156,7 @@ export const STORYBOARD_SCENES: StoryboardScene[] = [
         label: 'Homework List Photo',
         sublabel: 'AI scans your homework list directly into structured quests.',
         startSec: 0.2,
-        endSec: 3.4,
+        endSec: 3.3,
         accentColor: '#38BDF8',
         naturalSize: { w: 1080, h: 540 },
         crop: { x: 40, y: 110, w: 540, h: 250 },
@@ -157,14 +165,18 @@ export const STORYBOARD_SCENES: StoryboardScene[] = [
         src: 'assets/materials/maths_homework_proof.jpg',
         label: 'Math Proof Photo',
         sublabel: 'Uploaded from gallery — AI verifies completion & unlocks rewards.',
-        startSec: 6.0,
-        endSec: 10.4,
+        startSec: 5.8,
+        endSec: 10.0,
         accentColor: '#34D399',
       },
     ],
     floatingBadges: [
       { icon: 'camera', label: 'AI Quest Forge', sublabel: 'Snaplist Scanned', accentColor: '#38BDF8', x: -185, y: -230, delaySec: 0.9 },
-      { icon: 'coin', label: '+Coins & Time', sublabel: 'Proof Verified ✓', accentColor: '#34D399', x: -185, y: 220, delaySec: 8.6 },
+      { icon: 'coin', label: '+Coins & Time', sublabel: 'Proof Verified ✓', accentColor: '#34D399', x: -185, y: 220, delaySec: 8.2 },
+    ],
+    sfxCues: [
+      { src: 'sfx/pop.wav', startSec: 0.9, volume: 0.8 },
+      { src: 'sfx/coin.wav', startSec: 8.2, volume: 0.9 },
     ],
   },
   {
@@ -189,24 +201,29 @@ export const STORYBOARD_SCENES: StoryboardScene[] = [
   {
     id: '05-focus-shield',
     layout: 'single-left',
-    durationSec: 11.6,
+    durationSec: 8.5,
     cameraMotion: 'macro-pan-down',
     backgroundWord: 'FOCUS',
     eyebrow: 'CORE LOOP · FOCUS SHIELD POMODORO',
     headline: 'Deep Focus. Instant Rewards.',
-    subline: 'Bind a quest with Rain ambience, complete the Focus Shield countdown, and receive a completion alert.',
+    subline: 'Bind a quest with Rain ambience, start the 60s Focus Shield, jump to final second & receive a completion alert.',
     accentColor: '#34D399',
     glowColor: 'rgba(52, 211, 153, 0.28)',
     clipSrc: 'assets/clips/05-focus-shield-gametime.mp4',
     playbackRate: 1.36,
+    jumpCut: {
+      cutAtSceneSec: 4.8,
+      jumpToVideoSec: 10.7,
+    },
     highlights: ['Custom Focus Timer', 'Bind Quest + Rain Ambience', 'Shield Complete & Push Alert'],
     notificationBanner: {
       src: 'notification.jpeg',
-      startSec: 9.0,
+      startSec: 5.8,
+      audioSrc: 'notification.wav',
     },
     floatingBadges: [
       { icon: 'shield', label: 'Focus Shield ON', sublabel: 'Rain Ambience', accentColor: '#34D399', x: 185, y: -220, delaySec: 1.2 },
-      { icon: 'timer', label: 'Shield Complete!', sublabel: '+5 Gold Coins', accentColor: '#FBBF24', x: 185, y: 195, delaySec: 8.2 },
+      { icon: 'timer', label: 'Shield Complete!', sublabel: '+5 Gold Coins', accentColor: '#FBBF24', x: 185, y: 195, delaySec: 5.5 },
     ],
   },
   {
@@ -227,6 +244,9 @@ export const STORYBOARD_SCENES: StoryboardScene[] = [
       { icon: 'scroll', label: 'Chapter 1 Notes', sublabel: 'Scrolls & Map', accentColor: '#A78BFA', x: -185, y: -230, delaySec: 1.5 },
       { icon: 'sword', label: 'Boss Earned!', sublabel: 'Coins + Playtime', accentColor: '#34D399', x: -185, y: 225, delaySec: 9.2 },
     ],
+    sfxCues: [
+      { src: 'sfx/coin.wav', startSec: 9.2, volume: 0.9 },
+    ],
   },
   {
     id: '07-quest-log',
@@ -241,36 +261,37 @@ export const STORYBOARD_SCENES: StoryboardScene[] = [
     glowColor: 'rgba(251, 191, 36, 0.28)',
     clipSrc: 'assets/clips/07-child-quest-log.mp4',
     playbackRate: 0.94,
-    highlights: ['Verified Proof History', 'Cleared Quests & Boss Stages'],
+    highlights: ['32 Quests Verified', 'Failed Quests Record', 'Boss Stages Cleared'],
     floatingBadges: [
-      { icon: 'coin', label: '32 Quests Verified', sublabel: 'Proof Saved', accentColor: '#FBBF24', x: 185, y: -195, delaySec: 0.7 },
-      { icon: 'scroll', label: 'Boss Stages Cleared', sublabel: 'Full Timeline', accentColor: '#34D399', x: 185, y: 205, delaySec: 2.8 },
+      { icon: 'coin', label: '32 Quests Verified', sublabel: 'Proof Saved', accentColor: '#FBBF24', x: 185, y: -225, delaySec: 0.6 },
+      { icon: 'scroll', label: 'Failed Quests Record', sublabel: 'Full History', accentColor: '#FB7185', x: 185, y: 0, delaySec: 1.8 },
+      { icon: 'sword', label: 'Boss Stages Cleared', sublabel: 'Full Timeline', accentColor: '#34D399', x: 185, y: 225, delaySec: 3.1 },
     ],
   },
   // === ACT 3: Guardian Controls, Two-Way Rewards & Research ===
   {
     id: '08-gamelock-playtime',
-    layout: 'monitor-pip',
-    durationSec: 12.8,
-    cameraMotion: 'macro-pan-down',
+    layout: 'dual-gamelock',
+    durationSec: 11.6,
+    cameraMotion: 'dual-phone-orbit',
     backgroundWord: 'GAME LOCK',
-    eyebrow: 'GUARDIAN COMMAND · GAME LOCK & PLAYTIME',
-    headline: 'Set Play Hours. Sync Live.',
-    subline: 'Save Play-Hour locks, sync Child game time live, review 7d/30d Daily Logs, then launch earned Playtime.',
+    eyebrow: 'GUARDIAN COMMAND · GAME LOCK & AUTO-SYNC',
+    headline: 'Check-In Lock. Live Usage Sync.',
+    subline: 'Set Check-In & Check-Out play hours, auto-lock games outside the window, and sync 7d/30d game usage directly to Guardian Dashboard.',
     accentColor: '#FB7185',
     glowColor: 'rgba(251, 113, 133, 0.28)',
     clipSrc: 'assets/clips/08a-parent-lock-sync-summary.mp4',
-    pipClipSrc: 'assets/clips/08b-child-tap-sync.mp4',
-    highlights: ['Play Hours & Check-In Lock', 'Live Child → Parent Sync', '7d/30d Logs → Play Game Time'],
-    floatingBadges: [
-      { icon: 'shield', label: 'Play Hours Locked', sublabel: '16:30 – 21:00', accentColor: '#FB7185', x: -185, y: -235, delaySec: 0.8 },
-      { icon: 'abacus', label: '7d & 30d Daily Log', sublabel: 'Habit Analytics', accentColor: '#34D399', x: -185, y: 225, delaySec: 6.4 },
+    playbackRate: 1.26,
+    highlights: [
+      '1. Check-In & Check-Out Lock',
+      '2. Auto Game Detection',
+      '3. Live Sync & 7d/30d Summary',
     ],
   },
   {
     id: '09-two-way-rewards',
     layout: 'dual-rewards',
-    durationSec: 12.4,
+    durationSec: 11.6,
     cameraMotion: 'dual-phone-orbit',
     backgroundWord: 'REWARDS',
     eyebrow: 'CORE LOOP · TWO-WAY REWARD SYNC',
@@ -280,11 +301,11 @@ export const STORYBOARD_SCENES: StoryboardScene[] = [
     glowColor: 'rgba(52, 211, 153, 0.28)',
     leftClipSrc: 'assets/clips/09a-rewards-parent.mp4',
     rightClipSrc: 'assets/clips/09b-rewards-child.mp4',
-    playbackRate: 1.16,
+    playbackRate: 1.24,
     highlights: [
-      '1. Parent Adds → Child Sees',
-      '2. Child Redeems → Parent Sees',
-      '3. Child Requests → Parent Approves',
+      '1. Parents Set Reward',
+      '2. Child Claims Reward',
+      '3. Child Requests Own Reward',
     ],
   },
   {
@@ -323,12 +344,15 @@ export const STORYBOARD_SCENES: StoryboardScene[] = [
     floatingBadges: [
       { icon: 'shield', label: 'PIN Updated ✓', sublabel: 'Guardian Protected', accentColor: '#34D399', x: 185, y: 175, delaySec: 1.1 },
     ],
+    sfxCues: [
+      { src: 'sfx/pop.wav', startSec: 1.1, volume: 0.8 },
+    ],
   },
   // === ACT 4: Personalization Finale (Avatar Outfit -> Blue/Pink Theme -> Dual Animated Logo Outro) ===
   {
     id: '03-avatar-outfit',
     layout: 'single-right',
-    durationSec: 7.4,
+    durationSec: 4.5,
     cameraMotion: 'zoom-pop-out',
     backgroundWord: 'HEROES',
     eyebrow: 'AVATAR OUTFIT SHOP · PIXEL SKINS',
@@ -337,17 +361,17 @@ export const STORYBOARD_SCENES: StoryboardScene[] = [
     accentColor: '#FBBF24',
     glowColor: 'rgba(251, 191, 36, 0.28)',
     clipSrc: 'assets/clips/03-avatar-rapid-dressup.mp4',
-    playbackRate: 1.67,
+    playbackRate: 2.75,
     highlights: ['Boy → Girl Seamless Handoff', 'Sky Pirate → Celestial Champion'],
     floatingBadges: [
-      { icon: 'coin', label: 'Pixel Coin Shop', sublabel: 'Boy & Girl Outfits', accentColor: '#FBBF24', x: -185, y: -225, delaySec: 0.7 },
-      { icon: 'sword', label: 'Celestial Champion', sublabel: 'Legendary Tier', accentColor: '#A78BFA', x: -185, y: 205, delaySec: 4.4 },
+      { icon: 'coin', label: 'Pixel Coin Shop', sublabel: 'Boy & Girl Outfits', accentColor: '#FBBF24', x: -185, y: -225, delaySec: 0.4 },
+      { icon: 'sword', label: 'Celestial Champion', sublabel: 'Legendary Tier', accentColor: '#A78BFA', x: -185, y: 205, delaySec: 2.4 },
     ],
   },
   {
     id: '02-theme-color',
     layout: 'dual-theme',
-    durationSec: 6.0,
+    durationSec: 4.0,
     cameraMotion: 'dual-phone-orbit',
     backgroundWord: 'THEMES',
     eyebrow: 'PERSONALIZATION · FULL-APP THEMES',
@@ -357,12 +381,26 @@ export const STORYBOARD_SCENES: StoryboardScene[] = [
     glowColor: 'rgba(167, 139, 250, 0.28)',
     blueClipSrc: 'assets/clips/02a-theme-blue.mp4',
     pinkClipSrc: 'assets/clips/02b-theme-pink.mp4',
-    playbackRate: 2.4,
+    playbackRate: 3.6,
+  },
+  {
+    id: '11b-real-user-proof',
+    layout: 'real-user-proof',
+    durationSec: 4.0,
+    cameraMotion: 'zoom-pop-out',
+    backgroundWord: 'REAL PROOF',
+    eyebrow: 'REAL USER PROOF',
+    headline: 'Tested by Real Families.',
+    subline: 'Full Real User Proof videos & raw evidence are available on our Google Drive.',
+    accentColor: '#38BDF8',
+    glowColor: 'rgba(56, 189, 248, 0.30)',
+    proof1Src: 'assets/materials/proof_1.mp4',
+    proof2Src: 'assets/materials/proof_2.mp4',
   },
   {
     id: '12-outro',
     layout: 'outro',
-    durationSec: 6.4,
+    durationSec: 5.2,
     cameraMotion: 'zoom-pop-out',
     backgroundWord: 'BALANCE',
     eyebrow: 'MAINQUEST',

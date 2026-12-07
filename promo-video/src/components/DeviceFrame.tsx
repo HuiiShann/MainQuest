@@ -1,6 +1,11 @@
 import React from 'react';
-import { Img, OffthreadVideo, staticFile } from 'remotion';
+import { Img, OffthreadVideo, Sequence, staticFile, useVideoConfig } from 'remotion';
 import { useCameraGlare } from './CinematicCameraStage';
+
+export interface JumpCutSpec {
+  cutAtSceneSec: number;
+  jumpToVideoSec: number;
+}
 
 interface DeviceFrameProps {
   src: string;
@@ -14,6 +19,7 @@ interface DeviceFrameProps {
   startFrom?: number;
   playbackRate?: number;
   glowColor?: string;
+  jumpCut?: JumpCutSpec;
 }
 
 export const DeviceFrame: React.FC<DeviceFrameProps> = ({
@@ -28,10 +34,14 @@ export const DeviceFrame: React.FC<DeviceFrameProps> = ({
   startFrom = 0,
   playbackRate = 1,
   glowColor = 'rgba(56, 189, 248, 0.28)',
+  jumpCut,
 }) => {
+  const { fps } = useVideoConfig();
   const height = Math.round(width * (932 / 430));
   const mediaSrc = staticFile(src);
   const { glareShift } = useCameraGlare();
+  const cutFrame = jumpCut ? Math.round(jumpCut.cutAtSceneSec * fps) : 0;
+  const jumpFromFrame = jumpCut ? Math.round(jumpCut.jumpToVideoSec * 30) : 0;
 
   // Dynamic diagonal glass specular glare responds to BOTH local phone rotation/pan & parent CinematicCameraStage
   const combinedShift = glareShift + rotateY / 22 + translateX / 360;
@@ -85,6 +95,27 @@ export const DeviceFrame: React.FC<DeviceFrameProps> = ({
             src={mediaSrc}
             style={{ width: '100%', height: '100%', objectFit: 'cover' }}
           />
+        ) : jumpCut && cutFrame > 0 ? (
+          <>
+            <Sequence from={0} durationInFrames={cutFrame}>
+              <OffthreadVideo
+                src={mediaSrc}
+                startFrom={startFrom}
+                playbackRate={playbackRate}
+                muted
+                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+              />
+            </Sequence>
+            <Sequence from={cutFrame}>
+              <OffthreadVideo
+                src={mediaSrc}
+                startFrom={jumpFromFrame}
+                playbackRate={playbackRate}
+                muted
+                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+              />
+            </Sequence>
+          </>
         ) : (
           <OffthreadVideo
             src={mediaSrc}

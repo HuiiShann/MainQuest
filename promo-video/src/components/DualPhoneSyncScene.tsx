@@ -1,5 +1,5 @@
 import React from 'react';
-import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { AbsoluteFill, Audio, interpolate, Sequence, spring, staticFile, useCurrentFrame, useVideoConfig } from 'remotion';
 import { CameraMotionPreset } from './CinematicCameraStage';
 import { DeviceFrame } from './DeviceFrame';
 import { DynamicBackdrop } from './DynamicBackdrop';
@@ -62,56 +62,30 @@ export const DualPhoneSyncScene: React.FC<DualPhoneSyncSceneProps> = ({
   const leftSlide = interpolate(enter, [0, 1], [-55, 0]);
   const rightSlide = interpolate(enter, [0, 1], [55, 0]);
 
-  // 6 alternating turn-taking beats across the 12.0s (360-frame) scene:
-  // Beat A1 (0.7s-2.6s): Parent adds "Extra 45m Roblox" (Left active)
-  // Beat A2 (2.6s-4.1s): Child sees "Extra 45m Roblox" (Right active)
-  // Beat B1 (4.1s-5.9s): Child taps Redeem (Right active)
-  // Beat B2 (5.9s-7.4s): Parent sees Redemption (Left active)
-  // Beat C1 (7.4s-9.3s): Child requests "Weekend Bowling Night" (Right active)
-  // Beat C2 (9.3s-11.3s): Parent sees Approve/Reject & Approves (Left active)
+  // 3 clear, focused steps across the 11.6s scene with gentle 1.13x zoom so bottom buttons stay visible:
   const f = (sec: number) => Math.round(sec * fps);
 
-  // Smooth continuous FocusCamera rail: brief pause on each action, then glides directly to the next phone (NO pull-back hold!)
   const focuses: FocusWindow[] = [
-    { from: f(0.7), to: f(2.8), x: 500, y: 540, scale: 1.32 }, // Parent adds rule
-    { from: f(2.8), to: f(4.4), x: 1420, y: 500, scale: 1.32 }, // Child sees new reward
-    { from: f(4.4), to: f(6.2), x: 1420, y: 510, scale: 1.32 }, // Child redeems
-    { from: f(6.2), to: f(7.8), x: 500, y: 520, scale: 1.32 }, // Parent sees redemption
-    { from: f(7.8), to: f(9.6), x: 1420, y: 560, scale: 1.32 }, // Child submits request
-    { from: f(9.6), to: Math.min(durationInFrames - 18, f(11.6)), x: 500, y: 450, scale: 1.38 }, // Parent Approves!
+    { from: f(0.6), to: f(3.3), x: 520, y: 575, scale: 1.13 }, // 1. Parents set reward
+    { from: f(3.3), to: f(6.4), x: 1400, y: 575, scale: 1.13 }, // 2. Child claims reward only
+    { from: f(6.4), to: Math.min(durationInFrames - 18, f(10.8)), x: 1400, y: 585, scale: 1.14 }, // 3. Child requests own reward
   ];
 
-  const isEstablishing = frame < f(0.7) || frame >= f(11.3);
-  const leftActive =
-    isEstablishing ||
-    (frame >= f(0.7) && frame < f(2.6)) ||
-    (frame >= f(5.9) && frame < f(7.4)) ||
-    (frame >= f(9.3) && frame < f(11.3));
-  const rightActive =
-    isEstablishing ||
-    (frame >= f(2.6) && frame < f(5.9)) ||
-    (frame >= f(7.4) && frame < f(9.3));
+  const isEstablishing = frame < f(0.6) || frame >= f(10.8);
+  const leftActive = isEstablishing || (frame >= f(0.6) && frame < f(3.3));
+  const rightActive = isEstablishing || (frame >= f(3.3) && frame < f(10.8));
 
   let caption = 'Guardian Command Center & Child Reward Store stay synced in real time.';
   let captionColor = accentColor;
-  if (frame >= f(0.7) && frame < f(2.6)) {
-    caption = '1. Guardian adds a new reward rule: "Extra 45m Roblox" (50 coins)';
+  if (frame >= f(0.6) && frame < f(3.3)) {
+    caption = '1. Parents set a new reward: "Extra 45m Roblox" (50 coins)';
     captionColor = leftColor;
-  } else if (frame >= f(2.6) && frame < f(4.1)) {
-    caption = '1. Child Reward Store updates live with the new reward!';
+  } else if (frame >= f(3.3) && frame < f(6.4)) {
+    caption = '2. Child claims the reward using earned study coins';
     captionColor = rightColor;
-  } else if (frame >= f(4.1) && frame < f(5.9)) {
-    caption = '2. Child taps Redeem to spend earned coins on a reward';
+  } else if (frame >= f(6.4) && frame < f(10.8)) {
+    caption = '3. Child can also request their own custom reward (e.g. "Weekend Bowling Night")';
     captionColor = rightColor;
-  } else if (frame >= f(5.9) && frame < f(7.4)) {
-    caption = '2. Guardian immediately sees the claim in Recent Redemptions';
-    captionColor = leftColor;
-  } else if (frame >= f(7.4) && frame < f(9.3)) {
-    caption = '3. Child submits a custom wish: "Weekend Bowling Night" (60 coins)';
-    captionColor = rightColor;
-  } else if (frame >= f(9.3) && frame < f(11.3)) {
-    caption = '3. Guardian reviews the pending request & taps Approve ✓';
-    captionColor = leftColor;
   }
 
   return (
@@ -196,8 +170,8 @@ export const DualPhoneSyncScene: React.FC<DualPhoneSyncSceneProps> = ({
           active={leftActive}
           style={{
             position: 'absolute',
-            left: 264,
-            top: 148,
+            left: 280,
+            top: 132,
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
@@ -223,7 +197,7 @@ export const DualPhoneSyncScene: React.FC<DualPhoneSyncSceneProps> = ({
           </div>
           <DeviceFrame
             src={leftClipSrc}
-            width={472}
+            width={432}
             rotateY={0}
             playbackRate={playbackRate}
             glowColor={`${leftColor}48`}
@@ -261,8 +235,8 @@ export const DualPhoneSyncScene: React.FC<DualPhoneSyncSceneProps> = ({
           active={rightActive}
           style={{
             position: 'absolute',
-            right: 264,
-            top: 148,
+            right: 280,
+            top: 132,
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
@@ -288,7 +262,7 @@ export const DualPhoneSyncScene: React.FC<DualPhoneSyncSceneProps> = ({
           </div>
           <DeviceFrame
             src={rightClipSrc}
-            width={472}
+            width={432}
             rotateY={0}
             playbackRate={playbackRate}
             glowColor={`${rightColor}48`}
@@ -296,10 +270,20 @@ export const DualPhoneSyncScene: React.FC<DualPhoneSyncSceneProps> = ({
         </DimWhenInactive>
 
         {/* Animated Data Sync Pulses travelling between Guardian & Child phones */}
-        <SyncPulse fromFrame={f(2.35)} direction="left-to-right" color={leftColor} y={480} />
-        <SyncPulse fromFrame={f(5.65)} direction="right-to-left" color={rightColor} y={480} />
-        <SyncPulse fromFrame={f(9.05)} direction="right-to-left" color={rightColor} y={480} />
+        <SyncPulse fromFrame={f(3.0)} direction="left-to-right" color={leftColor} y={480} />
+        <SyncPulse fromFrame={f(8.6)} direction="right-to-left" color={rightColor} y={480} />
       </FocusCamera>
+
+      {/* Notification & Reward Claim Sound Effects */}
+      <Sequence from={f(3.0)}>
+        <Audio src={staticFile('notification.wav')} volume={0.85} />
+      </Sequence>
+      <Sequence from={f(4.9)}>
+        <Audio src={staticFile('sfx/coin.wav')} volume={0.9} />
+      </Sequence>
+      <Sequence from={f(8.6)}>
+        <Audio src={staticFile('notification.wav')} volume={0.85} />
+      </Sequence>
 
       {/* Fixed Bottom High-Contrast Caption Bar (never distorted by zoom, >= 60px safe margins) */}
       <BottomCaptionBar text={caption} accentColor={captionColor} />
