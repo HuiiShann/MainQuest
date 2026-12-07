@@ -42,10 +42,12 @@ import { Checkpoint } from '../../components/story/FantasyMapSprites';
 import {
   AvatarVariant,
   directionFromJoystick,
+  genderToSpriteVariant,
   SPRITE_MOVE_DEADZONE,
   SpriteDirection,
   WalkableSpriteAvatar,
 } from '../../components/story/WalkableSpriteAvatar';
+import type { AvatarConfig } from '../../constants/avatarSkins';
 import { PixelJoystick, JoystickVector } from '../../components/story/PixelJoystick';
 import { DwellProgress } from '../../components/story/DwellProgress';
 import {
@@ -108,11 +110,13 @@ function clamp(v: number, min: number, max: number): number {
 export function SubjectRoadmapScreen({
   map,
   avatarVariant = 'male',
+  avatarConfig,
   onBack,
   onEnterChapter,
 }: {
   map: SubjectMap;
   avatarVariant?: AvatarVariant;
+  avatarConfig?: AvatarConfig;
   onBack: () => void;
   onEnterChapter: (chapter: StoryChapter) => void;
 }) {
@@ -203,9 +207,11 @@ export function SubjectRoadmapScreen({
   const lastFrameRef = useRef<number>(0);
   const [facing, setFacing] = useState<SpriteDirection>('down');
   const [walkFrame, setWalkFrame] = useState<number>(0);
+  const [isMoving, setIsMoving] = useState<boolean>(false);
   const facingRef = useRef<SpriteDirection>('down');
   const walkPhaseRef = useRef<number>(0);
   const walkFrameRef = useRef<number>(0);
+  const isMovingRef = useRef<boolean>(false);
 
   useEffect(() => {
     const tick = (t: number) => {
@@ -214,6 +220,10 @@ export function SubjectRoadmapScreen({
       const v = vectorRef.current;
 
       if (v.magnitude > SPRITE_MOVE_DEADZONE) {
+        if (!isMovingRef.current) {
+          isMovingRef.current = true;
+          setIsMoving(true);
+        }
         const m = metricsRef.current;
         const step = AVATAR_SPEED_PX * v.magnitude * (dt / 1000);
         const cur = avatarPosRef.current;
@@ -246,11 +256,17 @@ export function SubjectRoadmapScreen({
         const ease = Math.min(1, dt * 0.015);
         cameraYRef.current = cameraYRef.current + (targetY - cameraYRef.current) * ease;
         scrollRef.current?.scrollTo({ y: cameraYRef.current, animated: false });
-      } else if (walkFrameRef.current !== 0) {
-        // Hold clean idle/standing frame facing the last direction moved.
-        walkPhaseRef.current = 0;
-        walkFrameRef.current = 0;
-        setWalkFrame(0);
+      } else {
+        if (isMovingRef.current) {
+          isMovingRef.current = false;
+          setIsMoving(false);
+        }
+        if (walkFrameRef.current !== 0) {
+          // Hold clean idle/standing frame facing the last direction moved.
+          walkPhaseRef.current = 0;
+          walkFrameRef.current = 0;
+          setWalkFrame(0);
+        }
       }
 
       frameRef.current = requestAnimationFrame(tick);
@@ -645,9 +661,11 @@ export function SubjectRoadmapScreen({
             }}
           >
             <WalkableSpriteAvatar
-              variant={avatarVariant}
+              variant={avatarConfig ? genderToSpriteVariant(avatarConfig.variant) : avatarVariant}
+              skinId={avatarConfig?.skinId}
               direction={facing}
               frameIndex={walkFrame}
+              isMoving={isMoving}
               size={64}
             />
           </View>

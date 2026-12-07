@@ -16,7 +16,8 @@ import { Image, ImageSourcePropType, Modal, Pressable, ScrollView, Text, useWind
 import { FantasyMapColors as C } from '../../theme/storyMapTheme';
 import { fonts } from '../../theme/hudTheme';
 import { BattleSprite } from '../../components/story/BattleSprite';
-import { AvatarVariant, WalkableSpriteAvatar } from '../../components/story/WalkableSpriteAvatar';
+import { AvatarVariant, genderToSpriteVariant, WalkableSpriteAvatar } from '../../components/story/WalkableSpriteAvatar';
+import type { AvatarConfig } from '../../constants/avatarSkins';
 import { StoryChapter, StoryQuizQuestion, BOSS_REWARD_COINS, BOSS_REWARD_MINS } from '../../types/story';
 import { markBossDefeated, shuffleQuiz } from '../../services/storyService';
 import { awardCoinsAndMinutes } from '../../services/storageService';
@@ -95,12 +96,14 @@ export function BossBattleScreen({
   mapId,
   chapter,
   avatarVariant = 'male',
+  avatarConfig,
   onQuit,
   onHome,
 }: {
   mapId: string;
   chapter: StoryChapter;
   avatarVariant?: AvatarVariant;
+  avatarConfig?: AvatarConfig;
   /** Quit → back to the sub-chapter map (boss undefeated). */
   onQuit: () => void;
   /** Home → all the way back to Choose Map (bottom nav restored). */
@@ -116,7 +119,7 @@ export function BossBattleScreen({
   /** 'player' | 'monster' — whose hit shake is playing. */
   const [hitAnim, setHitAnim] = useState<'player' | 'monster' | null>(null);
   /** One-shot attack animation triggers (bumped per answered question). */
-  const [playerAttack, setPlayerAttack] = useState(0);
+  const [, setPlayerAttack] = useState(0);
   const [wizardAttack, setWizardAttack] = useState(0);
   const [earned, setEarned] = useState<{ coins: number; mins: number } | null>(null);
   const rewardedRef = useRef(false);
@@ -269,16 +272,14 @@ export function BossBattleScreen({
               transform: [{ translateX: hitAnim === 'player' ? 8 : 0 }],
             }}
           >
-            {avatarVariant === 'female' ? (
-              <WalkableSpriteAvatar
-                variant="female"
-                direction="right"
-                frameIndex={hitAnim === 'monster' ? 1 : 0}
-                size={68}
-              />
-            ) : (
-              <BattleSprite character="male" attackTrigger={playerAttack} size={74} />
-            )}
+            <WalkableSpriteAvatar
+              variant={avatarConfig ? genderToSpriteVariant(avatarConfig.variant) : avatarVariant}
+              skinId={avatarConfig?.skinId}
+              direction="right"
+              frameIndex={hitAnim === 'monster' ? 1 : 0}
+              isMoving={hitAnim === 'monster'}
+              size={72}
+            />
           </View>
 
           {/* Wizard boss standing on the right edge of the green carpet */}

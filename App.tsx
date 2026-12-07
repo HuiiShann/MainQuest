@@ -944,6 +944,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
             <StoryNavigator
               onNavVisibilityChange={setStoryNavVisible}
               avatarVariant={avatarConfig.variant === 'girl' ? 'female' : 'male'}
+              avatarConfig={avatarConfig}
             />
           ) : childTab === 'reward' ? (
             <ChildRewardStoreScreen />

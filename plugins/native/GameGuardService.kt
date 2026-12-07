@@ -1,5 +1,6 @@
 package %PACKAGE_NAME%
 
+import android.app.ActivityOptions
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -10,10 +11,20 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.ServiceInfo
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.Typeface
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.provider.Settings
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.core.app.NotificationCompat
 import org.json.JSONArray
 import org.json.JSONObject
@@ -60,6 +71,8 @@ class GameGuardService : Service() {
   private var currentFg: String? = null
   private var lastQueryAt = 0L
   private var lastLaunchAt = 0L
+  private var overlayView: View? = null
+  private var overlayReason: String? = null
   @Volatile private var cachedUsage: Map<String, Long> = emptyMap()
   @Volatile private var cachedUsageAt = 0L
   private val gameCache = ConcurrentHashMap<String, Boolean>()
@@ -101,6 +114,7 @@ class GameGuardService : Service() {
 
   override fun onDestroy() {
     handler.removeCallbacks(tick)
+    removeLockOverlay()
     super.onDestroy()
   }
 
@@ -141,16 +155,33 @@ class GameGuardService : Service() {
 
   private fun poll() {
     maybeBackgroundSync()
-    val policy = readPolicy() ?: return
+    val policy = readPolicy()
+    if (policy == null) {
+      removeLockOverlay()
+      return
+    }
 
     updateForegroundPackage()
-    val pkg = currentFg ?: return
-    if (!isGamePackage(pkg)) return
+    val pkg = currentFg
+    if (pkg == null || !isGamePackage(pkg)) {
+      removeLockOverlay()
+      return
+    }
 
     maybeAlert(policy)
-    if (!policy.optBoolean("lockEnabled", true)) return
+    if (!policy.optBoolean("lockEnabled", true)) {
+      removeLockOverlay()
+      return
+    }
 
-    val reason = blockReason(policy) ?: return
+    val reason = blockReason(policy)
+    if (reason == null) {
+      removeLockOverlay()
+      return
+    }
+
+    showLockOverlay(reason, pkg, policy)
+
     val now = System.currentTimeMillis()
     if (now - lastLaunchAt < RELAUNCH_COOLDOWN_MS) return
     lastLaunchAt = now
@@ -158,10 +189,123 @@ class GameGuardService : Service() {
       .putString(KEY_LAST_REASON, reason)
       .putLong(KEY_LAST_REASON_AT, now)
       .apply()
+    launchMainQuest(reason)
+  }
+
+  private fun launchMainQuest(reason: String) {
     val intent = packageManager.getLaunchIntentForPackage(packageName) ?: return
     intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     intent.putExtra(EXTRA_LOCK_REASON, reason)
-    startActivity(intent)
+    try {
+      if (Build.VERSION.SDK_INT >= 34) {
+        val opts = ActivityOptions.makeBasic()
+        try {
+          val m = ActivityOptions::class.java.getMethod(
+            "setPendingIntentBackgroundActivityStartMode",
+            Int::class.javaPrimitiveType
+          )
+          m.invoke(opts, 1)
+        } catch (_: Exception) {}
+        startActivity(intent, opts.toBundle())
+      } else {
+        startActivity(intent)
+      }
+    } catch (_: Exception) {
+      // Overlay remains active even if OEM blocks background startActivity.
+    }
+  }
+
+  private fun showLockOverlay(reason: String, gamePkg: String, policy: JSONObject) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) return
+    if (overlayView != null && overlayReason == reason) return
+    removeLockOverlay()
+    val wm = getSystemService(Context.WINDOW_SERVICE) as? WindowManager ?: return
+    val gameName = appLabel(gamePkg)
+    val (title, body) = when (reason) {
+      "OUTSIDE_HOURS" -> {
+        val s = policy.optInt("startMin", 960)
+        val e = policy.optInt("endMin", 1260)
+        "NOT PLAY TIME" to "$gameName is locked outside play hours (${String.format(Locale.US, "%02d:%02d", s / 60, s % 60)}–${String.format(Locale.US, "%02d:%02d", e / 60, e % 60)})."
+      }
+      "NO_CHECKIN" -> "CHECK IN FIRST" to "Complete your daily check-in in MainQuest before playing $gameName."
+      else -> "GAME TIME IS UP" to "You have used all of today's game time. Finish more quests in MainQuest to unlock $gameName!"
+    }
+
+    val container = LinearLayout(this).apply {
+      orientation = LinearLayout.VERTICAL
+      gravity = Gravity.CENTER
+      setBackgroundColor(Color.parseColor("#EE0B1020"))
+      setPadding(72, 72, 72, 72)
+    }
+    val badge = TextView(this).apply {
+      text = "MAINQUEST GUARD"
+      setTextColor(Color.parseColor("#38BDF8"))
+      textSize = 13f
+      typeface = Typeface.MONOSPACE
+      gravity = Gravity.CENTER
+    }
+    val titleView = TextView(this).apply {
+      text = title
+      setTextColor(Color.WHITE)
+      textSize = 26f
+      typeface = Typeface.DEFAULT_BOLD
+      gravity = Gravity.CENTER
+      setPadding(0, 20, 0, 16)
+    }
+    val bodyView = TextView(this).apply {
+      text = body
+      setTextColor(Color.parseColor("#CBD5E1"))
+      textSize = 16f
+      gravity = Gravity.CENTER
+      setPadding(0, 0, 0, 40)
+    }
+    val btn = Button(this).apply {
+      text = "OPEN MAINQUEST"
+      setBackgroundColor(Color.parseColor("#38BDF8"))
+      setTextColor(Color.parseColor("#0B1020"))
+      typeface = Typeface.DEFAULT_BOLD
+      setPadding(48, 24, 48, 24)
+      setOnClickListener {
+        removeLockOverlay()
+        launchMainQuest(reason)
+      }
+    }
+    container.addView(badge)
+    container.addView(titleView)
+    container.addView(bodyView)
+    container.addView(btn)
+
+    val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+    } else {
+      @Suppress("DEPRECATION")
+      WindowManager.LayoutParams.TYPE_PHONE
+    }
+    val lp = WindowManager.LayoutParams(
+      WindowManager.LayoutParams.MATCH_PARENT,
+      WindowManager.LayoutParams.MATCH_PARENT,
+      type,
+      WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
+      PixelFormat.TRANSLUCENT
+    )
+    try {
+      wm.addView(container, lp)
+      overlayView = container
+      overlayReason = reason
+    } catch (_: Exception) {
+      overlayView = null
+      overlayReason = null
+    }
+  }
+
+  private fun removeLockOverlay() {
+    val view = overlayView ?: return
+    overlayView = null
+    overlayReason = null
+    try {
+      val wm = getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+      wm?.removeView(view)
+    } catch (_: Exception) {}
   }
 
   private fun readPolicy(): JSONObject? {
@@ -258,15 +402,31 @@ class GameGuardService : Service() {
     val usm = getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return
     val now = System.currentTimeMillis()
     val from = if (lastQueryAt == 0L) now - 5 * 60_000L else lastQueryAt - 1_000L
-    val events = usm.queryEvents(from, now) ?: return
-    val event = UsageEvents.Event()
-    while (events.hasNextEvent()) {
-      events.getNextEvent(event)
-      val pkg = event.packageName ?: continue
-      when (event.eventType) {
-        UsageEvents.Event.ACTIVITY_RESUMED -> currentFg = pkg
-        UsageEvents.Event.ACTIVITY_PAUSED,
-        UsageEvents.Event.ACTIVITY_STOPPED -> if (currentFg == pkg) currentFg = null
+    val events = usm.queryEvents(from, now)
+    if (events != null) {
+      val event = UsageEvents.Event()
+      while (events.hasNextEvent()) {
+        events.getNextEvent(event)
+        val pkg = event.packageName ?: continue
+        if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED) {
+          if (pkg != "com.android.systemui" && pkg != "android") {
+            currentFg = pkg
+          }
+        }
+      }
+    }
+    if (currentFg == null) {
+      val stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, now - 60_000L, now)
+      val recent = stats
+        ?.filter {
+          it.packageName != null &&
+            it.packageName != "com.android.systemui" &&
+            it.packageName != "android" &&
+            it.lastTimeUsed >= now - 15_000L
+        }
+        ?.maxByOrNull { it.lastTimeUsed }
+      if (recent != null) {
+        currentFg = recent.packageName
       }
     }
     lastQueryAt = now
