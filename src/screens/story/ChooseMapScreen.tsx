@@ -558,7 +558,14 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
       {/* Upload sheet (new map or append chapters) */}
       <Modal visible={sheet.visible} transparent animationType="slide">
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, backgroundColor: 'rgba(20,10,4,0.9)', justifyContent: 'flex-end' }}>
-          <View style={{ backgroundColor: C.parchment, borderWidth: 4, borderColor: C.umberOutline, padding: 16, paddingBottom: 16 + safe.bottom }}>
+          {/* Scrollable so the keyboard can never hide the buttons: the sheet shrinks and
+              the child can scroll to Forge / Cancel while typing. */}
+          <ScrollView
+            style={{ flexGrow: 0, maxHeight: '92%', backgroundColor: C.parchment, borderWidth: 4, borderColor: C.umberOutline }}
+            contentContainerStyle={{ padding: 16, paddingBottom: 16 + safe.bottom }}
+            keyboardShouldPersistTaps="handled"
+            nestedScrollEnabled
+          >
             <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 10 }}>
               <Image source={TREASURE_MAP_IMG} resizeMode="contain" style={{ width: 18, height: 18, marginRight: 6 }} />
               <Text style={{ fontFamily: fonts.px, fontSize: 16, fontWeight: '700', color: C.signText }}>
@@ -597,7 +604,7 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
                 fontFamily: fonts.px,
                 fontSize: 13,
                 minHeight: 80,
-                maxHeight: 200,
+                maxHeight: 140,
                 textAlignVertical: 'top',
                 backgroundColor: '#FFF7E6',
                 borderWidth: 3,
@@ -783,7 +790,7 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
                 />
               </View>
             </View>
-          </View>
+          </ScrollView>
         {sheet.visible ? noticeElement : null}
         </KeyboardAvoidingView>
       </Modal>

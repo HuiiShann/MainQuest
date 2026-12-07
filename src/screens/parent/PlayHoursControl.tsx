@@ -93,7 +93,7 @@ export function PlayHoursControl({ profileId, childNickname, onSaved }: Props) {
   return (
     <PixelSlot>
       <Text style={hudLabelText}>
-        {childNickname ? `GAME LOCK · ${childNickname.toUpperCase()}` : 'GAME LOCK'}
+        {childNickname ? `GAME LOCK · ${childNickname}` : 'GAME LOCK'}
       </Text>
       <Text style={[captionText, { marginTop: 4 }]}>
         Locks game apps on your child&apos;s Android phone when the earned time is used up, outside the play hours, or

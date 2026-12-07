@@ -73,7 +73,7 @@ export function SummarySection({
     verified,
     homeworkRate,
     disciplineScore,
-    gameLogs,
+    rangeGameLogs,
     needsUsagePermission,
     isSampleUsage,
   } = ctx;
@@ -144,7 +144,7 @@ export function SummarySection({
   }, [analytics, analyticsRange]);
 
   // ---- Optional sections (hidden when the data is missing) ----
-  const topGames = gameLogs.slice(0, 3);
+  const topGames = rangeGameLogs.slice(0, 3);
   const showTopGames = hasData && topGames.length > 0;
   const showUsagePermission = hasData && needsUsagePermission;
 
@@ -287,10 +287,13 @@ export function SummarySection({
             </Card>
           ) : null}
 
-          {/* 5. Top games (today's logs, top 3) */}
+          {/* 5. Top games over the selected 7d / 30d range, top 3 */}
           {showTopGames ? (
             <Card>
-              <Text style={[type.sectionTitle, { marginBottom: 10 }]}>Top games</Text>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                <Text style={type.sectionTitle}>Top games</Text>
+                <Text style={[type.muted, { color: t.textHeading }]}>Last {analyticsRange} days</Text>
+              </View>
               {topGames.map((game) => {
                 const maxMins = Math.max(...topGames.map((g) => g.minutes_used), 1);
                 return (
@@ -342,6 +345,19 @@ export function SummarySection({
             </Pressable>
             {showDailyDetail ? (
               <View style={{ marginTop: 4 }}>
+                {/* Column header, aligned with the rows below */}
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    justifyContent: 'space-between',
+                    paddingVertical: 6,
+                    borderBottomWidth: 1,
+                    borderBottomColor: t.borderSoft,
+                  }}
+                >
+                  <Text style={[captionText, { color: t.textMuted }]}>Date</Text>
+                  <Text style={[captionText, { color: t.textMuted }]}>Game time · Homework quests done</Text>
+                </View>
                 {(analytics?.days ?? []).slice(-analyticsRange).map((d) => {
                   const isOver = isDayOvertime(d);
                   return (
@@ -361,7 +377,7 @@ export function SummarySection({
                         <Text style={[captionText, { color: t.text }]}>{d.day.slice(5)}</Text>
                       </View>
                       <Text style={[captionText, { color: isOver ? t.danger : t.textSecondary }]}>
-                        {d.playtime_mins}m · {d.quests_verified}/{d.quests_total} quests
+                        {d.playtime_mins}m played · {d.quests_verified}/{d.quests_total} quests done
                       </Text>
                     </View>
                   );

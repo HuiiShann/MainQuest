@@ -218,7 +218,7 @@ export function RolePinModal({
   const submitResetCode = async () => {
     if (resetBusy) return;
     if (!/^\d{6,8}$/.test(resetCode)) {
-      setError('ENTER THE VERIFICATION PIN SENT TO YOUR GMAIL');
+      setError('ENTER THE 6-DIGIT CODE SENT TO YOUR GMAIL');
       return;
     }
     setResetBusy(true);
@@ -261,7 +261,7 @@ export function RolePinModal({
               <Text style={hudTitleText}>RESET GUARDIAN PIN</Text>
             </View>
             <Text style={[hudLabelText, { marginTop: theme.spacing.xs, marginBottom: theme.spacing.md }]}>
-              ENTER THE VERIFICATION PIN SENT TO {resetEmail.toUpperCase()}
+              ENTER THE VERIFICATION CODE SENT TO {resetEmail.toUpperCase()}
             </Text>
 
             {error ? (
@@ -316,7 +316,7 @@ export function RolePinModal({
               maxLength={8}
               caretHidden
               style={{ position: 'absolute', width: 1, height: 1, opacity: 0 }}
-              accessibilityLabel="Enter reset PIN"
+              accessibilityLabel="Enter reset code"
             />
 
             <Pressable
@@ -501,7 +501,7 @@ export function RolePinModal({
               <Pressable
                 onPress={() => void startOtpReset()}
                 accessibilityRole="button"
-                accessibilityLabel="Reset guardian PIN via Gmail OTP"
+                accessibilityLabel="Reset guardian PIN with a Gmail code"
                 style={{ alignItems: 'center', paddingVertical: 6 }}
               >
                 <Text style={[hudLabelText, { color: theme.primary, fontSize: 11 }]}>

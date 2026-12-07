@@ -14,7 +14,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { scopedKey } from '../config/appVariant';
 import {
   isNativeMonitorAvailable,
-  setFocusDoNotDisturb,
   startLiveCountdownNotification,
   stopLiveCountdownNotification,
   triggerOvertimeLockOverlay,
@@ -259,7 +258,6 @@ async function completeActivePomodoro(state: PersistedPomodoroState, playChime: 
   await cancelPhaseAlarmNotifications(allIds);
   await stopAmbientSound();
   void stopLiveCountdownNotification();
-  void setFocusDoNotDisturb(false);
   if (playChime) {
     await playSoftAlarmChime();
   }
@@ -479,7 +477,8 @@ export async function startPomodoroSession(params: {
   emitChange();
 
   await saveActivePomodoro(initialState);
-  void setFocusDoNotDisturb(true);
+  // No automatic Do Not Disturb: with DND on, the phase-end alerts (break /
+  // back to focus) were silenced while the app was in the background.
   await startAmbientSound(params.soundId);
   updateLivePomodoroNotification(initialState);
   const notificationIds = await scheduleAllRemainingPomodoroAlarms(initialState);
@@ -517,7 +516,6 @@ export async function abandonPomodoroSession(): Promise<void> {
   }
   await stopAmbientSound();
   void stopLiveCountdownNotification();
-  void setFocusDoNotDisturb(false);
   ensureTicker();
   emitChange();
 }

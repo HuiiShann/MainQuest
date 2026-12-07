@@ -20,6 +20,7 @@ import {
   awardCoinsAndMinutes,
   deleteQuest,
   loadAppData,
+  localDayISO,
   reconcileChildQuestsToSupabase,
   subscribeAppData,
   syncPlaytimeToBackend,
@@ -27,7 +28,7 @@ import {
   uploadHomeworkProofs,
   settleRealPlayAgainstBank,
 } from '../services/storageService';
-import { getTimerSnapshot } from '../services/timerManager';
+import { getTimerSnapshot, subscribeTimer } from '../services/timerManager';
 import { getTodayGameMinutes, isNativeMonitorAvailable, triggerOvertimeLockOverlay } from '../native/androidMonitor';
 import {
   clampCoins,
@@ -60,7 +61,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
     avatarVariant?: AvatarVariant;
     /** Equipped skin config — overrides avatarVariant when provided. */
     avatarConfig?: AvatarConfig;
-    /** "Use game time" in Next step → jump to the TIMER tab. */
+    /** "See game time" in Next step → jump to the TIMER tab. */
     onNavigateToTimer?: () => void;
     /** Quest id to expand and scroll to when redirected from Adventure Log. */
     initialFocusQuestId?: string | null;
@@ -127,6 +128,28 @@ export const ChildQuestScreen = function ChildQuestScreen(
   useEffect(() => {
     void Promise.resolve().then(refresh);
   }, [view, refresh]);
+
+  // When a "Use game time" countdown ends (runs out or stopped early), the minutes are
+  // deducted in the background; reload so "YOU CAN PLAY TODAY" and the button show
+  // the new balance instead of the old one.
+  useEffect(() => {
+    let hadSession = Boolean(getTimerSnapshot().gameTime);
+    return subscribeTimer(() => {
+      const hasSession = Boolean(getTimerSnapshot().gameTime);
+      if (hadSession && !hasSession) {
+        void (async () => {
+          // Games played during the session were already paid by the session itself:
+          // mark them settled so Android usage tracking doesn't take them off again.
+          if (isNativeMonitorAvailable()) {
+            const used = await getTodayGameMinutes(dailyLimitMins);
+            await settleRealPlayAgainstBank(used, true);
+          }
+          await refresh();
+        })();
+      }
+      hadSession = hasSession;
+    });
+  }, [refresh, dailyLimitMins]);
 
   useEffect(() => {
     // Sync Child's authoritative quest list to Supabase (pruning any previously
@@ -251,7 +274,8 @@ export const ChildQuestScreen = function ChildQuestScreen(
             subject: g.subject,
             xp_coins: clampCoins(g.xp_coins),
             reward_mins: clampMinutes(g.reward_mins),
-            due_date: null,
+            // Due the same day it is added (today's homework, done today).
+            due_date: localDayISO(),
             subtasks,
           };
         }),
@@ -312,6 +336,22 @@ export const ChildQuestScreen = function ChildQuestScreen(
       setHomeworkPhotoBase64(base64);
     } catch {
       notice('SNAP FAILED', 'Something went wrong. Try snapping again.', 'error');
+    }
+  };
+
+  /** Homework list from the gallery (e.g. a photo the teacher sent). */
+  const pickHomeworkFromGallery = async () => {
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.5, base64: true });
+      if (result.canceled || !result.assets?.[0]) return;
+      const base64 = result.assets[0].base64;
+      if (!base64) {
+        notice('PHOTO FAILED', 'Could not read that image. Try another photo.', 'error');
+        return;
+      }
+      setHomeworkPhotoBase64(base64);
+    } catch {
+      notice('PHOTO FAILED', 'Something went wrong. Try choosing again.', 'error');
     }
   };
 
@@ -688,6 +728,7 @@ export const ChildQuestScreen = function ChildQuestScreen(
           hasPhoto={homeworkPhotoBase64 !== null}
           onRemovePhoto={() => setHomeworkPhotoBase64(null)}
           onSnapHomework={snapHomeworkList}
+          onPickHomework={pickHomeworkFromGallery}
           onForge={generateQuests}
           generating={generating}
         />

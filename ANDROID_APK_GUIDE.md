@@ -78,7 +78,7 @@ Repeat on **both** phones:
 - [ ] Quest proof: SNAP PROOF stages a photo (doesn't verify yet) → add a 2nd photo / PICK PHOTO from gallery → remove one staged photo → VERIFY PROOF.
 - [ ] Blank paper / ceiling photo → ❌ NOT VERIFIED, quest stays in the list, re-submit allowed.
 - [ ] Real completed work (even one page of many) → ✅ verified, quest disappears from DASH, appears in LOGS with coins + feedback.
-- [ ] TIMER tab: Focus Lock (25m) starts, DND overlay counts down; Use Game Time counts down and lock alert fires at 00:00.
+- [ ] TIMER tab: Focus Lock (25m) starts, DND overlay counts down; YOU CAN PLAY TODAY goes down while playing games and the lock fires at 0.
 - [ ] Floating ❓ ASK chatbot answers (online) or shows the offline hint message.
 
 ### Parent Mode (PIN 1234)

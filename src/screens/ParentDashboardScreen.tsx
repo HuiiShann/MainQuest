@@ -10,6 +10,7 @@ import { readableInk } from '../theme/hudTheme';
 import {
   PairedChildLink,
   getChildDailyLimit,
+  renamePairingSide,
   getOrCreateAccountId,
   getPairedChildrenForParent,
   loadRememberedUser,
@@ -50,6 +51,8 @@ export function ParentDashboardScreen(props: {
   currentParentPin?: string;
   /** Active child in the App header switcher; null = no child selected yet. */
   selectedChildId?: string | null;
+  /** Tell the App header switcher which child was picked here. */
+  onSelectChild?: (childId: string) => void;
   /** App-level pairing list sync — keeps the header pills in step with this screen. */
   onPairedChildrenChange?: (children: PairedChildLink[]) => void;
   /** Jump to a Parent tab (e.g. Summary's "Adjust limit" opens Settings). */
@@ -95,6 +98,8 @@ export function ParentDashboardScreen(props: {
       await saveRememberedUser(updated);
       await saveAccountRecord(updated);
     }
+    // Paired children read the guardian name from the pairing link.
+    await renamePairingSide({ parentId: await getOrCreateAccountId('parent'), parentName: clean });
     setEditingParentName(false);
     notice('NAME UPDATED', `Guardian name is now "${clean}".`, 'success');
   }, [notice, parentNameDraft]);
@@ -229,7 +234,7 @@ export function ParentDashboardScreen(props: {
           >
             <Text style={[hudLabelText, { color: theme.primary }]}>◂ BACK TO SETTINGS</Text>
           </Pressable>
-          <PixelCard title={`DAILY GAME LIMIT · ${editingLimitChild.nickname.toUpperCase()}`} badge="PER CHILD" badgeColor={theme.gold}>
+          <PixelCard title="DAILY GAME LIMIT" badge="PER CHILD" badgeColor={theme.gold}>
             <DailyLimitControl
               dailyLimitMins={childLimits[editingLimitChild.childId] ?? 60}
               childId={editingLimitChild.childId}
@@ -332,7 +337,7 @@ export function ParentDashboardScreen(props: {
                         }}
                       >
                         <Text style={[hudLabelText, { color: on ? readableInk(theme.primary) : theme.textSecondary, fontSize: 11 }]}>
-                          {c.nickname.toUpperCase()}
+                          {c.nickname}
                         </Text>
                       </Pressable>
                     );
@@ -435,7 +440,12 @@ export function ParentDashboardScreen(props: {
                   return (
                     <Pressable
                       key={child.childId}
-                      onPress={() => setSelectedChildId(child.childId)}
+                      onPress={() => {
+                        // The App header owns the selection; update it too,
+                        // or tapping here did nothing.
+                        setSelectedChildId(child.childId);
+                        props.onSelectChild?.(child.childId);
+                      }}
                       accessibilityRole="button"
                       accessibilityLabel={`Select child ${child.nickname}`}
                       accessibilityState={{ selected: isActive }}
@@ -448,7 +458,7 @@ export function ParentDashboardScreen(props: {
                       }}
                     >
                       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <Text style={[hudTitleText, { fontSize: theme.typography.body, color: theme.textPrimary, flex: 1 }]} numberOfLines={1}>
+                        <Text style={[hudTitleText, { fontSize: theme.typography.body, color: theme.textPrimary, flex: 1, textTransform: 'none' }]} numberOfLines={1}>
                           {child.nickname}
                         </Text>
                         <View

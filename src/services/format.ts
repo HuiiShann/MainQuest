@@ -5,11 +5,12 @@
 
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
 
-/** "lee" → "Lee", "little bro" → "Little Bro". Leaves inner capitals alone ("McKay"). */
+/** Trimmed name, shown exactly as the user typed it ("lee" stays "lee"). */
 export function displayName(name: string | null | undefined): string {
   const trimmed = (name ?? '').trim();
   if (!trimmed) return '';
-  return trimmed.replace(/(^|\s)(\p{Ll})/gu, (_m, space: string, ch: string) => space + ch.toUpperCase());
+  // Show names exactly as the user typed them (no forced capitals).
+  return trimmed;
 }
 
 /**

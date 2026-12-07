@@ -166,6 +166,16 @@ function MentorFloatingButton({ onPress }: { onPress: () => void }) {
   // Gentle idle bob so the mentor is noticeable, and drag-to-move so it never
   // blocks what the child is looking at (e.g. the story map or a boss fight).
   const [bob] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(bob, { toValue: -6, duration: 900, useNativeDriver: true }),
+        Animated.timing(bob, { toValue: 0, duration: 900, useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [bob]);
   const [pan] = useState(() => new Animated.ValueXY());
   const win = useWindowDimensions();
   const insets = useSafeInsets();

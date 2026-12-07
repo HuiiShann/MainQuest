@@ -24,10 +24,13 @@ export function RewardsSection({ ctx }: { ctx: ParentDashboardCtx }) {
     <>
         <PixelCard
           icon="present"
-          title="CHILD REWARD REQUESTS"
+          title="REWARD REQUESTS FROM CHILD"
           badge={`${pendingCount} PENDING`}
           badgeColor={pendingCount > 0 ? theme.gold : theme.textMuted}
         >
+          <Text style={[captionText, { color: theme.textMuted, marginBottom: theme.spacing.sm }]}>
+            Your child suggested these rewards. Approve one to add it to the Reward Shop below.
+          </Text>
           {orderedRequests.length === 0 ? (
             <EmptyState icon="present" text="No reward requests from your child yet." />
           ) : (
@@ -64,7 +67,7 @@ export function RewardsSection({ ctx }: { ctx: ParentDashboardCtx }) {
                     </Text>
                     <View style={{ backgroundColor: statusColor, paddingHorizontal: 6, paddingVertical: 2 }}>
                       <Text style={[hudLabelText, { color: readableInk(statusColor), fontSize: 11 }]}>
-                        {req.status.toUpperCase()}
+                        {req.status === 'approved' ? 'ADDED TO SHOP' : req.status.toUpperCase()}
                       </Text>
                     </View>
                   </View>
@@ -116,7 +119,10 @@ export function RewardsSection({ ctx }: { ctx: ParentDashboardCtx }) {
             })
           )}
         </PixelCard>
-        <PixelCard icon="present" title="CUSTOM REWARD RULES" badge={`${rewards.length} ACTIVE`} badgeColor={theme.gold}>
+        <PixelCard icon="present" title="REWARD SHOP" badge={`${rewards.length} ACTIVE`} badgeColor={theme.gold}>
+          <Text style={[captionText, { color: theme.textMuted, marginBottom: theme.spacing.sm }]}>
+            Your child can buy these with coins as many times as they can afford, until you remove one. Each purchase appears in Recent redemptions.
+          </Text>
           {rewards.map((rule) => (
             <PixelSlot key={rule.id}>
               <View
@@ -182,17 +188,8 @@ export function RewardsSection({ ctx }: { ctx: ParentDashboardCtx }) {
               </View>
             </PixelSlot>
           ))}
-          <View
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              marginTop: theme.spacing.sm,
-              marginBottom: theme.spacing.xs,
-            }}
-          >
-            <PixelIcon name="present" size={14} style={{ marginRight: theme.spacing.sm }} />
-            <Text style={hudLabelText}>ADD NEW RULE</Text>
-          </View>
+        </PixelCard>
+        <PixelCard icon="present" title="ADD A REWARD" badge="NEW" badgeColor={theme.gold}>
           <Text style={[captionText, { color: theme.textMuted, marginBottom: theme.spacing.xs }]}>REWARD NAME</Text>
           <TextInput
             value={ruleTitle}
@@ -241,7 +238,7 @@ export function RewardsSection({ ctx }: { ctx: ParentDashboardCtx }) {
             keyboardType="number-pad"
             style={[bodyText, slotInputStyle(theme)]}
           />
-          <PixelButton icon="present" label="Add reward rule" onPress={addRule} color={theme.gold} />
+          <PixelButton icon="present" label="Add to reward shop" onPress={addRule} color={theme.gold} style={{ marginBottom: 0 }} />
         </PixelCard>
         <PixelCard icon="coins" title="RECENT REDEMPTIONS" badge={`${redemptions.length} TOTAL`} badgeColor={theme.enchanted}>
           {redemptions.length === 0 ? (

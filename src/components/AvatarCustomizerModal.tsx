@@ -287,7 +287,7 @@ export function AvatarCustomizerModal({ visible, config, onClose, onGoEarnCoins,
                 : ''}
             </Text>
             <HudButton
-              label="Do quests"
+              label="DO QUESTS"
               variant="verify"
               onPress={() => {
                 setPendingSkin(null);
