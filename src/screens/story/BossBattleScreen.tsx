@@ -15,7 +15,7 @@ import React, { useCallback, useRef, useState } from 'react';
 import { Image, ImageSourcePropType, Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { FantasyMapColors as C } from '../../theme/storyMapTheme';
 import { fonts } from '../../theme/hudTheme';
-import { BattleSprite } from '../../components/story/BattleSprite';
+import { BattleSprite, OUTFIT_BATTLE_SCENES, hasOutfitBattle } from '../../components/story/BattleSprite';
 import { AvatarVariant, genderToSpriteVariant, WalkableSpriteAvatar } from '../../components/story/WalkableSpriteAvatar';
 import type { AvatarConfig } from '../../constants/avatarSkins';
 import { StoryChapter, StoryQuizQuestion, BOSS_REWARD_COINS, BOSS_REWARD_MINS } from '../../types/story';
@@ -110,6 +110,13 @@ export function BossBattleScreen({
   onHome: () => void;
 }) {
   const safe = useSafeInsets();
+  const playerVariant: AvatarVariant = avatarConfig ? genderToSpriteVariant(avatarConfig.variant) : avatarVariant;
+  const playerSkin = avatarConfig?.skinId ?? 'default';
+  // Outfits with their own battle sheet (and boys in the school uniform) use
+  // the animated battle sprite; anything else falls back to the walk sprite.
+  const outfitBattle = hasOutfitBattle(playerSkin, playerVariant);
+  const useBattleSprite = outfitBattle || (playerSkin === 'default' && playerVariant === 'male');
+  const outfitScenes = outfitBattle ? OUTFIT_BATTLE_SCENES[`${playerSkin}:${playerVariant}`] : undefined;
   const { width: windowWidth } = useWindowDimensions();
   const [rt, setRt] = useState<BattleRuntime>(() => freshRuntime(chapter.quiz));
   const [selected, setSelected] = useState<number | null>(null);
@@ -119,7 +126,7 @@ export function BossBattleScreen({
   /** 'player' | 'monster' — whose hit shake is playing. */
   const [hitAnim, setHitAnim] = useState<'player' | 'monster' | null>(null);
   /** One-shot attack animation triggers (bumped per answered question). */
-  const [, setPlayerAttack] = useState(0);
+  const [playerAttack, setPlayerAttack] = useState(0);
   const [wizardAttack, setWizardAttack] = useState(0);
   const [earned, setEarned] = useState<{ coins: number; mins: number } | null>(null);
   const rewardedRef = useRef(false);
@@ -272,14 +279,24 @@ export function BossBattleScreen({
               transform: [{ translateX: hitAnim === 'player' ? 8 : 0 }],
             }}
           >
-            <WalkableSpriteAvatar
-              variant={avatarConfig ? genderToSpriteVariant(avatarConfig.variant) : avatarVariant}
-              skinId={avatarConfig?.skinId}
-              direction="right"
-              frameIndex={hitAnim === 'monster' ? 1 : 0}
-              isMoving={hitAnim === 'monster'}
-              size={72}
-            />
+            {useBattleSprite ? (
+              <BattleSprite
+                character="male"
+                skinId={outfitBattle ? playerSkin : undefined}
+                variant={playerVariant}
+                attackTrigger={playerAttack}
+                size={outfitBattle ? 92 : 74}
+              />
+            ) : (
+              <WalkableSpriteAvatar
+                variant={playerVariant}
+                skinId={playerSkin}
+                direction="right"
+                frameIndex={hitAnim === 'monster' ? 1 : 0}
+                isMoving={hitAnim === 'monster'}
+                size={72}
+              />
+            )}
           </View>
 
           {/* Wizard boss standing on the right edge of the green carpet */}
@@ -420,7 +437,7 @@ export function BossBattleScreen({
           <View style={{ width: '100%', maxWidth: 340, backgroundColor: C.parchment, borderWidth: 4, borderColor: C.umberOutline, padding: 20, alignItems: 'center' }}>
             <Text style={{ fontFamily: fonts.px, fontSize: 22, fontWeight: '700', color: C.signText, marginBottom: 10 }}>Earned!</Text>
             <Image
-              source={MALE_WINS_IMG}
+              source={outfitScenes?.win ?? MALE_WINS_IMG}
               resizeMode="contain"
               style={{ width: 220, height: 155, marginBottom: 12 }}
             />
@@ -454,7 +471,7 @@ export function BossBattleScreen({
           <View style={{ width: '100%', maxWidth: 340, backgroundColor: C.parchment, borderWidth: 4, borderColor: C.umberOutline, padding: 20, alignItems: 'center' }}>
             <Text style={{ fontFamily: fonts.px, fontSize: 22, fontWeight: '700', color: C.bossRed, marginBottom: 10 }}>Try Again!</Text>
             <Image
-              source={WIZARD_WINS_IMG}
+              source={outfitScenes?.lose ?? WIZARD_WINS_IMG}
               resizeMode="contain"
               style={{ width: 240, height: 155, marginBottom: 14 }}
             />
