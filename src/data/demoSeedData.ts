@@ -40,7 +40,7 @@ export function buildDemoProfile(): Profile {
     id: DEMO_SANDBOX_PROFILE_ID,
     child_name: 'tan',
     parent_pin: '1234',
-    coins: 240,
+    coins: 5000,
     unlocked_playtime_mins: 45,
     streak_days: 5,
     daily_game_limit_mins: 60,

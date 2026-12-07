@@ -173,7 +173,7 @@ export function buildDemoAppData(articles: AppData['articles']): AppData {
       id: DEMO_HERO_ID,
       child_name: DEMO_HERO_NAME,
       parent_pin: '1234',
-      coins: 120,
+      coins: 5000,
       unlocked_playtime_mins: 45,
       streak_days: 6,
       daily_game_limit_mins: 60,

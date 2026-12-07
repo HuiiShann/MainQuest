@@ -184,7 +184,7 @@ function defaultProfile(): Profile {
     id: IS_DEMO_MODE ? DEMO_PROFILE_ID : uid(),
     child_name: IS_DEMO_MODE ? 'tan' : 'Hero',
     parent_pin: IS_DEMO_MODE ? '1234' : '',
-    coins: IS_DEMO_MODE ? 240 : 0,
+    coins: IS_DEMO_MODE ? 5000 : 0,
     unlocked_playtime_mins: IS_DEMO_MODE ? 45 : 0,
     streak_days: IS_DEMO_MODE ? 5 : 0,
     daily_game_limit_mins: 60,

@@ -5,8 +5,9 @@
  */
 
 import React from 'react';
-import { ImageSourcePropType } from 'react-native';
+import { Image, ImageSourcePropType, View } from 'react-native';
 import { AvatarGender } from '../../constants/avatarSkins';
+import { OUTFIT_WALK_FRAMES } from '../../constants/outfitSprites.generated';
 import { StoryWalkingAvatar } from './StoryWalkingAvatar';
 
 /** Story-map sprite variant (walk-cycle sheets in assets/sprites/{female,male}). */
@@ -18,6 +19,8 @@ export function genderToSpriteVariant(gender: AvatarGender): AvatarVariant {
 }
 
 export type SpriteDirection = 'down' | 'left' | 'right' | 'up';
+
+const DIRECTIONS: readonly SpriteDirection[] = ['down', 'left', 'right', 'up'];
 
 export const SPRITE_FRAMES: Record<
   AvatarVariant,
@@ -119,15 +122,62 @@ export const WalkableSpriteAvatar = React.memo(function WalkableSpriteAvatar({
   const safeVariant: AvatarVariant = variant === 'female' ? 'female' : 'male';
   const safeFrame = ((Math.floor(frameIndex) % 4) + 4) % 4;
   const gender: AvatarGender = safeVariant === 'female' ? 'girl' : 'boy';
+  // Real 4-direction walk frames: the outfit's own sheet, or the school
+  // uniform for the default look. Outfits without a sheet fall back to the
+  // animated portrait (StoryWalkingAvatar).
+  const outfitKey = `${skinId}:${safeVariant}`;
+  const outfitFrames = OUTFIT_WALK_FRAMES[outfitKey];
+  const frames = outfitFrames ?? (skinId === 'default' ? SPRITE_FRAMES[safeVariant] : undefined);
+  const frameSet = outfitFrames ? outfitKey : safeVariant;
+
+  if (!frames) {
+    return (
+      <StoryWalkingAvatar
+        gender={gender}
+        skinId={skinId}
+        direction={direction}
+        isMoving={isMoving ?? safeFrame !== 0}
+        size={size}
+        showShadow={showShadow}
+      />
+    );
+  }
 
   return (
-    <StoryWalkingAvatar
-      gender={gender}
-      skinId={skinId}
-      direction={direction}
-      isMoving={isMoving ?? safeFrame !== 0}
-      size={size}
-      showShadow={showShadow}
-    />
+    <View
+      pointerEvents="none"
+      style={{ width: size, height: size, alignItems: 'center', justifyContent: 'flex-end' }}
+    >
+      {showShadow ? (
+        <View
+          style={{
+            position: 'absolute',
+            bottom: Math.max(1, Math.round(size * 0.03)),
+            width: Math.round(size * 0.54),
+            height: Math.max(6, Math.round(size * 0.14)),
+            borderRadius: Math.round(size * 0.27),
+            backgroundColor: 'rgba(20,12,6,0.32)',
+          }}
+        />
+      ) : null}
+      {DIRECTIONS.map((dir) =>
+        frames[dir].map((src, idx) => (
+          <Image
+            key={`${frameSet}-${dir}-${idx}`}
+            source={src}
+            resizeMode="contain"
+            fadeDuration={0}
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              width: size,
+              height: size,
+              opacity: dir === direction && idx === safeFrame ? 1 : 0,
+            }}
+          />
+        )),
+      )}
+    </View>
   );
 });
