@@ -275,7 +275,7 @@ export function buildDemoStoryData(): StoryData {
         ['Multiply top and bottom by the same number', 'Divide top and bottom by the same number', 'The value stays the same'],
         '1/2 = 2/4 = 4/8, because each time both numbers are multiplied by 2.',
         '1/2 = 2/4 = 4/8',
-        false,
+        true,
       ),
     ],
     quiz: [
