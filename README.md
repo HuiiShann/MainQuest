@@ -43,9 +43,9 @@ MainQuest (`com.mainquest.app`) connects to live Supabase Auth & Database for ne
 
 | Name | Role | GitHub / Contact |
 | :--- | :--- | :--- |
-| *Member 1* | Developed the backend infrastructure, including user sign-in authentication and Supabase database, storage, and real-time sync. | *@username* |
-| *Member 2* | Implemented all AI-powered features (ILMU AI and Gemini API integrations) and designed and built the Story Board user interface. | *@username* |
-| *Member 3* | Designed and developed the overall frontend user interface and experience across Child View and Guardian View. | *@username* |
+| Tan Hui Shan | Developed the backend infrastructure, including user sign-in authentication and Supabase database, storage, and real-time sync. | @HuiiShann |
+| Tey Xin Yi | Implemented all AI-powered features (ILMU AI and Gemini API integrations) and designed and built the Story Board user interface. | @tifflyn|
+| Lee Hui Zhen | Designed and developed the overall frontend user interface and experience across Child View and Guardian View. | @LeeHuiZhen |
 
 ---
 
@@ -67,6 +67,7 @@ MainQuest (`com.mainquest.app`) connects to live Supabase Auth & Database for ne
 | AI Name | Why Used |
 | :--- | :--- |
 | **Antigravity** | Used for implementation of the Google Gemini API (PDF scanning in Story Board) |
+| **ChatGPT & Claude** | Used to generate pixel-art avatars, icons, and visual asserts, as ILMUcode does not support image and asset generation |
 
 ---
 
