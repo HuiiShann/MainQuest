@@ -35,7 +35,7 @@ MainQuest (`com.mainquest.app`) connects to live Supabase Auth & Database for ne
 
 | Build | Purpose | Android APK | Expo Go Update | QR Code |
 | :--- | :--- | :--- | :--- | :--- |
-| **MainQuest (`apk-clean`)** | Production-ready Android APK with live Supabase Auth & Database + in-app Try Demo | [Download Latest APK (`apk-clean`)](https://expo.dev/artifacts/eas/kOi3NI7sG-k9jNBCLCYxO62hOP2R35qBy_7kxmqup3c.apk) | [EAS Update (`clean`)](https://expo.dev/accounts/muxii/projects/mainQuest-app/updates/c898b2d7-01c3-482c-8e34-5a380bba0e1a) | ![Clean QR](./docs/qr-clean.png) |
+| **MainQuest (`apk-clean`)** | Production-ready Android APK with live Supabase Auth & Database + in-app Try Demo | [Download Latest APK (`apk-clean`)](https://expo.dev/artifacts/eas/H34u43Zcj5amusFJ8rc59arep3twDHpcE4jgcFb-Bbs.apk) | [EAS Update (`clean`)](https://expo.dev/accounts/muxii/projects/mainQuest-app/updates/c898b2d7-01c3-482c-8e34-5a380bba0e1a) | ![Clean QR](./docs/qr-clean.png) |
 
 ---
 
