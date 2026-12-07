@@ -142,7 +142,14 @@ export function MonitorSection({
             </PixelSlot>
           ) : null}
           {isSampleUsage ? (
-            <PixelSlot style={{ borderColor: theme.goldBorder }}>
+            <PixelSlot
+              style={{
+                borderColor: theme.goldBorder,
+                borderBottomColor: theme.goldBorder,
+                borderBottomWidth: 2,
+                backgroundColor: withAlpha(theme.gold, 0.14),
+              }}
+            >
               <Text style={[hudLabelText, { color: theme.goldText }]}>SAMPLE DATA</Text>
               <Text style={[captionText, { color: theme.textPrimary, marginTop: 2 }]}>
                 Game usage below is example data. Install the Android app and allow Usage Access to see your child&apos;s real usage.

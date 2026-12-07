@@ -84,15 +84,15 @@ function buildQuests(): Quest[] {
   const quests: Quest[] = buildVerifiedHistory();
 
   const today = isoDay(new Date());
-  const tomorrow = isoDay(daysAgo(-1));
-  const yesterday = isoDay(daysAgo(1));
+  // "Today's work, today": every quest is due the day it was made (no future dates).
+  const twoDaysAgo = isoDay(daysAgo(2));
   const pending: (Partial<Quest> & Pick<Quest, "title" | "subject" | "xp_coins" | "reward_mins">)[] = [
     // Titles and rewards below come from the app's original sample quests / AI-forged quests.
     { title: 'Math exercises page 30 odd numbers', subject: 'Math', xp_coins: 10, reward_mins: 5, due_date: today },
-    { title: 'One More Magic', subject: 'Math', xp_coins: 10, reward_mins: 5, due_date: tomorrow },
-    { title: 'AI Quiz Prep — Conquer Quiz 1', subject: 'General', xp_coins: 15, reward_mins: 10, due_date: tomorrow },
+    { title: 'One More Magic', subject: 'Math', xp_coins: 10, reward_mins: 5, due_date: today },
+    { title: 'AI Quiz Prep — Conquer Quiz 1', subject: 'General', xp_coins: 15, reward_mins: 10, due_date: today },
     // Overdue catch-up quest (half coins, no game minutes) so the rule is visible.
-    { title: 'Counting Beyond the Wall', subject: 'Math', xp_coins: 12, reward_mins: 5, due_date: yesterday },
+    { title: 'Counting Beyond the Wall', subject: 'Math', xp_coins: 12, reward_mins: 5, due_date: twoDaysAgo },
   ];
   pending.forEach((p, i) => {
     quests.push({

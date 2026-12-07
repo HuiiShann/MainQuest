@@ -45,6 +45,23 @@ export const slotInputStyle = (theme: AppTheme) => ({
   marginBottom: 12,
 });
 
+/**
+ * Demo only: today's sample game apps stretched to cover the whole 7d / 30d range,
+ * so "Top games" changes with the toggle exactly like a real account does.
+ */
+function demoRangeLogs<T extends { app_name: string; minutes_used: number }>(
+  todayLogs: T[],
+  days: { playtime_mins: number }[] | undefined,
+  range: number,
+): T[] {
+  const todayTotal = todayLogs.reduce((s, l) => s + l.minutes_used, 0);
+  const rangeTotal = (days ?? []).slice(-range).reduce((s, d) => s + (d.playtime_mins ?? 0), 0);
+  if (todayTotal <= 0 || rangeTotal <= 0) return todayLogs;
+  return todayLogs
+    .map((l) => ({ ...l, minutes_used: Math.round((l.minutes_used / todayTotal) * rangeTotal) }))
+    .sort((a, b) => b.minutes_used - a.minutes_used);
+}
+
 /** All Parent Mode state + actions, shared by the per-tab sections. */
 /** Whole minutes since an ISO timestamp; null when there is none. */
 function minutesSince(iso?: string): number | null {
@@ -207,6 +224,9 @@ export function useParentDashboard({
         analyticsRange,
       );
       if (seq !== refreshSeqRef.current) return;
+      if (isDemoActive()) {
+        setRangeGameLogs(demoRangeLogs(await getTodayGameLogs(childLimit), childSummary?.days, analyticsRange));
+      }
       setAnalytics(childSummary);
       return;
     }
@@ -264,7 +284,13 @@ export function useParentDashboard({
     if (seq !== refreshSeqRef.current) return;
     setGameMinutes(todayMins);
     setGameLogs(todayLogs);
-    setRangeGameLogs(rangeLogs.length > 0 ? rangeLogs : todayLogs);
+    setRangeGameLogs(
+      isDemoActive()
+        ? demoRangeLogs(todayLogs, summary?.days, analyticsRange)
+        : rangeLogs.length > 0
+          ? rangeLogs
+          : todayLogs,
+    );
     setUsageFromCloud(fromCloud);
     setReportAgeMins(cloudAge);
     setAnalytics(summary);

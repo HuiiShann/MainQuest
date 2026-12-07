@@ -2809,6 +2809,10 @@ export type GoogleSignInResult =
   | { ok: false; reason: string };
 
 export async function loadRememberedUser(): Promise<RememberedUser | null> {
+  // The sample demo must never read (or change) the real signed-in account:
+  // renaming the guardian or changing the PIN in the demo would otherwise
+  // overwrite the real login saved on this phone.
+  if (isDemoActive()) return null;
   try {
     const raw = await AsyncStorage.getItem(LAST_REMEMBERED_USER_KEY);
     if (!raw) return null;
@@ -2841,6 +2845,7 @@ export async function loadRememberedUser(): Promise<RememberedUser | null> {
 }
 
 export async function saveRememberedUser(user: RememberedUser): Promise<void> {
+  if (isDemoActive()) return;
   try {
     await AsyncStorage.setItem(LAST_REMEMBERED_USER_KEY, JSON.stringify(user));
   } catch {
@@ -2849,6 +2854,7 @@ export async function saveRememberedUser(user: RememberedUser): Promise<void> {
 }
 
 export async function clearRememberedUser(): Promise<void> {
+  if (isDemoActive()) return;
   try {
     await AsyncStorage.removeItem(LAST_REMEMBERED_USER_KEY);
   } catch {

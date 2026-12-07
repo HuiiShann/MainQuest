@@ -65,6 +65,8 @@
 - 🔁 Need more coins: "DO QUESTS" / "GO TO STORY" same casing.
 - 🔁 Story paste-notes sheets: shorter notes box, sheet scrolls so buttons stay reachable with the keyboard open.
 - 🔁 "Use game time" button removed. TIMER tab only shows YOU CAN PLAY TODAY, which goes down by itself while games are played (Android, Usage Access on). Next step card says "See game time".
+- 🔁 Demo matches real: SAMPLE DATA box is yellow; demo Top games follow 7d / 30d; demo quests are all due the day they were made.
+- 🔁 Demo never touches the real account: rename guardian / change PIN inside the demo, leave the demo, the real login (name + PIN) is unchanged.
 
 ## Notes
 - Parent quest board is view-only by design: tap a quest to see its proof and AI feedback (quests are created on the child's side).
