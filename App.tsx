@@ -53,6 +53,7 @@ import {
   saveRememberedUser,
   signOutSupabaseSession,
   pullRewardsFromCloud,
+  settleRealPlayAgainstBank,
   syncFromSupabase,
   updateProfile,
   uploadGameUsageToCloud,
@@ -363,9 +364,15 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
   // game usage once a minute so the guardian sees it live.
   useEffect(() => {
     if (!ready || entryStage !== 'mainApp' || role !== 'child' || IS_DEMO_MODE || demoMode) return;
-    const pull = () => void pullRewardsFromCloud();
+    const pull = () =>
+      void pullRewardsFromCloud().then((lim) => {
+        if (lim) setDailyLimitMins(lim);
+      });
     const publish = async () => {
       if (!isNativeMonitorAvailable() || !(await hasUsagePermission())) return;
+      // With the background Game Guard running it is the only uploader: two writers
+      // with slightly different numbers made the guardian's total go stale.
+      if (isGameGuardAvailable()) return;
       const [totalMinutes, logs] = await Promise.all([
         getTodayGameMinutes(dailyLimitMins),
         getTodayGameLogs(dailyLimitMins),
@@ -391,10 +398,12 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
         const month = await loadMonth(monthKey(now));
         const limit = data.profile.daily_game_limit_mins ?? dailyLimitMins;
         const used = usageOk ? await getTodayGameMinutes(limit) : 0;
+        if (usageOk) await settleRealPlayAgainstBank(used, Boolean(getTimerSnapshot().gameTime));
+        const bankNow = usageOk ? (await loadAppData()).profile.unlocked_playtime_mins ?? 0 : data.profile.unlocked_playtime_mins ?? 0;
         const session = getTimerSnapshot().gameTime;
         await applyGuard({
           policy,
-          bankMins: Math.floor(data.profile.unlocked_playtime_mins ?? 0),
+          bankMins: Math.floor(bankNow),
           dailyLimitMins: limit,
           usedTodayMins: used,
           sessionUntilMs: session && session.endTimeMs > Date.now() ? session.endTimeMs : 0,
@@ -474,6 +483,18 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
     },
     [],
   );
+
+  /** Guardian changed their PIN in Settings: keep the PIN gate in step. */
+  const persistChangedParentPin = useCallback(async (pin: string) => {
+    setParentPin(pin);
+    const user = rememberedUser ?? (await loadRememberedUser());
+    if (user) {
+      const updated: RememberedUser = { ...user, parentPin: pin };
+      setRememberedUser(updated);
+      await saveRememberedUser(updated);
+      await saveAccountRecord(updated);
+    }
+  }, [rememberedUser]);
 
   // Supabase password-recovery is now fully in-app: the FORGOT PIN button in
   // RolePinModal sends/verifies a 6-digit Gmail OTP and captures the new PIN
@@ -690,7 +711,13 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
     // Pull the latest cloud state (Child Mode may have run on another device).
     const data = await syncFromSupabase();
     setChildName(data.profile.child_name);
-    setParentPin(data.profile.parent_pin);
+    // Keep the PIN that just unlocked Guardian mode (the signed-in guardian's
+    // account). The synced profile's PIN can belong to an older login, and
+    // overwriting it made "Change PIN" reject the correct current PIN.
+    const remembered = await loadRememberedUser();
+    setParentPin(
+      remembered?.role === 'parent' && remembered.parentPin ? remembered.parentPin : data.profile.parent_pin,
+    );
     setDailyLimitMins(data.profile.daily_game_limit_mins);
   }, []);
 
@@ -935,6 +962,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
             <StoryNavigator
               onNavVisibilityChange={setStoryNavVisible}
               avatarVariant={avatarConfig.variant === 'girl' ? 'female' : 'male'}
+              avatarConfig={avatarConfig}
             />
           ) : childTab === 'reward' ? (
             <ChildRewardStoreScreen />
@@ -958,8 +986,10 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
             onDailyLimitChange={setDailyLimitMins}
             activeThemeId={activeThemeId}
             onThemeChange={onThemeChange}
-            onParentPinChange={setParentPin}
+            onParentPinChange={(pin) => void persistChangedParentPin(pin)}
+            currentParentPin={parentPin}
             selectedChildId={selectedChildId}
+            onSelectChild={setSelectedChildId}
             onPairedChildrenChange={handlePairedChildrenChange}
             onNavigate={(tab) => setParentTab(tab as ParentTab)}
           />

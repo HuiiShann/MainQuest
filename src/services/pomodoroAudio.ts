@@ -4,8 +4,10 @@ import { scopedKey } from '../config/appVariant';
 import { AudioPlayer, createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import {
   AndroidImportance,
+  AndroidNotificationVisibility,
   SchedulableTriggerInputTypes,
   cancelScheduledNotificationAsync,
+  deleteNotificationChannelAsync,
   getPermissionsAsync,
   requestPermissionsAsync,
   scheduleNotificationAsync,
@@ -36,7 +38,9 @@ const SOUND_SOURCES: Record<Exclude<AmbientSoundId, 'none'>, number> = {
 
 const CHIME_SOURCE = require('../../assets/sounds/chime.wav');
 const ACTIVE_POMODORO_KEY = scopedKey('mainquest_active_pomodoro_v1');
-const POMODORO_CHANNEL_ID = 'pomodoro-chime';
+// v2: Android channels can't be changed once created, and this one must be
+// allowed through Do Not Disturb (Focus Shield turns DND on during focus).
+const POMODORO_CHANNEL_ID = 'pomodoro-chime-v2';
 
 let notificationHandlerReady = false;
 let ambientPlayer: AudioPlayer | null = null;
@@ -76,7 +80,12 @@ export async function requestTimerNotificationPermission(): Promise<boolean> {
         importance: AndroidImportance.HIGH,
         vibrationPattern: [0, 180, 120, 180],
         sound: 'default',
+        bypassDnd: true,
+        lockscreenVisibility: AndroidNotificationVisibility.PUBLIC,
       });
+      // Drop the old channel (it couldn't pass Do Not Disturb) so Settings
+      // doesn't list two "Focus Shield Chimes".
+      await deleteNotificationChannelAsync('pomodoro-chime').catch(() => {});
     }
     return status === 'granted';
   } catch {

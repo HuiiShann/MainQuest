@@ -31,7 +31,7 @@ export function PixelNoticeModal({ visible, title, message, tone = 'info', actio
   const safe = useSafeInsets();
   const { bodyText } = usePixelStyles();
   const color = tone === 'success' ? theme.success : tone === 'error' ? theme.danger : theme.primary;
-  const icon = tone === 'success' ? 'check' : tone === 'error' ? 'cross' : 'question_mark';
+  const icon = tone === 'success' ? 'check' : tone === 'error' ? 'cross' : 'info';
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={{ flex: 1, backgroundColor: theme.overlayScrim, justifyContent: 'center', padding: theme.spacing.lg, paddingTop: theme.spacing.lg + safe.top, paddingBottom: theme.spacing.lg + safe.bottom }}>

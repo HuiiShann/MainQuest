@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Image, Modal, Pressable, RefreshControl, ScrollView, ScrollViewInstance, Text, TextInput, View } from 'react-native';
+import { useSafeInsets } from '../components/AppSafeArea';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState, Image, Modal, Pressable, RefreshControl, ScrollView, ScrollViewInstance, Text, TextInput, View } from 'react-native';
 import { PixelCoin } from '../components/PixelCoin';
 import { HudButton, PixelButton, PixelCard, PixelIcon, PixelSlot } from '../components/PixelCard';
 import { QrPairingModal } from '../components/QrPairingModal';
@@ -8,7 +9,8 @@ import { PixelConfirmModal } from '../components/PixelConfirmModal';
 import { readableInk } from '../theme/hudTheme';
 import {
   PairedChildLink,
-  getChildData,
+  getChildDailyLimit,
+  renamePairingSide,
   getOrCreateAccountId,
   getPairedChildrenForParent,
   loadRememberedUser,
@@ -28,7 +30,7 @@ import { GuidesSection } from './parent/GuidesSection';
 import { DailyLimitControl } from './parent/DailyLimitControl';
 import { PlayHoursControl } from './parent/PlayHoursControl';
 import { ThemePickerSlot } from '../components/ThemePickerSlot';
-import { displayName, formatQuestDate, getQuestDoneIso } from '../services/format';
+import { displayName, formatQuestDate, getQuestDoneIso, splitProofUrls } from '../services/format';
 
 export type { ParentSection };
 
@@ -45,13 +47,18 @@ export function ParentDashboardScreen(props: {
   activeThemeId?: string;
   onThemeChange?: (id: string) => void;
   onParentPinChange?: (pin: string) => void;
+  /** The PIN that unlocks Guardian mode right now. */
+  currentParentPin?: string;
   /** Active child in the App header switcher; null = no child selected yet. */
   selectedChildId?: string | null;
+  /** Tell the App header switcher which child was picked here. */
+  onSelectChild?: (childId: string) => void;
   /** App-level pairing list sync — keeps the header pills in step with this screen. */
   onPairedChildrenChange?: (children: PairedChildLink[]) => void;
   /** Jump to a Parent tab (e.g. Summary's "Adjust limit" opens Settings). */
   onNavigate?: (tab: ParentSection) => void;
 }) {
+  const safe = useSafeInsets();
   const { selectedChildId: liftedChildId, onPairedChildrenChange } = props;
   const [showChangePinView, setShowChangePinView] = useState(false);
   const [qrVisible, setQrVisible] = useState(false);
@@ -91,10 +98,13 @@ export function ParentDashboardScreen(props: {
       await saveRememberedUser(updated);
       await saveAccountRecord(updated);
     }
+    // Paired children read the guardian name from the pairing link.
+    await renamePairingSide({ parentId: await getOrCreateAccountId('parent'), parentName: clean });
     setEditingParentName(false);
     notice('NAME UPDATED', `Guardian name is now "${clean}".`, 'success');
   }, [notice, parentNameDraft]);
 
+  const lastPairingKeyRef = useRef('');
   const refreshPairing = useCallback(async () => {
     const id = await getOrCreateAccountId('parent');
     setParentId(id);
@@ -103,6 +113,11 @@ export function ParentDashboardScreen(props: {
       setParentDisplayName(remembered.name);
     }
     const list = await getPairedChildrenForParent(id);
+    // Polled every few seconds: only push a new list when something changed,
+    // so the screen doesn't re-render (and re-read limits) for nothing.
+    const key = JSON.stringify(list);
+    if (key === lastPairingKeyRef.current) return;
+    lastPairingKeyRef.current = key;
     setPairedChildren(list);
     onPairedChildrenChange?.(list);
     setSelectedChildId((prev) => {
@@ -135,8 +150,7 @@ export function ParentDashboardScreen(props: {
       }
       const entries = await Promise.all(
         pairedChildren.map(async (child) => {
-          const data = await getChildData(child.childId);
-          return [child.childId, data.dailyLimitMins ?? 60] as const;
+          return [child.childId, await getChildDailyLimit(child.childId, child.email)] as const;
         }),
       );
       if (!cancelled) setChildLimits(Object.fromEntries(entries));
@@ -145,7 +159,9 @@ export function ParentDashboardScreen(props: {
     return () => {
       cancelled = true;
     };
-  }, [pairedChildren]);
+    // Re-read when the dashboard's limit changes (e.g. pulled from the cloud),
+    // so the pill never lags behind the dashboard.
+  }, [pairedChildren, ctx.dailyLimitMins]);
 
   const unpairChild = useCallback(
     async (child: PairedChildLink) => {
@@ -158,8 +174,18 @@ export function ParentDashboardScreen(props: {
     [activeChildId, notice, parentId, refreshPairing],
   );
 
+  // Pick up a pairing made on the child's phone (child scans this guardian's
+  // QR) without reopening the app: on mount, every few seconds, and on resume.
   useEffect(() => {
     void Promise.resolve().then(refreshPairing);
+    const timer = setInterval(() => void refreshPairing(), 5000);
+    const appSub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void refreshPairing();
+    });
+    return () => {
+      clearInterval(timer);
+      appSub.remove();
+    };
   }, [refreshPairing]);
 
   return (
@@ -200,19 +226,21 @@ export function ParentDashboardScreen(props: {
       {/* Settings */}
       {activeSection === 'settings' ? (
         editingLimitChild ? (
-          <PixelCard title={`DAILY GAME LIMIT · ${editingLimitChild.nickname.toUpperCase()}`} badge="PER CHILD" badgeColor={theme.gold}>
-            <Pressable
-              onPress={() => setEditingLimitChild(null)}
-              accessibilityRole="button"
-              style={{ marginBottom: theme.spacing.sm, alignSelf: 'flex-start', paddingVertical: 4 }}
-            >
-              <Text style={[hudLabelText, { color: theme.primary }]}>◂ BACK TO SETTINGS</Text>
-            </Pressable>
+          <>
+          <Pressable
+            onPress={() => setEditingLimitChild(null)}
+            accessibilityRole="button"
+            style={{ marginBottom: theme.spacing.xs, alignSelf: 'flex-start', paddingVertical: 6 }}
+          >
+            <Text style={[hudLabelText, { color: theme.primary }]}>◂ BACK TO SETTINGS</Text>
+          </Pressable>
+          <PixelCard title="DAILY GAME LIMIT" badge="PER CHILD" badgeColor={theme.gold}>
             <DailyLimitControl
               dailyLimitMins={childLimits[editingLimitChild.childId] ?? 60}
               childId={editingLimitChild.childId}
+              childEmail={editingLimitChild.email}
               childNickname={editingLimitChild.nickname}
-              onChange={(mins) => {
+              onChange={(mins, sync) => {
                 // Refresh the pill on their PAIRED CHILDREN row immediately.
                 setChildLimits((prev) => ({ ...prev, [editingLimitChild.childId]: mins }));
                 // Keep the app-level limit (Child Mode timer) in step for the
@@ -221,24 +249,34 @@ export function ParentDashboardScreen(props: {
                   ctx.setActiveDailyLimitMins(mins);
                   props.onDailyLimitChange?.(mins);
                 }
-                notice('LIMIT SAVED', `${editingLimitChild.nickname}'s daily game limit is now ${mins} min.`, 'success');
+                if (sync === 'local-only') {
+                  notice(
+                    'SAVED ON THIS PHONE ONLY',
+                    `${editingLimitChild.nickname}'s phone could not be reached: they may not have signed in on their own phone yet, or you are offline. The ${mins} min limit will reach them once they sign in and you save it again.`,
+                    'info',
+                  );
+                } else {
+                  notice('LIMIT SAVED', `${editingLimitChild.nickname}'s daily game limit is now ${mins} min.`, 'success');
+                }
                 setEditingLimitChild(null);
               }}
             />
           </PixelCard>
+          </>
         ) : showChangePinView ? (
+          <>
+          <Pressable
+            onPress={() => {
+              setCurrentPinInput('');
+              setPinInput('');
+              setShowChangePinView(false);
+            }}
+            accessibilityRole="button"
+            style={{ marginBottom: theme.spacing.xs, alignSelf: 'flex-start', paddingVertical: 6 }}
+          >
+            <Text style={[hudLabelText, { color: theme.primary }]}>◂ BACK TO SETTINGS</Text>
+          </Pressable>
           <PixelCard title="CHANGE GUARDIAN PIN" badge="SECURITY" badgeColor={theme.primary}>
-            <Pressable
-              onPress={() => {
-                setCurrentPinInput('');
-                setPinInput('');
-                setShowChangePinView(false);
-              }}
-              accessibilityRole="button"
-              style={{ marginBottom: theme.spacing.sm, alignSelf: 'flex-start', paddingVertical: 4 }}
-            >
-              <Text style={[hudLabelText, { color: theme.primary }]}>◂ BACK TO SETTINGS</Text>
-            </Pressable>
             <PixelSlot>
               <Text style={hudLabelText}>ENTER CURRENT PIN</Text>
               <TextInput
@@ -275,6 +313,7 @@ export function ParentDashboardScreen(props: {
               style={{ marginBottom: 0 }}
             />
           </PixelCard>
+          </>
         ) : (
           <>
           {lockChild ? (
@@ -298,7 +337,7 @@ export function ParentDashboardScreen(props: {
                         }}
                       >
                         <Text style={[hudLabelText, { color: on ? readableInk(theme.primary) : theme.textSecondary, fontSize: 11 }]}>
-                          {c.nickname.toUpperCase()}
+                          {c.nickname}
                         </Text>
                       </Pressable>
                     );
@@ -401,7 +440,12 @@ export function ParentDashboardScreen(props: {
                   return (
                     <Pressable
                       key={child.childId}
-                      onPress={() => setSelectedChildId(child.childId)}
+                      onPress={() => {
+                        // The App header owns the selection; update it too,
+                        // or tapping here did nothing.
+                        setSelectedChildId(child.childId);
+                        props.onSelectChild?.(child.childId);
+                      }}
                       accessibilityRole="button"
                       accessibilityLabel={`Select child ${child.nickname}`}
                       accessibilityState={{ selected: isActive }}
@@ -414,7 +458,7 @@ export function ParentDashboardScreen(props: {
                       }}
                     >
                       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <Text style={[hudTitleText, { fontSize: theme.typography.body, color: theme.textPrimary, flex: 1 }]} numberOfLines={1}>
+                        <Text style={[hudTitleText, { fontSize: theme.typography.body, color: theme.textPrimary, flex: 1, textTransform: 'none' }]} numberOfLines={1}>
                           {child.nickname}
                         </Text>
                         <View
@@ -529,6 +573,8 @@ export function ParentDashboardScreen(props: {
             backgroundColor: theme.overlayScrim,
             justifyContent: 'center',
             padding: theme.spacing.md,
+            paddingTop: theme.spacing.md + safe.top,
+            paddingBottom: theme.spacing.md + safe.bottom,
           }}
         >
           {selectedQuest ? (
@@ -573,19 +619,26 @@ export function ParentDashboardScreen(props: {
 
                 <PixelSlot>
                   <Text style={[hudLabelText, { marginBottom: theme.spacing.xs }]}>CHILD SNAPSHOT</Text>
-                  {selectedQuest.proof_image_url && !proofLoadError ? (
-                    <Image
-                      source={{ uri: selectedQuest.proof_image_url }}
-                      resizeMode="contain"
-                      onError={() => setProofLoadError(true)}
-                      style={{
-                        width: '100%',
-                        height: 260,
-                        backgroundColor: theme.canvas,
-                        borderWidth: 2,
-                        borderColor: theme.outline,
-                      }}
-                    />
+                  {splitProofUrls(selectedQuest.proof_image_url).length > 0 && !proofLoadError ? (
+                    splitProofUrls(selectedQuest.proof_image_url).map((uri, i, all) => (
+                      <View key={uri} style={{ marginBottom: i < all.length - 1 ? theme.spacing.sm : 0 }}>
+                        {all.length > 1 ? (
+                          <Text style={[captionText, { marginBottom: 2 }]}>PHOTO {i + 1} / {all.length}</Text>
+                        ) : null}
+                        <Image
+                          source={{ uri }}
+                          resizeMode="contain"
+                          onError={() => setProofLoadError(true)}
+                          style={{
+                            width: '100%',
+                            height: 260,
+                            backgroundColor: theme.canvas,
+                            borderWidth: 2,
+                            borderColor: theme.outline,
+                          }}
+                        />
+                      </View>
+                    ))
                   ) : (
                     <View
                       style={{
@@ -644,6 +697,8 @@ export function ParentDashboardScreen(props: {
             backgroundColor: theme.overlayScrim,
             justifyContent: 'center',
             padding: theme.spacing.md,
+            paddingTop: theme.spacing.md + safe.top,
+            paddingBottom: theme.spacing.md + safe.bottom,
           }}
         >
           {selectedArticle

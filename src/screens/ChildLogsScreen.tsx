@@ -101,6 +101,7 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: (questId?: str
   const [chapters, setChapters] = useState<NpcChapter[]>([]);
   const [storyCleared, setStoryCleared] = useState<ClearedBossRecord[]>([]);
   const [showOlder, setShowOlder] = useState(false);
+  const [showAllStages, setShowAllStages] = useState(false);
   /** Per-quest expanded AI feedback (default one line, tap to expand). */
   const [expandedFeedback, setExpandedFeedback] = useState<Record<string, boolean>>({});
   const [confirmCleanNoProof, setConfirmCleanNoProof] = useState(false);
@@ -187,7 +188,7 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: (questId?: str
         {verified.length === 0 ? (
           <PixelSlot>
             <EmptyState icon="old_script" text="No completed quests yet. Your legend starts on the Dashboard." />
-            <PixelButton icon="check" label="Go to quests" onPress={() => onGoToQuests()} color={theme.enchanted} style={{ marginTop: theme.spacing.xs, marginBottom: 0 }} />
+            <PixelButton icon="sword" label="Go to quests" onPress={() => onGoToQuests()} color={theme.enchanted} style={{ marginTop: theme.spacing.xs, marginBottom: 0 }} />
           </PixelSlot>
         ) : (
           visibleGroups.map(([label, dayQuests]) => (
@@ -289,7 +290,7 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: (questId?: str
             <EmptyState icon="pixel_monster" text="No boss stages cleared yet. Defeat a chapter boss in the Map tab!" />
           </PixelSlot>
         ) : (
-          clearedStages.map((c) => (
+          (showAllStages ? clearedStages : clearedStages.slice(0, 3)).map((c) => (
             <PixelSlot key={c.id}>
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                 <Text style={[hudTitleText, { flex: 1, fontSize: theme.typography.body }]} numberOfLines={2}>
@@ -307,6 +308,15 @@ export function ChildLogsScreen({ onGoToQuests }: { onGoToQuests: (questId?: str
             </PixelSlot>
           ))
         )}
+        {clearedStages.length > 3 ? (
+          <PixelButton
+            label={showAllStages ? 'Show less' : `Show all (${clearedStages.length})`}
+            onPress={() => setShowAllStages((v) => !v)}
+            color={theme.slotSurface}
+            textStyle={{ color: theme.textPrimary }}
+            style={{ marginTop: theme.spacing.xs, marginBottom: 0 }}
+          />
+        ) : null}
       </PixelCard>
 
       <PixelConfirmModal

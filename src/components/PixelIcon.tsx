@@ -19,6 +19,7 @@ import {
   AnimatedPixelCoin,
   AnimatedPixelHourglass,
 } from './PixelStatIcons';
+import { PixelInfoIcon } from './PixelInfoIcon';
 
 /**
  * 14×14 pixel-art sprite from assets/, rendered at a crisp size.
@@ -48,6 +49,7 @@ const SPRITES = {
   pixel_monster: require('../../assets/avatars/pixel_monster.png'),
   check: require('../../assets/sign_button/check.png'),
   cross: require('../../assets/sign_button/cross.png'),
+  info: require('../../assets/UI_emoji/question_mark.png'), // drawn by PixelInfoIcon (see ANIMATED)
   gear: require('../../assets/UI_emoji/gear.png'),
   home: require('../../assets/UI_emoji/home.png'),
   shield: require('../../assets/UI_emoji/shield.png'),
@@ -76,6 +78,7 @@ const ANIMATED: Partial<Record<PixelIconName, React.ComponentType<{ size?: numbe
   hourglass: AnimatedPixelHourglass,
   timer: PixelTimerIcon,
   shield: PixelShieldIcon,
+  info: PixelInfoIcon,
 };
 
 interface PixelIconProps {

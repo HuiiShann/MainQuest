@@ -15,6 +15,8 @@
  *   and pasted chapter notes without producing empty or duplicate chapters.
  */
 
+import { useSafeInsets } from '../../components/AppSafeArea';
+import { PixelGlyph } from '../../components/story/PixelGlyph';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Image,
@@ -40,10 +42,12 @@ import { Checkpoint } from '../../components/story/FantasyMapSprites';
 import {
   AvatarVariant,
   directionFromJoystick,
+  genderToSpriteVariant,
   SPRITE_MOVE_DEADZONE,
   SpriteDirection,
   WalkableSpriteAvatar,
 } from '../../components/story/WalkableSpriteAvatar';
+import type { AvatarConfig } from '../../constants/avatarSkins';
 import { PixelJoystick, JoystickVector } from '../../components/story/PixelJoystick';
 import { DwellProgress } from '../../components/story/DwellProgress';
 import {
@@ -106,14 +110,17 @@ function clamp(v: number, min: number, max: number): number {
 export function SubjectRoadmapScreen({
   map,
   avatarVariant = 'male',
+  avatarConfig,
   onBack,
   onEnterChapter,
 }: {
   map: SubjectMap;
   avatarVariant?: AvatarVariant;
+  avatarConfig?: AvatarConfig;
   onBack: () => void;
   onEnterChapter: (chapter: StoryChapter) => void;
 }) {
+  const safe = useSafeInsets();
   const { notice, noticeElement } = useNotice();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const [chapters, setChapters] = useState<StoryChapter[]>(() =>
@@ -133,6 +140,12 @@ export function SubjectRoadmapScreen({
   } | null>(null);
 
   // Sync latest saved progress (studied scrolls / boss defeated) on mount.
+  // The how-to hint covers the map, so it fades after a few seconds.
+  const [hintOn, setHintOn] = useState(true);
+  useEffect(() => {
+    const t = setTimeout(() => setHintOn(false), 6000);
+    return () => clearTimeout(t);
+  }, []);
   useEffect(() => {
     let active = true;
     void loadStoryData().then((d) => {
@@ -194,9 +207,11 @@ export function SubjectRoadmapScreen({
   const lastFrameRef = useRef<number>(0);
   const [facing, setFacing] = useState<SpriteDirection>('down');
   const [walkFrame, setWalkFrame] = useState<number>(0);
+  const [isMoving, setIsMoving] = useState<boolean>(false);
   const facingRef = useRef<SpriteDirection>('down');
   const walkPhaseRef = useRef<number>(0);
   const walkFrameRef = useRef<number>(0);
+  const isMovingRef = useRef<boolean>(false);
 
   useEffect(() => {
     const tick = (t: number) => {
@@ -205,6 +220,10 @@ export function SubjectRoadmapScreen({
       const v = vectorRef.current;
 
       if (v.magnitude > SPRITE_MOVE_DEADZONE) {
+        if (!isMovingRef.current) {
+          isMovingRef.current = true;
+          setIsMoving(true);
+        }
         const m = metricsRef.current;
         const step = AVATAR_SPEED_PX * v.magnitude * (dt / 1000);
         const cur = avatarPosRef.current;
@@ -237,11 +256,17 @@ export function SubjectRoadmapScreen({
         const ease = Math.min(1, dt * 0.015);
         cameraYRef.current = cameraYRef.current + (targetY - cameraYRef.current) * ease;
         scrollRef.current?.scrollTo({ y: cameraYRef.current, animated: false });
-      } else if (walkFrameRef.current !== 0) {
-        // Hold clean idle/standing frame facing the last direction moved.
-        walkPhaseRef.current = 0;
-        walkFrameRef.current = 0;
-        setWalkFrame(0);
+      } else {
+        if (isMovingRef.current) {
+          isMovingRef.current = false;
+          setIsMoving(false);
+        }
+        if (walkFrameRef.current !== 0) {
+          // Hold clean idle/standing frame facing the last direction moved.
+          walkPhaseRef.current = 0;
+          walkFrameRef.current = 0;
+          setWalkFrame(0);
+        }
       }
 
       frameRef.current = requestAnimationFrame(tick);
@@ -636,9 +661,11 @@ export function SubjectRoadmapScreen({
             }}
           >
             <WalkableSpriteAvatar
-              variant={avatarVariant}
+              variant={avatarConfig ? genderToSpriteVariant(avatarConfig.variant) : avatarVariant}
+              skinId={avatarConfig?.skinId}
               direction={facing}
               frameIndex={walkFrame}
+              isMoving={isMoving}
               size={64}
             />
           </View>
@@ -712,6 +739,7 @@ export function SubjectRoadmapScreen({
       <View
         pointerEvents="none"
         style={{
+          opacity: hintOn ? 1 : 0,
           position: 'absolute',
           left: 12,
           right: 80,
@@ -724,10 +752,13 @@ export function SubjectRoadmapScreen({
           zIndex: 28,
         }}
       >
-        <Text style={{ fontFamily: fonts.px, fontSize: 10, color: C.pathCream }} numberOfLines={2}>
-          🕹 Hold joystick to walk · Stand 2s on a Chap sign to enter · 👑 boss beaten
-        </Text>
-        <Text style={{ fontFamily: fonts.px, fontSize: 9.5, color: C.parchment, marginTop: 3 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <PixelGlyph name="controller" size={18} style={{ marginRight: 6 }} />
+          <Text style={{ flex: 1, fontFamily: fonts.px, fontSize: 12.5, color: C.pathCream }} numberOfLines={2}>
+            Hold joystick to walk · Stand 2s on a Chap sign to enter · Crown = boss beaten
+          </Text>
+        </View>
+        <Text style={{ fontFamily: fonts.px, fontSize: 11, color: C.parchment, marginTop: 3 }}>
           AI can make mistakes, check important information.
         </Text>
       </View>
@@ -740,20 +771,33 @@ export function SubjectRoadmapScreen({
       {/* Upload-append modal */}
       <Modal visible={upload.visible} transparent animationType="slide">
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, backgroundColor: 'rgba(20,10,4,0.9)', justifyContent: 'flex-end' }}>
-          <View style={{ backgroundColor: C.parchment, borderWidth: 4, borderColor: C.umberOutline, padding: 16 }}>
-            <Text style={{ fontFamily: fonts.px, fontSize: 16, fontWeight: '700', color: C.signText, marginBottom: 10 }}>
-              ➕ ADD CHAPTERS TO {map.subject.toUpperCase()}
-            </Text>
+          {/* Scrollable so the keyboard can never hide the buttons: the sheet shrinks and
+              the child can scroll to Forge / Cancel while typing. */}
+          <ScrollView
+            style={{ flexGrow: 0, maxHeight: '92%', backgroundColor: C.parchment, borderWidth: 4, borderColor: C.umberOutline }}
+            contentContainerStyle={{ padding: 16, paddingBottom: 16 + safe.bottom }}
+            keyboardShouldPersistTaps="handled"
+            nestedScrollEnabled
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 10 }}>
+              <PixelGlyph name="plus" size={20} style={{ marginRight: 8 }} />
+              <Text style={{ flex: 1, fontFamily: fonts.px, fontSize: 16, fontWeight: '700', color: C.signText }}>
+                ADD CHAPTERS TO {map.subject.toUpperCase()}
+              </Text>
+            </View>
             <TextInput
               value={typedNotes}
               onChangeText={setTypedNotes}
               multiline
+              scrollEnabled
+              maxLength={120_000}
               placeholder="Paste textbook chapter content here (or attach PDF/photo below)..."
               placeholderTextColor={C.timberDeep}
               style={{
                 fontFamily: fonts.px,
                 fontSize: 13,
                 minHeight: 80,
+                maxHeight: 140,
                 textAlignVertical: 'top',
                 backgroundColor: '#FFF7E6',
                 borderWidth: 3,
@@ -858,7 +902,7 @@ export function SubjectRoadmapScreen({
                 }}
               >
                 <Image source={OLD_SCRIPT_IMG} resizeMode="contain" style={{ width: 16, height: 16, marginRight: 6 }} />
-                <Text style={{ flex: 1, fontFamily: fonts.px, fontSize: 11, color: C.signText }} numberOfLines={1}>
+                <Text style={{ flex: 1, fontFamily: fonts.px, fontSize: 12.5, color: C.signText }} numberOfLines={1}>
                   {pdfInfo.description}
                 </Text>
                 {!upload.parsing ? (
@@ -877,7 +921,7 @@ export function SubjectRoadmapScreen({
             {photos.length > 0 ? (
               <View style={{ marginBottom: 8 }}>
                 {photos.length > 1 ? (
-                  <Text style={{ fontFamily: fonts.px, fontSize: 11, fontWeight: '700', color: C.timberDeep, marginBottom: 4 }}>
+                  <Text style={{ fontFamily: fonts.px, fontSize: 12.5, fontWeight: '700', color: C.timberDeep, marginBottom: 4 }}>
                     {photos.length} photos selected
                   </Text>
                 ) : null}
@@ -905,7 +949,7 @@ export function SubjectRoadmapScreen({
                       ) : (
                         <Image source={PICTURE_IMG} resizeMode="contain" style={{ width: 18, height: 18, marginRight: 8 }} />
                       )}
-                      <Text style={{ flex: 1, fontFamily: fonts.px, fontSize: 11, color: C.signText }} numberOfLines={1}>
+                      <Text style={{ flex: 1, fontFamily: fonts.px, fontSize: 12.5, color: C.signText }} numberOfLines={1}>
                         {photo.label || `Photo ${idx + 1}`}
                       </Text>
                       {!upload.parsing ? (
@@ -927,7 +971,7 @@ export function SubjectRoadmapScreen({
             {upload.parsing && upload.statusText ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
                 <AnimatedPixelHourglass size={16} style={{ marginRight: 6 }} />
-                <Text style={{ flex: 1, fontFamily: fonts.px, fontSize: 11, fontWeight: '700', color: C.timberDeep }}>
+                <Text style={{ flex: 1, fontFamily: fonts.px, fontSize: 12.5, fontWeight: '700', color: C.timberDeep }}>
                   {upload.statusText}
                 </Text>
               </View>
@@ -959,7 +1003,7 @@ export function SubjectRoadmapScreen({
                 />
               </View>
             </View>
-          </View>
+          </ScrollView>
 
           {/* In-modal themed no-text prompt (rendered inside Modal so iOS displays it on top) */}
           {scanNotice ? (

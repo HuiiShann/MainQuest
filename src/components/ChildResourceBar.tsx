@@ -4,7 +4,7 @@ import { AnimatedPixelCoin, AnimatedPixelFire, AnimatedPixelHourglass } from './
 import { DailyCheckInModal, isoDay, loadMonth, monthKey } from './DailyCheckInModal';
 import { useAppTheme } from '../theme/ThemeContext';
 import { fonts } from '../theme/hudTheme';
-import { loadAppData, subscribeAppData } from '../services/storageService';
+import { fetchDailyCheckInsFromCloud, loadAppData, subscribeAppData } from '../services/storageService';
 import { PixelNoticeModal } from './PixelNoticeModal';
 
 interface Props {
@@ -20,6 +20,7 @@ interface Resources {
   checkedInToday: boolean;
 }
 
+let lastCloudCheckAt = 0;
 const EMPTY: Resources = { streakDays: 0, coins: 0, gameMins: 0, checkedInToday: true };
 
 /** Live streak / coins / game-time numbers; re-reads after every data write.
@@ -36,6 +37,14 @@ function useChildResources(): Resources & { load: () => Promise<void> } {
       gameMins: Math.max(0, Math.floor(data.profile.unlocked_playtime_mins)),
       checkedInToday: month.days.includes(isoDay(now)),
     });
+    // A new device has no local check-ins: also ask the cloud so the dot clears.
+    // Asked at most once a minute: this runs after every data write.
+    if (!month.days.includes(isoDay(now)) && Date.now() - lastCloudCheckAt > 60_000) {
+      lastCloudCheckAt = Date.now();
+      void fetchDailyCheckInsFromCloud().then((days) => {
+        if (days.includes(isoDay(now))) setRes((r) => ({ ...r, checkedInToday: true }));
+      });
+    }
   }, []);
 
   useEffect(() => {
@@ -134,7 +143,7 @@ export function ChildResourceBar({ onOpenTimer, onOpenReward }: Props) {
         <ResourceChip
           icon={<AnimatedPixelHourglass size={16} />}
           value={`${gameMins}m`}
-          a11y={`${gameMins} game minutes earned. Open timer`}
+          a11y={`${gameMins} game minutes saved up. They carry over to the next day. Open timer`}
           onPress={onOpenTimer}
         />
       </View>

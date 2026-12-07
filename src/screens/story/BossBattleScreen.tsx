@@ -9,14 +9,17 @@
  * offers Quit / Replay / resume X. Recap reviews missed questions.
  */
 
+import { useSafeInsets } from '../../components/AppSafeArea';
+import { PixelGlyph } from '../../components/story/PixelGlyph';
 import React, { useCallback, useRef, useState } from 'react';
 import { Image, ImageSourcePropType, Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { FantasyMapColors as C } from '../../theme/storyMapTheme';
 import { fonts } from '../../theme/hudTheme';
-import { BattleSprite } from '../../components/story/BattleSprite';
-import { AvatarVariant, WalkableSpriteAvatar } from '../../components/story/WalkableSpriteAvatar';
+import { BattleSprite, OUTFIT_BATTLE_SCENES, hasOutfitBattle } from '../../components/story/BattleSprite';
+import { AvatarVariant, genderToSpriteVariant, WalkableSpriteAvatar } from '../../components/story/WalkableSpriteAvatar';
+import type { AvatarConfig } from '../../constants/avatarSkins';
 import { StoryChapter, StoryQuizQuestion, BOSS_REWARD_COINS, BOSS_REWARD_MINS } from '../../types/story';
-import { markBossDefeated, shuffleQuiz } from '../../services/storyService';
+import { loadStoryData, markBossDefeated, shuffleQuiz } from '../../services/storyService';
 import { awardCoinsAndMinutes } from '../../services/storageService';
 
 const MAX_USER_HEARTS = 5;
@@ -93,17 +96,27 @@ export function BossBattleScreen({
   mapId,
   chapter,
   avatarVariant = 'male',
+  avatarConfig,
   onQuit,
   onHome,
 }: {
   mapId: string;
   chapter: StoryChapter;
   avatarVariant?: AvatarVariant;
+  avatarConfig?: AvatarConfig;
   /** Quit → back to the sub-chapter map (boss undefeated). */
   onQuit: () => void;
   /** Home → all the way back to Choose Map (bottom nav restored). */
   onHome: () => void;
 }) {
+  const safe = useSafeInsets();
+  const playerVariant: AvatarVariant = avatarConfig ? genderToSpriteVariant(avatarConfig.variant) : avatarVariant;
+  const playerSkin = avatarConfig?.skinId ?? 'default';
+  // Outfits with their own battle sheet (and boys in the school uniform) use
+  // the animated battle sprite; anything else falls back to the walk sprite.
+  const outfitBattle = hasOutfitBattle(playerSkin, playerVariant);
+  const useBattleSprite = outfitBattle || (playerSkin === 'default' && playerVariant === 'male');
+  const outfitScenes = outfitBattle ? OUTFIT_BATTLE_SCENES[`${playerSkin}:${playerVariant}`] : undefined;
   const { width: windowWidth } = useWindowDimensions();
   const [rt, setRt] = useState<BattleRuntime>(() => freshRuntime(chapter.quiz));
   const [selected, setSelected] = useState<number | null>(null);
@@ -155,13 +168,23 @@ export function BossBattleScreen({
   const grantReward = useCallback(async () => {
     if (rewardedRef.current) return;
     rewardedRef.current = true;
+    // Rewards are paid once per boss: replays are practice, so a child can't
+    // farm coins and game time by beating the same boss again.
+    const story = await loadStoryData();
+    const alreadyCleared = story.maps
+      .find((m) => m.id === mapId)
+      ?.chapters.find((c) => c.id === chapter.id)?.bossDefeated;
+    if (alreadyCleared) {
+      setEarned({ coins: 0, mins: 0 });
+      return;
+    }
     await markBossDefeated(mapId, chapter.id);
     await awardCoinsAndMinutes(BOSS_REWARD_COINS, BOSS_REWARD_MINS);
     setEarned({ coins: BOSS_REWARD_COINS, mins: BOSS_REWARD_MINS });
   }, [mapId, chapter.id]);
 
   React.useEffect(() => {
-    if (rt.phase === 'won') void grantReward();
+    if (rt.phase === 'won') void Promise.resolve().then(grantReward);
   }, [rt.phase, grantReward]);
 
   const replay = () => {
@@ -175,6 +198,7 @@ export function BossBattleScreen({
   };
 
   const battleOver = rt.phase !== 'fighting';
+  const replayWin = earned !== null && earned.coins === 0 && earned.mins === 0;
   const wizardHpRatio = rt.wizardHp / Math.max(1, rt.wizardMaxHp);
   const totalQuestions = rt.questions.length;
   const answeredCount =
@@ -228,7 +252,7 @@ export function BossBattleScreen({
             <Text
               style={{
                 fontFamily: fonts.px,
-                fontSize: 11,
+                fontSize: 12.5,
                 fontWeight: '700',
                 color: C.goldActive,
                 marginTop: 2,
@@ -266,15 +290,23 @@ export function BossBattleScreen({
               transform: [{ translateX: hitAnim === 'player' ? 8 : 0 }],
             }}
           >
-            {avatarVariant === 'female' ? (
-              <WalkableSpriteAvatar
-                variant="female"
-                direction="right"
-                frameIndex={hitAnim === 'monster' ? 1 : 0}
-                size={68}
+            {useBattleSprite ? (
+              <BattleSprite
+                character="male"
+                skinId={outfitBattle ? playerSkin : undefined}
+                variant={playerVariant}
+                attackTrigger={playerAttack}
+                size={outfitBattle ? 92 : 74}
               />
             ) : (
-              <BattleSprite character="male" attackTrigger={playerAttack} size={74} />
+              <WalkableSpriteAvatar
+                variant={playerVariant}
+                skinId={playerSkin}
+                direction="right"
+                frameIndex={hitAnim === 'monster' ? 1 : 0}
+                isMoving={hitAnim === 'monster'}
+                size={72}
+              />
             )}
           </View>
 
@@ -332,7 +364,7 @@ export function BossBattleScreen({
                       {String.fromCharCode(65 + i)}. {opt}
                     </Text>
                     {revealed && isCorrect ? (
-                      <Text style={{ fontFamily: fonts.px, fontSize: 11, color: C.mossDeep, marginTop: 4 }}>{question.explanation}</Text>
+                      <Text style={{ fontFamily: fonts.px, fontSize: 12.5, color: C.mossDeep, marginTop: 4 }}>{question.explanation}</Text>
                     ) : null}
                   </Pressable>
                 );
@@ -414,12 +446,20 @@ export function BossBattleScreen({
       <Modal visible={rt.phase === 'won' && !showRecap} transparent animationType="fade">
         <View style={{ flex: 1, backgroundColor: 'rgba(20,10,4,0.92)', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
           <View style={{ width: '100%', maxWidth: 340, backgroundColor: C.parchment, borderWidth: 4, borderColor: C.umberOutline, padding: 20, alignItems: 'center' }}>
-            <Text style={{ fontFamily: fonts.px, fontSize: 22, fontWeight: '700', color: C.signText, marginBottom: 10 }}>Earned!</Text>
+            <Text style={{ fontFamily: fonts.px, fontSize: 22, fontWeight: '700', color: C.signText, marginBottom: 10 }}>
+              {replayWin ? 'Cleared again!' : 'Earned!'}
+            </Text>
             <Image
-              source={MALE_WINS_IMG}
+              source={outfitScenes?.win ?? MALE_WINS_IMG}
               resizeMode="contain"
               style={{ width: 220, height: 155, marginBottom: 12 }}
             />
+            {replayWin ? (
+              <Text style={{ fontFamily: fonts.px, fontSize: 14, color: C.signText, textAlign: 'center', marginBottom: 16 }}>
+                Reward already claimed for this boss. Great practice!
+              </Text>
+            ) : (
+            <>
             <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
               <Text style={{ fontFamily: fonts.px, fontSize: 16, fontWeight: '700', color: C.signText }}>
                 +{earned?.coins ?? BOSS_REWARD_COINS}
@@ -435,6 +475,8 @@ export function BossBattleScreen({
               </Text>
               <Image source={CONTROLLER_IMG} resizeMode="contain" style={{ width: 18, height: 18, marginLeft: 6 }} />
             </View>
+            </>
+            )}
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', width: '100%' }}>
               <IconBtn imageSource={MAP_IMG} onPress={onQuit} />
               <IconBtn imageSource={WOOD_CLOSE_IMG} onPress={() => setShowRecap(true)} />
@@ -450,7 +492,7 @@ export function BossBattleScreen({
           <View style={{ width: '100%', maxWidth: 340, backgroundColor: C.parchment, borderWidth: 4, borderColor: C.umberOutline, padding: 20, alignItems: 'center' }}>
             <Text style={{ fontFamily: fonts.px, fontSize: 22, fontWeight: '700', color: C.bossRed, marginBottom: 10 }}>Try Again!</Text>
             <Image
-              source={WIZARD_WINS_IMG}
+              source={outfitScenes?.lose ?? WIZARD_WINS_IMG}
               resizeMode="contain"
               style={{ width: 240, height: 155, marginBottom: 14 }}
             />
@@ -466,7 +508,7 @@ export function BossBattleScreen({
 
       {/* ---- Recap mistakes modal ---- */}
       <Modal visible={showRecap} transparent animationType="slide">
-        <View style={{ flex: 1, backgroundColor: 'rgba(20,10,4,0.95)', padding: 18, paddingTop: 56 }}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(20,10,4,0.95)', padding: 18, paddingTop: 56, paddingBottom: 18 + safe.bottom }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
             <Text style={{ flex: 1, fontFamily: fonts.px, fontSize: 18, fontWeight: '700', color: C.pathCream }}>Recap Mistakes</Text>
             <Pressable onPress={() => setShowRecap(false)} hitSlop={8}>
@@ -475,7 +517,10 @@ export function BossBattleScreen({
           </View>
           <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
             {rt.mistakes.length === 0 ? (
-              <Text style={{ fontFamily: fonts.px, fontSize: 14, color: C.pathCream }}>Perfect run — no mistakes to review! 🎉</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <PixelGlyph name="crown" size={22} style={{ marginRight: 8 }} />
+                <Text style={{ flex: 1, fontFamily: fonts.px, fontSize: 14, color: C.pathCream }}>Perfect run — no mistakes to review!</Text>
+              </View>
             ) : (
               rt.mistakes.map((m, i) => (
                 <View key={i} style={{ backgroundColor: C.parchment, borderWidth: 3, borderColor: C.umberOutline, padding: 12, marginBottom: 10 }}>
@@ -489,7 +534,7 @@ export function BossBattleScreen({
                     Correct: {m.question.options[m.question.correctIndex]}
                   </Text>
                   {m.question.explanation ? (
-                    <Text style={{ fontFamily: fonts.px, fontSize: 11, color: C.timberDeep, marginTop: 4 }}>{m.question.explanation}</Text>
+                    <Text style={{ fontFamily: fonts.px, fontSize: 12.5, color: C.timberDeep, marginTop: 4 }}>{m.question.explanation}</Text>
                   ) : null}
                 </View>
               ))

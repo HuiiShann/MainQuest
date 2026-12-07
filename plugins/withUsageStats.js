@@ -38,6 +38,8 @@ function addUsageStatsPermissions(androidManifest) {
     { $: { 'android:name': 'android.permission.SYSTEM_ALERT_WINDOW' } },
     { $: { 'android:name': 'android.permission.ACCESS_NOTIFICATION_POLICY' } },
     { $: { 'android:name': 'android.permission.POST_NOTIFICATIONS' } },
+    // Focus Shield phase-end alarms fire on time instead of being batched by Doze.
+    { $: { 'android:name': 'android.permission.SCHEDULE_EXACT_ALARM' } },
     { $: { 'android:name': 'android.permission.FOREGROUND_SERVICE' } },
     { $: { 'android:name': 'android.permission.FOREGROUND_SERVICE_SPECIAL_USE' } },
   ];
@@ -117,7 +119,9 @@ class UsageStatsModule(reactContext: ReactApplicationContext) :
     val KNOWN_GAME_LABELS = mapOf(
       // Multiplayer / online games
       "com.roblox.client" to "Roblox",
+      "com.roblox.client.vnggames" to "Roblox",
       "com.mobile.legends" to "Mobile Legends: Bang Bang",
+      "com.mobile.legends.hw" to "Mobile Legends: Bang Bang",
       "com.mojang.minecraftpe" to "Minecraft",
       "com.supercell.clashofclans" to "Clash of Clans",
       "com.supercell.clashroyale" to "Clash Royale",
@@ -137,6 +141,7 @@ class UsageStatsModule(reactContext: ReactApplicationContext) :
       "com.dts.freefiremax" to "Free Fire MAX",
       "com.riotgames.league.wildrift" to "League of Legends: Wild Rift",
       "com.levelinfinite.sgameGlobal" to "Honor of Kings",
+      "com.tencent.tmgp.sgame" to "Honor of Kings",
       "com.garena.game.kgvn" to "Arena of Valor",
       "com.ngame.allstar.eu" to "Arena of Valor",
       "jp.pokemon.pokemonunite" to "Pokemon UNITE",

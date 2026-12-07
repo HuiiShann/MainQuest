@@ -11,6 +11,10 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { Image, View } from 'react-native';
+import { SkinId } from '../../constants/avatarSkins';
+import { OUTFIT_BATTLE_FRAMES, OUTFIT_BATTLE_SCENES } from '../../constants/outfitSprites.generated';
+
+export { OUTFIT_BATTLE_SCENES };
 
 const MALE_FRAMES = {
   breath: [
@@ -42,6 +46,11 @@ const WIZARD_FRAMES = {
   ],
 } as const;
 
+/** True when this outfit has its own battle sheet + win/lose scenes. */
+export function hasOutfitBattle(skinId: SkinId | undefined, variant: 'male' | 'female'): boolean {
+  return Boolean(skinId && OUTFIT_BATTLE_FRAMES[`${skinId}:${variant}`]);
+}
+
 export type BattleCharacter = 'male' | 'wizard';
 type BattleAnim = 'breath' | 'attack';
 
@@ -52,13 +61,22 @@ export function BattleSprite({
   character,
   attackTrigger,
   size = 80,
+  skinId,
+  variant = 'male',
 }: {
   character: BattleCharacter;
+  /** Equipped outfit; uses its own battle sheet when one exists. */
+  skinId?: SkinId;
+  /** Which gender's outfit sheet to use (only for character 'male'). */
+  variant?: 'male' | 'female';
   /** Increment this number to play the attack animation once. */
   attackTrigger: number;
   size?: number;
 }) {
-  const frames = character === 'male' ? MALE_FRAMES : WIZARD_FRAMES;
+  const outfitKey = character === 'male' && skinId ? `${skinId}:${variant}` : '';
+  const outfitFrames = outfitKey ? OUTFIT_BATTLE_FRAMES[outfitKey] : undefined;
+  const frames = outfitFrames ?? (character === 'male' ? MALE_FRAMES : WIZARD_FRAMES);
+  const frameSet = outfitFrames ? outfitKey : character;
   const [anim, setAnim] = useState<BattleAnim>('breath');
   const [frame, setFrame] = useState(0);
   const mountedRef = useRef(true);
@@ -124,7 +142,7 @@ export function BattleSprite({
           const active = anim === row && idx === frame;
           return (
             <Image
-              key={`${character}-${row}-${idx}`}
+              key={`${frameSet}-${row}-${idx}`}
               source={src}
               resizeMode="contain"
               fadeDuration={0}

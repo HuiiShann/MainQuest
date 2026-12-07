@@ -1,11 +1,13 @@
 import { useSafeInsets } from './AppSafeArea';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
   KeyboardAvoidingView,
   Modal,
+  PanResponder,
   Platform,
+  useWindowDimensions,
   Pressable,
   ScrollView,
   Text,
@@ -115,7 +117,7 @@ function FormattedChatText({
   );
 }
 
-const BUTTON_SIZE = 44;
+const BUTTON_SIZE = 58;
 
 /**
  * Pixel-art Mentor wizard character badge (hat, face, glowing eyes, beard)
@@ -161,6 +163,61 @@ function MentorFloatingButton({ onPress }: { onPress: () => void }) {
   const [hovered, setHovered] = useState(false);
   const [pressed, setPressed] = useState(false);
   const [scale] = useState(() => new Animated.Value(1));
+  // Gentle idle bob so the mentor is noticeable, and drag-to-move so it never
+  // blocks what the child is looking at (e.g. the story map or a boss fight).
+  const [bob] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(bob, { toValue: -6, duration: 900, useNativeDriver: true }),
+        Animated.timing(bob, { toValue: 0, duration: 900, useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [bob]);
+  const [pan] = useState(() => new Animated.ValueXY());
+  const win = useWindowDimensions();
+  const insets = useSafeInsets();
+  const [panHandlers, setPanHandlers] = useState<object>({});
+  // Built in an effect so it can close over the live screen size: the button may
+  // travel from its resting corner (bottom 16 / right 16) to the opposite edges only.
+  // Fixed travel range from the resting corner; the button can never leave the screen.
+  const minX = -Math.max(1, win.width - BUTTON_SIZE - 32);
+  const minY = -Math.max(1, win.height - BUTTON_SIZE - 32 - insets.top - insets.bottom - 8);
+  useEffect(() => {
+    let x = 0;
+    let y = 0;
+    const idX = pan.x.addListener(({ value }) => {
+      x = value;
+    });
+    const idY = pan.y.addListener(({ value }) => {
+      y = value;
+    });
+    const responder = PanResponder.create({
+      onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > 8 || Math.abs(g.dy) > 8,
+      onPanResponderGrant: () => {
+        pan.extractOffset();
+      },
+      onPanResponderMove: Animated.event([null, { dx: pan.x, dy: pan.y }], { useNativeDriver: false }),
+      onPanResponderRelease: () => {
+        pan.flattenOffset();
+        // Snap back inside the screen if it was dragged past an edge.
+        const cx = Math.min(0, Math.max(minX, x));
+        const cy = Math.min(0, Math.max(minY, y));
+        if (cx !== x || cy !== y) {
+          Animated.spring(pan, { toValue: { x: cx, y: cy }, useNativeDriver: false, bounciness: 6 }).start();
+        }
+      },
+    });
+    // The responder depends on the live window size, so it can only exist after layout.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPanHandlers(responder.panHandlers);
+    return () => {
+      pan.x.removeListener(idX);
+      pan.y.removeListener(idY);
+    };
+  }, [pan, minX, minY]);
 
   const animateTo = (target: number) => {
     Animated.spring(scale, {
@@ -203,6 +260,7 @@ function MentorFloatingButton({ onPress }: { onPress: () => void }) {
   const shadowOffset = hovered ? 4 : 3;
   return (
     <Animated.View
+      {...panHandlers}
       style={{
         position: 'absolute',
         // Sits clear of the bottom nav bar; the dashboard ScrollView adds
@@ -211,9 +269,15 @@ function MentorFloatingButton({ onPress }: { onPress: () => void }) {
         right: 16,
         width: BUTTON_SIZE,
         height: BUTTON_SIZE,
-        transform: [{ scale }],
+        // Drag is JS-driven and clamped to the screen; bob/scale are native-driven and live on
+        // the inner view, because one node cannot mix both drivers (that throws on drag).
+        transform: [
+          { translateX: pan.x.interpolate({ inputRange: [minX, 0], outputRange: [minX, 0], extrapolate: 'clamp' }) },
+          { translateY: pan.y.interpolate({ inputRange: [minY, 0], outputRange: [minY, 0], extrapolate: 'clamp' }) },
+        ],
       }}
     >
+      <Animated.View style={{ width: BUTTON_SIZE, height: BUTTON_SIZE, transform: [{ translateY: bob }, { scale }] }}>
       {/* Circular drop shadow aligned directly behind the button */}
       <View
         pointerEvents="none"
@@ -252,8 +316,11 @@ function MentorFloatingButton({ onPress }: { onPress: () => void }) {
           ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null),
         }}
       >
-        <MentorAvatarIcon />
+        <View style={{ transform: [{ scale: 1.3 }] }}>
+          <MentorAvatarIcon />
+        </View>
       </Pressable>
+      </Animated.View>
     </Animated.View>
   );
 }

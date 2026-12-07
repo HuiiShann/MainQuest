@@ -7,6 +7,8 @@
  * background job finishes, or shows a retry badge on error.
  */
 
+import { useSafeInsets } from '../../components/AppSafeArea';
+import { PixelGlyph } from '../../components/story/PixelGlyph';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
@@ -92,9 +94,9 @@ function DownloadingOverlay({ progress, statusText, failed }: { progress: number
         <View style={{ position: 'absolute', left: 24, top: 24, width: 16, height: 16, borderRadius: 8, backgroundColor: failed ? C.bossRed : C.pathCream, borderWidth: 2, borderColor: C.umberOutline }} />
       </View>
       <Text style={{ fontFamily: fonts.px, fontSize: 16, fontWeight: '700', color: failed ? C.bossRed : C.pathCream }}>
-        {failed ? '✗' : `${Math.round(progress)}%`}
+        {failed ? 'FAILED' : `${Math.round(progress)}%`}
       </Text>
-      <Text style={{ fontFamily: fonts.px, fontSize: 10, color: C.pathCream, textAlign: 'center', paddingHorizontal: 8 }} numberOfLines={4}>
+      <Text style={{ fontFamily: fonts.px, fontSize: 11.5, color: C.pathCream, textAlign: 'center', paddingHorizontal: 8 }} numberOfLines={4}>
         {statusText}
       </Text>
     </View>
@@ -102,6 +104,7 @@ function DownloadingOverlay({ progress, statusText, failed }: { progress: number
 }
 
 export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) => void }) {
+  const safe = useSafeInsets();
   const { notice, noticeElement } = useNotice();
   const [maps, setMaps] = useState<SubjectMap[]>([]);
   const [jobs, setJobs] = useState<GenerationJobList>([]);
@@ -421,7 +424,7 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
                     if (job.status === 'error') {
                       // Full reason + remedies, with Retry / Dismiss actions.
                       notice(
-                        '⚠️ MAP NOT CREATED',
+                        'MAP NOT CREATED',
                         job.errorMessage ?? 'Generation failed.',
                         'error',
                         () => dismissGenerationJob(job.id),
@@ -431,6 +434,8 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
                   }}
                 >
                   {job.status === 'error' ? (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
+                      <PixelGlyph name="warn" size={16} style={{ marginRight: 5 }} />
                     <Text
                       style={{
                         fontFamily: fonts.px,
@@ -441,8 +446,9 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
                       }}
                       numberOfLines={2}
                     >
-                      ⚠️ Tap for details
+                      Tap for details
                     </Text>
+                    </View>
                   ) : (
                     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
                       <AnimatedPixelHourglass size={14} style={{ marginRight: 5 }} />
@@ -502,7 +508,7 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
                         paddingHorizontal: 7,
                       }}
                     >
-                      <Text style={{ fontFamily: fonts.px, fontSize: 11, fontWeight: '700', color: C.pathCream }}>
+                      <Text style={{ fontFamily: fonts.px, fontSize: 12.5, fontWeight: '700', color: C.pathCream }}>
                         {done}/{map.chapters.length}
                       </Text>
                       <Image
@@ -552,7 +558,14 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
       {/* Upload sheet (new map or append chapters) */}
       <Modal visible={sheet.visible} transparent animationType="slide">
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, backgroundColor: 'rgba(20,10,4,0.9)', justifyContent: 'flex-end' }}>
-          <View style={{ backgroundColor: C.parchment, borderWidth: 4, borderColor: C.umberOutline, padding: 16 }}>
+          {/* Scrollable so the keyboard can never hide the buttons: the sheet shrinks and
+              the child can scroll to Forge / Cancel while typing. */}
+          <ScrollView
+            style={{ flexGrow: 0, maxHeight: '92%', backgroundColor: C.parchment, borderWidth: 4, borderColor: C.umberOutline }}
+            contentContainerStyle={{ padding: 16, paddingBottom: 16 + safe.bottom }}
+            keyboardShouldPersistTaps="handled"
+            nestedScrollEnabled
+          >
             <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 10 }}>
               <Image source={TREASURE_MAP_IMG} resizeMode="contain" style={{ width: 18, height: 18, marginRight: 6 }} />
               <Text style={{ fontFamily: fonts.px, fontSize: 16, fontWeight: '700', color: C.signText }}>
@@ -581,12 +594,17 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
               value={typedNotes}
               onChangeText={setTypedNotes}
               multiline
+              // A pasted chapter can be thousands of lines: keep the box a fixed
+              // scrollable height so it never pushes the buttons off the sheet.
+              scrollEnabled
+              maxLength={120_000}
               placeholder="Paste textbook chapter content here..."
               placeholderTextColor={C.timberDeep}
               style={{
                 fontFamily: fonts.px,
                 fontSize: 13,
                 minHeight: 80,
+                maxHeight: 140,
                 textAlignVertical: 'top',
                 backgroundColor: '#FFF7E6',
                 borderWidth: 3,
@@ -702,7 +720,7 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
             {photos.length > 0 ? (
               <View style={{ marginBottom: 8 }}>
                 {photos.length > 1 ? (
-                  <Text style={{ fontFamily: fonts.px, fontSize: 11, fontWeight: '700', color: C.timberDeep, marginBottom: 4 }}>
+                  <Text style={{ fontFamily: fonts.px, fontSize: 12.5, fontWeight: '700', color: C.timberDeep, marginBottom: 4 }}>
                     {photos.length} photos selected
                   </Text>
                 ) : null}
@@ -772,7 +790,7 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
                 />
               </View>
             </View>
-          </View>
+          </ScrollView>
         {sheet.visible ? noticeElement : null}
         </KeyboardAvoidingView>
       </Modal>

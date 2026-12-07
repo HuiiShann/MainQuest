@@ -184,7 +184,7 @@ function defaultProfile(): Profile {
     id: IS_DEMO_MODE ? DEMO_PROFILE_ID : uid(),
     child_name: IS_DEMO_MODE ? 'tan' : 'Hero',
     parent_pin: IS_DEMO_MODE ? '1234' : '',
-    coins: IS_DEMO_MODE ? 240 : 0,
+    coins: IS_DEMO_MODE ? 5000 : 0,
     unlocked_playtime_mins: IS_DEMO_MODE ? 45 : 0,
     streak_days: IS_DEMO_MODE ? 5 : 0,
     daily_game_limit_mins: 60,
@@ -1577,6 +1577,45 @@ export async function fetchGameUsageFromCloud(profileId: string): Promise<CloudG
 }
 
 /**
+ * Guardian summary "Top games": each game's minutes summed over the last
+ * `days` days of uploads (follows the 7d / 30d toggle), most played first.
+ * Empty when offline, in the demo, or nothing was uploaded.
+ */
+export async function fetchTopGamesForRange(
+  profileId: string,
+  days: number,
+): Promise<{ app_name: string; minutes_used: number }[]> {
+  if (!supabase || IS_DEMO_MODE || !isUuid(profileId)) return [];
+  try {
+    const since = new Date();
+    since.setDate(since.getDate() - Math.max(1, days) + 1);
+    const sinceISO = `${since.getFullYear()}-${String(since.getMonth() + 1).padStart(2, '0')}-${String(since.getDate()).padStart(2, '0')}`;
+    const { data, error } = await supabase
+      .from('game_usage_daily')
+      .select('logs')
+      .eq('profile_id', profileId)
+      .gte('usage_date', sinceISO);
+    if (error || !Array.isArray(data)) return [];
+    const totals = new Map<string, { app_name: string; minutes_used: number }>();
+    for (const row of data as { logs: CloudGameUsage['logs'] | null }[]) {
+      for (const log of Array.isArray(row.logs) ? row.logs : []) {
+        const key = log.app_package || log.app_name;
+        const prev = totals.get(key);
+        totals.set(key, {
+          app_name: prev?.app_name ?? log.app_name,
+          minutes_used: (prev?.minutes_used ?? 0) + Math.max(0, Number(log.minutes_used) || 0),
+        });
+      }
+    }
+    return Array.from(totals.values())
+      .filter((g) => g.minutes_used > 0)
+      .sort((a, b) => b.minutes_used - a.minutes_used);
+  } catch {
+    return [];
+  }
+}
+
+/**
  * Real tracked game minutes per local day for the last `days` days (one row per
  * day uploaded by the child's phone). Empty when offline, in the demo, or unpaired.
  */
@@ -1615,19 +1654,23 @@ function mergeById<T extends { id: string }>(cloud: T[], local: T[]): T[] {
  * cloud, so a guardian's approvals / new rewards show up without reopening the
  * app. Leaves profile, quests and chapters alone (cheap and race-safe).
  */
-export async function pullRewardsFromCloud(): Promise<void> {
-  if (!supabase || IS_DEMO_MODE) return;
+export async function pullRewardsFromCloud(): Promise<number | null> {
+  if (!supabase || IS_DEMO_MODE) return null;
   try {
     const data = await loadAppData();
-    if (!isUuid(data.profile.id)) return;
+    if (!isUuid(data.profile.id)) return null;
     const id = data.profile.id;
-    const [{ data: rewards }, { data: requests }, { data: redemptions }] = await Promise.all([
+    const [{ data: rewards }, { data: requests }, { data: redemptions }, { data: limitRow }] = await Promise.all([
       supabase.from('reward_rules').select('*').eq('profile_id', id),
       supabase.from('reward_requests').select('*').eq('profile_id', id),
       supabase.from('redemptions').select('*').eq('profile_id', id),
+      supabase.from('profiles').select('daily_game_limit_mins').eq('id', id).maybeSingle(),
     ]);
+    const cloudLimit = Number((limitRow as { daily_game_limit_mins?: number } | null)?.daily_game_limit_mins);
+    const limitChanged = Number.isFinite(cloudLimit) && cloudLimit > 0 && cloudLimit !== data.profile.daily_game_limit_mins;
     const next: AppData = {
       ...data,
+      profile: limitChanged ? { ...data.profile, daily_game_limit_mins: cloudLimit } : data.profile,
       rewards: mergeById((rewards ?? []) as RewardRule[], data.rewards),
       rewardRequests: mergeById((requests ?? []) as RewardRequest[], data.rewardRequests ?? []),
       redemptions: mergeById((redemptions ?? []) as Redemption[], data.redemptions ?? []),
@@ -1635,9 +1678,11 @@ export async function pullRewardsFromCloud(): Promise<void> {
     const same =
       JSON.stringify([next.rewards, next.rewardRequests, next.redemptions]) ===
       JSON.stringify([data.rewards, data.rewardRequests ?? [], data.redemptions ?? []]);
-    if (!same) await persistLocal(next);
+    if (!same || limitChanged) await persistLocal(next);
+    return limitChanged ? cloudLimit : null;
   } catch (err) {
     logSupabaseError('pull:rewards', err);
+    return null;
   }
 }
 
@@ -1764,7 +1809,47 @@ export async function renameChildNickname(
     await saveRememberedUser({ ...remembered, childNickname: cleanNew });
   }
   await updateProfile({ child_name: cleanNew });
+  // The guardian's PAIRED CHILDREN list reads the nickname stored on the
+  // pairing row, so update it there too (otherwise the old name stays).
+  const data = await loadAppData();
+  const ids = new Set<string>([data.profile.id]);
+  if (remembered?.role === 'child' && remembered.email) ids.add(profileIdForEmail(remembered.email));
+  for (const id of ids) await renamePairingSide({ childId: id, childNickname: cleanNew });
   return { ok: true, nickname: cleanNew };
+}
+
+/**
+ * Keep the names stored on pairing links in step after a rename, locally and
+ * in the cloud, so the other phone shows the new name (it reads the link).
+ */
+export async function renamePairingSide(
+  input: { childId: string; childNickname: string } | { parentId: string; parentName: string },
+): Promise<void> {
+  const store = await loadQrLinksStore();
+  if ('childId' in input) {
+    for (const key of Object.keys(store.childrenByParent)) {
+      store.childrenByParent[key] = store.childrenByParent[key].map((c) =>
+        c.childId === input.childId ? { ...c, nickname: input.childNickname } : c,
+      );
+    }
+  } else {
+    for (const key of Object.keys(store.parentsByChild)) {
+      store.parentsByChild[key] = store.parentsByChild[key].map((p) =>
+        p.parentId === input.parentId ? { ...p, name: input.parentName } : p,
+      );
+    }
+  }
+  await AsyncStorage.setItem(demoScopedKey(QR_LINKS_KEY), JSON.stringify(store));
+  if (!supabase || IS_DEMO_MODE || isDemoActive()) return;
+  try {
+    const { error } =
+      'childId' in input
+        ? await supabase.from('parent_child_links').update({ child_nickname: input.childNickname }).eq('child_id', input.childId)
+        : await supabase.from('parent_child_links').update({ parent_name: input.parentName }).eq('parent_id', input.parentId);
+    if (error) logSupabaseError('pairing:rename', error);
+  } catch (err) {
+    logSupabaseError('pairing:rename', err);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1775,7 +1860,30 @@ const ACCOUNTS_REGISTRY_KEY = scopedKey('mainquest_accounts_v1');
 const ACCOUNT_IDS_KEY = scopedKey('mainquest_account_ids_v1');
 const QR_LINKS_KEY = scopedKey('mainquest_qr_links_v1');
 
-/** Send an OTP PIN to the user's Gmail via Supabase Auth. */
+/**
+ * Turn Supabase Auth errors into plain words for kids and parents. The email
+ * one-time code is always called a "code" ("PIN" means the Guardian PIN only).
+ */
+function friendlyAuthError(message: string, step: 'send' | 'verify'): string {
+  const m = (message || '').toLowerCase();
+  if (/expired|invalid|token/.test(m) && step === 'verify') {
+    return 'This code is wrong or has expired. Check the newest email, or tap Resend code to get a new one.';
+  }
+  if (/rate|too many|security purposes|seconds/.test(m)) {
+    return 'Too many tries. Please wait a minute, then try again.';
+  }
+  if (/network|fetch|failed to fetch|timeout/.test(m)) {
+    return 'No internet connection. Check your Wi-Fi or data and try again.';
+  }
+  if (/email/.test(m) && /invalid/.test(m)) {
+    return 'That email address does not look right. Please check it.';
+  }
+  return step === 'send'
+    ? 'Could not send the code right now. Please try again.'
+    : 'Could not check the code right now. Please try again.';
+}
+
+/** Send a one-time code to the user's Gmail via Supabase Auth. */
 export async function sendGmailOtp(email: string): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!supabase) {
     return { ok: false, error: 'Supabase is not configured. Check your .env file.' };
@@ -1790,12 +1898,12 @@ export async function sendGmailOtp(email: string): Promise<{ ok: true } | { ok: 
   });
   if (error) {
     logSupabaseError('auth:sendOtp', error);
-    return { ok: false, error: error.message };
+    return { ok: false, error: friendlyAuthError(error.message, 'send') };
   }
   return { ok: true };
 }
 
-/** Verify the OTP PIN sent to the user's Gmail via Supabase Auth. */
+/** Verify the one-time code sent to the user's Gmail via Supabase Auth. */
 export async function verifyGmailOtp(
   email: string,
   token: string,
@@ -1806,7 +1914,7 @@ export async function verifyGmailOtp(
   const cleanEmail = email.trim().toLowerCase();
   const cleanToken = token.trim();
   if (!cleanToken) {
-    return { ok: false, error: 'Enter the PIN from your Gmail.' };
+    return { ok: false, error: 'Enter the code from your Gmail.' };
   }
   const { error } = await supabase.auth.verifyOtp({
     email: cleanEmail,
@@ -1815,7 +1923,7 @@ export async function verifyGmailOtp(
   });
   if (error) {
     logSupabaseError('auth:verifyOtp', error);
-    return { ok: false, error: error.message };
+    return { ok: false, error: friendlyAuthError(error.message, 'verify') };
   }
   return { ok: true };
 }
@@ -2328,14 +2436,62 @@ export async function clearChildData(childId: string): Promise<void> {
 }
 
 /** Update max daily game limit for a specific child (primary or paired). */
-export async function updateChildDailyLimit(childId: string, mins: number): Promise<void> {
+/** 'synced' = the child's cloud profile now has the cap; 'local-only' = saved here only. */
+export type LimitSyncResult = 'synced' | 'local-only';
+
+/**
+ * True when this paired child is the one whose data lives in this device's
+ * AppData profile. Same rule as `resolvePrimaryChildId`: the QR pairing id can
+ * differ from `profile.id`, so the child's Gmail is matched too.
+ */
+function isPrimaryChildLink(childId: string, email: string | undefined, profile: Profile): boolean {
+  if (childId === profile.id) return true;
+  return Boolean(email?.trim() && profileIdForEmail(email) === profile.id);
+}
+
+/**
+ * A paired child's daily game limit, read from the same place the parent
+ * dashboard reads it (primary child = AppData profile, others = their record).
+ */
+export async function getChildDailyLimit(childId: string, email?: string): Promise<number> {
   const data = await loadAppData();
-  if (childId === data.profile.id) {
-    await updateProfile({ daily_game_limit_mins: mins });
-    return;
+  if (isPrimaryChildLink(childId, email, data.profile)) {
+    return data.profile.daily_game_limit_mins ?? 60;
   }
-  const existing = await getChildData(childId);
-  await saveChildData({ ...existing, dailyLimitMins: mins });
+  const record = await getChildData(childId);
+  return record.dailyLimitMins ?? 60;
+}
+
+export async function updateChildDailyLimit(childId: string, mins: number, email?: string): Promise<LimitSyncResult> {
+  const data = await loadAppData();
+  if (isPrimaryChildLink(childId, email, data.profile)) {
+    await updateProfile({ daily_game_limit_mins: mins });
+  }
+  if (childId !== data.profile.id) {
+    const existing = await getChildData(childId);
+    await saveChildData({ ...existing, dailyLimitMins: mins });
+  }
+  // Write the cap straight to the child's cloud profile so it survives the next
+  // refresh and the child's phone can pull it.
+  if (!supabase || IS_DEMO_MODE || isDemoActive()) return 'synced';
+  const cloudId = email?.trim() ? profileIdForEmail(email) : childId;
+  if (!isUuid(cloudId)) return 'local-only';
+  try {
+    const { data: rows, error } = await supabase
+      .from('profiles')
+      .update({ daily_game_limit_mins: mins })
+      .eq('id', cloudId)
+      .select('id');
+    if (error) {
+      logSupabaseError('limit:update', error);
+      return 'local-only';
+    }
+    // No row updated: the child has never signed in on their own phone.
+    return (rows ?? []).length > 0 ? 'synced' : 'local-only';
+  } catch (err) {
+    logSupabaseError('limit:update', err);
+    return 'local-only';
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -2524,6 +2680,9 @@ export async function getPairedChildrenForParent(parentId: string): Promise<Pair
           localById.set(r.child_id, {
             childId: r.child_id,
             nickname: r.child_nickname,
+            // The cloud row has no email column: keep the Gmail we paired with,
+            // which is how the primary child is recognised (daily limit, data).
+            email: localById.get(r.child_id)?.email,
             level: r.child_level ?? 1,
             coins: r.child_coins ?? 0,
             streakDays: r.child_streak_days ?? 0,
@@ -2617,24 +2776,25 @@ export async function unpairChildFromParent(parentId: string, childId: string): 
 export async function getPairedParentsForChild(childId: string): Promise<PairedParentLink[]> {
   const store = await loadQrLinksStore();
   let parents = store.parentsByChild[childId] ?? [];
-  if (!IS_DEMO_MODE && supabase) {
+  // Demo accounts share fixed ids across every phone, so their cloud rows are
+  // not trustworthy as the full list: keep the local demo pairing instead.
+  if (!IS_DEMO_MODE && !isDemoActive() && supabase) {
     try {
       const { data: rows, error } = await supabase
         .from('parent_child_links')
         .select('*')
         .eq('child_id', childId);
-      if (!error && rows && rows.length > 0) {
-        const localById = new Map(parents.map((p) => [p.parentId, p]));
-        for (const r of rows as { parent_id: string; parent_name: string; paired_at: string }[]) {
-          localById.set(r.parent_id, {
-            parentId: r.parent_id,
-            name: r.parent_name,
-            pairedAt: r.paired_at,
-          });
-        }
-        parents = Array.from(localById.values());
+      if (!error && rows) {
+        // The cloud is the source of truth: when a guardian unpairs on their
+        // phone the row is deleted, so the parent must disappear here too
+        // (merging into the local list kept them forever).
+        parents = (rows as { parent_id: string; parent_name: string; paired_at: string }[]).map((r) => ({
+          parentId: r.parent_id,
+          name: r.parent_name,
+          pairedAt: r.paired_at,
+        }));
         store.parentsByChild[childId] = parents;
-        await AsyncStorage.setItem(QR_LINKS_KEY, JSON.stringify(store));
+        await AsyncStorage.setItem(demoScopedKey(QR_LINKS_KEY), JSON.stringify(store));
       }
     } catch (err) {
       logSupabaseError('pairing:fetch_parents', err);
@@ -2649,6 +2809,10 @@ export type GoogleSignInResult =
   | { ok: false; reason: string };
 
 export async function loadRememberedUser(): Promise<RememberedUser | null> {
+  // The sample demo must never read (or change) the real signed-in account:
+  // renaming the guardian or changing the PIN in the demo would otherwise
+  // overwrite the real login saved on this phone.
+  if (isDemoActive()) return null;
   try {
     const raw = await AsyncStorage.getItem(LAST_REMEMBERED_USER_KEY);
     if (!raw) return null;
@@ -2681,6 +2845,7 @@ export async function loadRememberedUser(): Promise<RememberedUser | null> {
 }
 
 export async function saveRememberedUser(user: RememberedUser): Promise<void> {
+  if (isDemoActive()) return;
   try {
     await AsyncStorage.setItem(LAST_REMEMBERED_USER_KEY, JSON.stringify(user));
   } catch {
@@ -2689,6 +2854,7 @@ export async function saveRememberedUser(user: RememberedUser): Promise<void> {
 }
 
 export async function clearRememberedUser(): Promise<void> {
+  if (isDemoActive()) return;
   try {
     await AsyncStorage.removeItem(LAST_REMEMBERED_USER_KEY);
   } catch {
@@ -3003,6 +3169,55 @@ export async function uploadHomeworkProof(
     }
   }
   return localUri;
+}
+
+/**
+ * Real game play (Android usage tracking) spends the child's earned game time.
+ * Minutes played since the last settle are taken off the saved bank, so the
+ * "YOU CAN PLAY TODAY" countdown actually goes down while they play.
+ */
+export async function settleRealPlayAgainstBank(usedTodayMins: number, sessionActive = false): Promise<void> {
+  if (isDemoActive() || IS_DEMO_MODE || !(usedTodayMins >= 0)) return;
+  const key = scopedKey('mainquest_play_settled_v1');
+  try {
+    const today = localDayISO();
+    const raw = await AsyncStorage.getItem(key);
+    const prev = raw ? (JSON.parse(raw) as { day: string; mins: number }) : null;
+    const settled = prev && prev.day === today ? prev.mins : 0;
+    const delta = Math.floor(usedTodayMins) - settled;
+    if (delta <= 0) return;
+    await AsyncStorage.setItem(key, JSON.stringify({ day: today, mins: Math.floor(usedTodayMins) }));
+    // An in-app "Use game time" session already deducts its own minutes when it ends;
+    // mark these minutes as settled without taking them off the bank a second time.
+    if (sessionActive) return;
+    const data = await loadAppData();
+    const bank = data.profile.unlocked_playtime_mins ?? 0;
+    if (bank <= 0) return;
+    await updateProfile({ unlocked_playtime_mins: Math.max(0, bank - delta) });
+  } catch (err) {
+    logSupabaseError('play:settle', err);
+  }
+}
+
+/**
+ * Upload every proof photo of a quest. Several photos are stored in the single
+ * `proof_image_url` column joined by newlines (see `splitProofUrls`), so the
+ * guardian can open all of them without a schema change.
+ */
+export async function uploadHomeworkProofs(
+  photos: { uri: string; base64?: string }[],
+  questId: string,
+): Promise<string> {
+  const urls: string[] = [];
+  for (const ph of photos) {
+    urls.push(await uploadHomeworkProof(ph.uri, questId, ph.base64));
+  }
+  const joined = urls.join('\n');
+  if (urls.length > 1 && supabase && !IS_DEMO_MODE && isUuid(questId) && urls.every((u) => /^https?:/i.test(u))) {
+    const { error } = await supabase.from('quests').update({ proof_image_url: joined }).eq('id', questId);
+    if (error) logSupabaseError('quest:proof_urls', error);
+  }
+  return joined;
 }
 
 /** Reset all local state back to demo defaults (useful for testing). */

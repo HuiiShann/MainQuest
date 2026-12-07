@@ -63,7 +63,7 @@ export function QuickReauthScreen({
           </PixelSlot>
 
           <Text style={[hudTitleText, { textAlign: 'center', marginBottom: theme.spacing.sm }]}>
-            IS THIS YOUR ACCOUNT? CONTINUE AS {(rememberedUser.childNickname || rememberedUser.name).toUpperCase()}?
+            IS THIS YOUR ACCOUNT? CONTINUE AS {rememberedUser.childNickname || rememberedUser.name}?
           </Text>
 
           <PixelButton
@@ -73,7 +73,7 @@ export function QuickReauthScreen({
             color={accent}
           />
           <PixelButton
-            icon="question_mark"
+            icon="cross"
             label="Not me / change account"
             onPress={onSwitchAccount}
             color={theme.slotSurface}

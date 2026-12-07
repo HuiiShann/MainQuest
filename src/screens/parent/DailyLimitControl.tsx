@@ -3,23 +3,25 @@ import { Text, View } from 'react-native';
 import { HudButton } from '../../components/hud';
 import { PixelSlot, usePixelStyles } from '../../components/PixelCard';
 import { useAppTheme } from '../../theme/ThemeContext';
-import { updateChildDailyLimit, updateProfile } from '../../services/storageService';
+import { LimitSyncResult, updateChildDailyLimit, updateProfile } from '../../services/storageService';
 
 export const DAILY_LIMIT = { min: 15, max: 240, step: 15 } as const;
 
 interface Props {
   dailyLimitMins: number;
   childId?: string | null;
+  /** Child's Gmail — locates their cloud profile so the new cap reaches their phone. */
+  childEmail?: string;
   childNickname?: string;
   /** Called after the new limit is saved, so the app can use it right away. */
-  onChange?: (mins: number) => void;
+  onChange?: (mins: number, sync?: LimitSyncResult) => void;
 }
 
 /**
  * Parent setting: maximum game minutes the child may play per day.
  * Adjusts locally with − / + and persists only when the parent taps Save.
  */
-export function DailyLimitControl({ dailyLimitMins, childId, childNickname, onChange }: Props) {
+export function DailyLimitControl({ dailyLimitMins, childId, childEmail, childNickname, onChange }: Props) {
   const theme = useAppTheme();
   const { hudLabelText, hudValueText, captionText } = usePixelStyles();
   const [draftMins, setDraftMins] = useState(dailyLimitMins);
@@ -40,12 +42,13 @@ export function DailyLimitControl({ dailyLimitMins, childId, childNickname, onCh
     if (saving || draftMins === dailyLimitMins) return;
     setSaving(true);
     try {
+      let sync: LimitSyncResult = 'synced';
       if (childId) {
-        await updateChildDailyLimit(childId, draftMins);
+        sync = await updateChildDailyLimit(childId, draftMins, childEmail);
       } else {
         await updateProfile({ daily_game_limit_mins: draftMins });
       }
-      onChange?.(draftMins);
+      onChange?.(draftMins, sync);
     } finally {
       setSaving(false);
     }
@@ -56,7 +59,7 @@ export function DailyLimitControl({ dailyLimitMins, childId, childNickname, onCh
   return (
     <PixelSlot>
       <Text style={hudLabelText}>
-        {childNickname ? `MAX DAILY GAME TIME · ${childNickname.toUpperCase()}` : 'MAX DAILY GAME TIME'}
+        {childNickname ? `MAX DAILY GAME TIME · ${childNickname}` : 'MAX DAILY GAME TIME'}
       </Text>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 6 }}>
         <View style={{ width: 56 }}>
