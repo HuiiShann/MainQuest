@@ -67,7 +67,7 @@ export function buildDemoQuests(): Quest[] {
       status: 'pending',
       proof_image_url: null,
       ai_feedback: null,
-      due_date: daysOffsetDate(1),
+      due_date: daysOffsetDate(0),
       created_at: daysAgoIso(0),
       subtasks: [
         { id: 'st-1', title: 'Complete Q1–Q5 on page 42', completed: true },
@@ -84,7 +84,7 @@ export function buildDemoQuests(): Quest[] {
       status: 'pending',
       proof_image_url: null,
       ai_feedback: null,
-      due_date: daysOffsetDate(2),
+      due_date: daysOffsetDate(0),
       created_at: daysAgoIso(0),
     },
     {
@@ -97,7 +97,7 @@ export function buildDemoQuests(): Quest[] {
       status: 'pending',
       proof_image_url: null,
       ai_feedback: null,
-      due_date: daysOffsetDate(1),
+      due_date: daysOffsetDate(0),
       created_at: daysAgoIso(0),
     },
     // 3 Overdue quests
@@ -111,7 +111,7 @@ export function buildDemoQuests(): Quest[] {
       status: 'pending',
       proof_image_url: null,
       ai_feedback: null,
-      due_date: daysOffsetDate(-2),
+      due_date: daysOffsetDate(-3),
       created_at: daysAgoIso(3),
     },
     {
@@ -124,7 +124,7 @@ export function buildDemoQuests(): Quest[] {
       status: 'pending',
       proof_image_url: null,
       ai_feedback: null,
-      due_date: daysOffsetDate(-3),
+      due_date: daysOffsetDate(-4),
       created_at: daysAgoIso(4),
     },
     {
@@ -137,7 +137,7 @@ export function buildDemoQuests(): Quest[] {
       status: 'pending',
       proof_image_url: null,
       ai_feedback: null,
-      due_date: daysOffsetDate(-1),
+      due_date: daysOffsetDate(-2),
       created_at: daysAgoIso(2),
     },
     // 4 Verified / Completed quests (with proof + AI feedback)
@@ -516,7 +516,7 @@ export function buildDemoExtraChildRecords() {
             status: 'pending' as const,
             proof_image_url: null,
             ai_feedback: null,
-            due_date: daysOffsetDate(1),
+            due_date: daysOffsetDate(0),
             created_at: daysAgoIso(0),
           },
           {
@@ -633,7 +633,7 @@ export function buildDemoExtraChildRecords() {
             status: 'pending' as const,
             proof_image_url: null,
             ai_feedback: null,
-            due_date: daysOffsetDate(1),
+            due_date: daysOffsetDate(0),
             created_at: daysAgoIso(0),
           },
           {
