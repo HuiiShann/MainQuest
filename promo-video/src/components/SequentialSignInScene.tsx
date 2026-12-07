@@ -17,6 +17,7 @@ interface SequentialSignInSceneProps {
   accentColor: string;
   highlights?: string[];
   floatingBadges?: FloatingCalloutSpec[];
+  playbackRate?: number;
 }
 
 export const SequentialSignInScene: React.FC<SequentialSignInSceneProps> = ({
@@ -30,6 +31,7 @@ export const SequentialSignInScene: React.FC<SequentialSignInSceneProps> = ({
   accentColor,
   highlights = [],
   floatingBadges = [],
+  playbackRate = 2.0,
 }) => {
   const frame = useCurrentFrame();
   const { fps, durationInFrames } = useVideoConfig();
@@ -52,10 +54,22 @@ export const SequentialSignInScene: React.FC<SequentialSignInSceneProps> = ({
   const activeGlow = inParentPhase ? 'rgba(167, 139, 250, 0.34)' : 'rgba(56, 189, 248, 0.34)';
   const ringRotate = frame * 0.45;
 
-  const childBadges = floatingBadges.filter((b) => (b.delaySec ?? 0) < splitFrame / fps);
+  // Clamp badges strictly on the inner text-facing side so they never clip outer frame edges
+  const childBadges = floatingBadges
+    .filter((b) => (b.delaySec ?? 0) < splitFrame / fps)
+    .map((b) => ({
+      ...b,
+      x: Math.max(-130, Math.min(205, b.x)),
+      y: Math.max(-330, Math.min(310, b.y)),
+    }));
   const parentBadges = floatingBadges
     .filter((b) => (b.delaySec ?? 0) >= splitFrame / fps)
-    .map((b) => ({ ...b, delaySec: Math.max(0.2, (b.delaySec ?? 0) - splitFrame / fps) }));
+    .map((b) => ({
+      ...b,
+      x: Math.max(-205, Math.min(130, b.x)),
+      y: Math.max(-330, Math.min(310, b.y)),
+      delaySec: Math.max(0.2, (b.delaySec ?? 0) - splitFrame / fps),
+    }));
 
   return (
     <AbsoluteFill>
@@ -74,18 +88,18 @@ export const SequentialSignInScene: React.FC<SequentialSignInSceneProps> = ({
         <AbsoluteFill
           style={{
             opacity: phase1Opacity,
-            padding: '0 108px',
+            padding: '0 84px',
             flexDirection: 'row',
             alignItems: 'center',
             justifyContent: 'space-between',
             zIndex: 4,
           }}
         >
-          {/* Phase 1: Child Sign-In (Phone Left, Copy Right) */}
+          {/* Phase 1: Child Sign-In (Large 456px Phone Left, Copy Right) */}
           <div
             style={{
-              flex: '0 0 560px',
-              height: 980,
+              flex: '0 0 540px',
+              height: 1020,
               display: 'flex',
               justifyContent: 'center',
               alignItems: 'center',
@@ -94,7 +108,7 @@ export const SequentialSignInScene: React.FC<SequentialSignInSceneProps> = ({
             }}
           >
             <CinematicCameraStage preset={cameraMotion} whipDirection="left">
-              <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
+              <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
                 <div
                   style={{
                     position: 'absolute',
@@ -114,7 +128,7 @@ export const SequentialSignInScene: React.FC<SequentialSignInSceneProps> = ({
                     color: '#38BDF8',
                     padding: '6px 16px',
                     borderRadius: 999,
-                    backgroundColor: 'rgba(15, 23, 42, 0.82)',
+                    backgroundColor: 'rgba(15, 23, 42, 0.86)',
                     border: '1.5px solid rgba(56, 189, 248, 0.65)',
                     zIndex: 6,
                   }}
@@ -123,11 +137,10 @@ export const SequentialSignInScene: React.FC<SequentialSignInSceneProps> = ({
                 </div>
                 <DeviceFrame
                   src={childClipSrc}
-                  width={404}
-                  playbackRate={1.9}
+                  width={468}
+                  playbackRate={playbackRate}
                   glowColor={activeGlow}
                 />
-                <FloatingPopoutBadges badges={childBadges} />
               </div>
             </CinematicCameraStage>
           </div>
@@ -188,6 +201,7 @@ export const SequentialSignInScene: React.FC<SequentialSignInSceneProps> = ({
                 ))}
               </div>
             ) : null}
+            <FloatingPopoutBadges badges={childBadges} inline />
           </div>
         </AbsoluteFill>
       ) : (
@@ -195,7 +209,7 @@ export const SequentialSignInScene: React.FC<SequentialSignInSceneProps> = ({
           <AbsoluteFill
             style={{
               opacity: phase2Enter,
-              padding: '0 108px',
+              padding: '0 84px',
               flexDirection: 'row',
               alignItems: 'center',
               justifyContent: 'space-between',
@@ -259,12 +273,13 @@ export const SequentialSignInScene: React.FC<SequentialSignInSceneProps> = ({
                   ))}
                 </div>
               ) : null}
+              <FloatingPopoutBadges badges={parentBadges} inline />
             </div>
 
             <div
               style={{
-                flex: '0 0 560px',
-                height: 980,
+                flex: '0 0 540px',
+                height: 1020,
                 display: 'flex',
                 justifyContent: 'center',
                 alignItems: 'center',
@@ -273,7 +288,7 @@ export const SequentialSignInScene: React.FC<SequentialSignInSceneProps> = ({
               }}
             >
               <CinematicCameraStage preset="zoom-pop-out" whipDirection="right">
-                <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
+                <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
                   <div
                     style={{
                       position: 'absolute',
@@ -293,7 +308,7 @@ export const SequentialSignInScene: React.FC<SequentialSignInSceneProps> = ({
                       color: '#A78BFA',
                       padding: '6px 16px',
                       borderRadius: 999,
-                      backgroundColor: 'rgba(15, 23, 42, 0.82)',
+                      backgroundColor: 'rgba(15, 23, 42, 0.86)',
                       border: '1.5px solid rgba(167, 139, 250, 0.65)',
                       zIndex: 6,
                     }}
@@ -302,11 +317,10 @@ export const SequentialSignInScene: React.FC<SequentialSignInSceneProps> = ({
                   </div>
                   <DeviceFrame
                     src={parentClipSrc}
-                    width={404}
-                    playbackRate={1.9}
+                    width={468}
+                    playbackRate={playbackRate}
                     glowColor={activeGlow}
                   />
-                  <FloatingPopoutBadges badges={parentBadges} />
                 </div>
               </CinematicCameraStage>
             </div>

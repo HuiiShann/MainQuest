@@ -36,12 +36,14 @@ export const MonitorPipScene: React.FC<MonitorPipSceneProps> = ({
   const frame = useCurrentFrame();
   const { fps, durationInFrames } = useVideoConfig();
 
-  // Timeline:
-  // 0.0s - 3.5s: Guardian Game Lock Save OK (main phone right)
-  // 3.5s - 11.4s: Child PiP pops in lower-left -> taps "Tap to sync" -> holds while Guardian finishes 7d/30d Summary & Daily Log!
-  // 11.4s - 15.2s: Child PiP scales UP dynamically to full hero size -> taps "Use game time" -> GAME TIME ACTIVE!
-  const pipStart = Math.round(3.5 * fps);
-  const expandStart = Math.round(11.4 * fps);
+  // Proportional timeline so both 12.6s and longer durations hit all 3 beats crisply:
+  // 0% - 23%: Guardian Game Lock Save OK (large 456px phone right)
+  // 23% - 75%: Child PiP pops in lower-left -> taps "Tap to sync" -> holds while Guardian finishes 7d/30d Daily Log
+  // 75% - 100%: Child PiP scales UP dynamically to full 456px hero size -> taps "Use game time" -> GAME TIME ACTIVE!
+  const pipStart = Math.round(durationInFrames * 0.23);
+  const expandStart = Math.round(durationInFrames * 0.75);
+  const syncActiveStart = Math.round(durationInFrames * 0.34);
+  const syncActiveEnd = Math.round(durationInFrames * 0.56);
 
   const pipIn = spring({
     frame: Math.max(0, frame - pipStart),
@@ -57,9 +59,16 @@ export const MonitorPipScene: React.FC<MonitorPipSceneProps> = ({
   const inPipPhase = frame >= pipStart && frame < expandStart;
   const inHeroChildPhase = frame >= expandStart;
 
-  const syncActive = frame >= Math.round(5.0 * fps) && frame <= Math.round(8.2 * fps);
-  const syncDoneHold = frame > Math.round(8.2 * fps) && frame < expandStart;
+  const syncActive = frame >= syncActiveStart && frame <= syncActiveEnd;
+  const syncDoneHold = frame > syncActiveEnd && frame < expandStart;
   const syncPulse = 0.68 + Math.sin(frame / 4) * 0.32;
+
+  // Clamp Guardian badges strictly to the inner left side so zero outer right-edge clipping occurs
+  const safeGuardianBadges = floatingBadges.map((b) => ({
+    ...b,
+    x: Math.max(-210, Math.min(120, b.x)),
+    y: Math.max(-320, Math.min(300, b.y)),
+  }));
 
   // Guardian phone glides/fades cleanly out when Child PiP expands to Hero size!
   const guardianOpacity = interpolate(expandSpring, [0, 0.75], [1, 0], {
@@ -89,7 +98,7 @@ export const MonitorPipScene: React.FC<MonitorPipSceneProps> = ({
 
       <AbsoluteFill
         style={{
-          padding: '0 100px',
+          padding: '0 84px',
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'space-between',
@@ -160,6 +169,27 @@ export const MonitorPipScene: React.FC<MonitorPipSceneProps> = ({
             </div>
           ) : null}
 
+          {!inPipPhase ? (
+            <FloatingPopoutBadges
+              inline
+              badges={
+                inHeroChildPhase
+                  ? [
+                      {
+                        icon: 'controller',
+                        label: 'Game Time Active!',
+                        sublabel: 'Earned Playtime ON',
+                        accentColor: '#FBBF24',
+                        x: 0,
+                        y: 0,
+                        delaySec: 0.4,
+                      },
+                    ]
+                  : floatingBadges
+              }
+            />
+          ) : null}
+
           {inPipPhase ? (
             <div
               style={{
@@ -192,9 +222,9 @@ export const MonitorPipScene: React.FC<MonitorPipSceneProps> = ({
                 <Sequence from={pipStart} durationInFrames={expandStart - pipStart} layout="none">
                   <DeviceFrame
                     src={childPipClipSrc}
-                    width={220}
-                    rotateY={8}
-                    playbackRate={0.66}
+                    width={245}
+                    rotateY={4}
+                    playbackRate={0.78}
                     glowColor="rgba(56, 189, 248, 0.38)"
                   />
                 </Sequence>
@@ -245,8 +275,8 @@ export const MonitorPipScene: React.FC<MonitorPipSceneProps> = ({
           ) : null}
         </div>
 
-        {/* Right Hero Stage: Guardian Phone (0-11.4s) -> Child PiP Dynamically Scales Up to Hero (11.4-15.2s)! */}
-        <div style={{ flex: '0 0 540px', height: 980, position: 'relative', zIndex: 5 }}>
+        {/* Right Hero Stage: Guardian Phone (456px) -> Child PiP Dynamically Scales Up to Hero (456px)! */}
+        <div style={{ flex: '0 0 540px', height: 1020, position: 'relative', zIndex: 5 }}>
           {/* Guardian Phone Layer */}
           {guardianOpacity > 0.01 ? (
             <div
@@ -264,7 +294,7 @@ export const MonitorPipScene: React.FC<MonitorPipSceneProps> = ({
                     display: 'flex',
                     flexDirection: 'column',
                     alignItems: 'center',
-                    gap: 12,
+                    gap: 10,
                   }}
                 >
                   <div
@@ -276,19 +306,18 @@ export const MonitorPipScene: React.FC<MonitorPipSceneProps> = ({
                       color: '#FB7185',
                       padding: '5px 14px',
                       borderRadius: 999,
-                      backgroundColor: 'rgba(251, 113, 133, 0.16)',
-                      border: '1px solid rgba(251, 113, 133, 0.5)',
+                      backgroundColor: 'rgba(15, 23, 42, 0.86)',
+                      border: '1.5px solid rgba(251, 113, 133, 0.58)',
                     }}
                   >
                     GUARDIAN COMMAND CENTER
                   </div>
                   <DeviceFrame
                     src={parentClipSrc}
-                    width={398}
-                    playbackRate={1.26}
+                    width={468}
+                    playbackRate={1.5}
                     glowColor={glowColor}
                   />
-                  <FloatingPopoutBadges badges={floatingBadges} />
                 </div>
               </CinematicCameraStage>
             </div>
@@ -314,7 +343,7 @@ export const MonitorPipScene: React.FC<MonitorPipSceneProps> = ({
                     display: 'flex',
                     flexDirection: 'column',
                     alignItems: 'center',
-                    gap: 12,
+                    gap: 10,
                   }}
                 >
                   <div
@@ -326,7 +355,7 @@ export const MonitorPipScene: React.FC<MonitorPipSceneProps> = ({
                       color: '#FBBF24',
                       padding: '5px 15px',
                       borderRadius: 999,
-                      backgroundColor: 'rgba(251, 191, 36, 0.18)',
+                      backgroundColor: 'rgba(15, 23, 42, 0.86)',
                       border: '1.5px solid rgba(251, 191, 36, 0.65)',
                     }}
                   >
@@ -334,23 +363,10 @@ export const MonitorPipScene: React.FC<MonitorPipSceneProps> = ({
                   </div>
                   <DeviceFrame
                     src={childPipClipSrc}
-                    width={404}
+                    width={468}
                     startFrom={Math.round(5.0 * fps)}
-                    playbackRate={1.15}
+                    playbackRate={1.25}
                     glowColor="rgba(251, 191, 36, 0.40)"
-                  />
-                  <FloatingPopoutBadges
-                    badges={[
-                      {
-                        icon: 'controller',
-                        label: 'Game Time Active!',
-                        sublabel: 'Earned Playtime ON',
-                        accentColor: '#FBBF24',
-                        x: -220,
-                        y: 190,
-                        delaySec: 0.7,
-                      },
-                    ]}
                   />
                 </div>
               </div>

@@ -292,13 +292,13 @@ export const DualLogoLockup: React.FC<DualLogoLockupProps> = ({
   const leftSlide = interpolate(portalEnter, [0, 1], [-64, 0]);
   const rightSlide = interpolate(portalEnter, [0, 1], [64, 0]);
 
-  // Subtle Apple Keynote push-in; grander & slightly zoomed-in on ending
+  // Subtle Apple Keynote push-in capped safely inside 1920x1080 frame (zero edge clipping)
   const cameraScale = isOutro
-    ? interpolate(frame, [0, durationInFrames], [1.03, 1.09], {
+    ? interpolate(frame, [0, durationInFrames], [1.0, 1.045], {
         extrapolateLeft: 'clamp',
         extrapolateRight: 'clamp',
       })
-    : interpolate(frame, [0, durationInFrames], [0.99, 1.045], {
+    : interpolate(frame, [0, durationInFrames], [0.99, 1.035], {
         extrapolateLeft: 'clamp',
         extrapolateRight: 'clamp',
       });

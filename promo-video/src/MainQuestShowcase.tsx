@@ -2,7 +2,6 @@ import React from 'react';
 import { AbsoluteFill, Audio, interpolate, staticFile } from 'remotion';
 import { springTiming, TransitionSeries } from '@remotion/transitions';
 import { fade } from '@remotion/transitions/fade';
-import { slide } from '@remotion/transitions/slide';
 import {
   framesForSec,
   STATIC_STORYBOARD_SCENES,
@@ -35,9 +34,10 @@ export const MainQuestShowcase: React.FC<ShowcaseProps> = ({
 }) => {
   return (
     <AbsoluteFill style={{ backgroundColor: '#090A0F' }}>
-      {/* Upbeat Apple Keynote BGM with smooth intro fade-in & ending fade-out */}
+      {/* Upbeat Electro Synth-Pop BGM with smooth intro fade-in & ending fade-out */}
       <Audio
         src={staticFile('bgm.mp3')}
+        loop
         volume={(f) =>
           interpolate(
             f,
@@ -61,13 +61,12 @@ export const MainQuestShowcase: React.FC<ShowcaseProps> = ({
                 subline={scene.subline}
                 backgroundWord={scene.backgroundWord}
                 variant={scene.layout}
-                logoMode={logoMode}
+                logoMode={scene.layout === 'intro' ? 'static' : logoMode}
               />
             );
           } else if (scene.layout === 'welcome-pairing') {
             content = (
               <WelcomePairingScene
-                launchClipSrc={scene.launchClipSrc ?? 'assets/clips/01a-app-launch-login.mp4'}
                 parentPairClipSrc={scene.leftClipSrc ?? 'assets/clips/01b-pair-parent.mp4'}
                 childPairClipSrc={scene.rightClipSrc ?? 'assets/clips/01c-pair-child.mp4'}
                 pairedChildrenClipSrc={
@@ -78,6 +77,7 @@ export const MainQuestShowcase: React.FC<ShowcaseProps> = ({
                 eyebrow={scene.eyebrow}
                 headline={scene.headline}
                 subline={scene.subline}
+                playbackRate={scene.playbackRate}
                 floatingBadges={scene.floatingBadges}
               />
             );
@@ -164,28 +164,24 @@ export const MainQuestShowcase: React.FC<ShowcaseProps> = ({
                 floatingBadges={scene.floatingBadges}
                 sideMaterials={scene.sideMaterials}
                 notificationBanner={scene.notificationBanner}
+                captions={scene.captions}
               />
             );
           }
 
-          // Momentum whip-slides paired with CinematicCameraStage's complementary tilt-out / tilt-in
-          const transitionPresentation =
-            index === 0 || index === scenes.length - 2
-              ? fade()
-              : index % 2 === 0
-                ? slide({ direction: 'from-right' })
-                : slide({ direction: 'from-left' });
+          // Soft cross-dissolve between every scene (no hard whip-slide)
+          const transitionPresentation = fade();
 
           return (
             <React.Fragment key={scene.id}>
               <TransitionSeries.Sequence durationInFrames={durationInFrames}>
                 {content}
               </TransitionSeries.Sequence>
-              {index < scenes.length - 1 ? (
+              {TRANSITION_FRAMES > 0 && index < scenes.length - 1 ? (
                 <TransitionSeries.Transition
                   presentation={transitionPresentation}
                   timing={springTiming({
-                    config: { damping: 18, stiffness: 180, mass: 0.7 },
+                    config: { damping: 200 },
                     durationInFrames: TRANSITION_FRAMES,
                   })}
                 />
