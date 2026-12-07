@@ -123,7 +123,7 @@ function buildQuests(): Quest[] {
     ai_feedback:
       'The photo is blurry and the last rows are cut off. Please retake it in good light with the whole page in view.',
     due_date: isoDay(daysAgo(0)),
-    created_at: daysAgo(1, 15).toISOString(),
+    created_at: daysAgo(0, 7).toISOString(),
   });
 
   return quests;
