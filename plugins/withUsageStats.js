@@ -38,6 +38,8 @@ function addUsageStatsPermissions(androidManifest) {
     { $: { 'android:name': 'android.permission.SYSTEM_ALERT_WINDOW' } },
     { $: { 'android:name': 'android.permission.ACCESS_NOTIFICATION_POLICY' } },
     { $: { 'android:name': 'android.permission.POST_NOTIFICATIONS' } },
+    // Focus Shield phase-end alarms fire on time instead of being batched by Doze.
+    { $: { 'android:name': 'android.permission.SCHEDULE_EXACT_ALARM' } },
     { $: { 'android:name': 'android.permission.FOREGROUND_SERVICE' } },
     { $: { 'android:name': 'android.permission.FOREGROUND_SERVICE_SPECIAL_USE' } },
   ];

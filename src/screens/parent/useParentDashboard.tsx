@@ -58,6 +58,7 @@ export function useParentDashboard({
   activeSection = 'dashboard',
   onLogOut,
   onParentPinChange,
+  currentParentPin,
   selectedChildId = null,
   isChildPaired = false,
 }: {
@@ -66,6 +67,8 @@ export function useParentDashboard({
   activeSection?: ParentSection;
   onLogOut?: () => void;
   onParentPinChange?: (pin: string) => void;
+  /** The PIN that unlocks Guardian mode right now (what the PIN gate checks). */
+  currentParentPin?: string;
   /** Active child in the header switcher; null = no child selected yet. */
   selectedChildId?: string | null;
   /** False until the parent pairs their first child (gates empty states). */
@@ -467,7 +470,11 @@ export function useParentDashboard({
 
   const saveParentPin = async (): Promise<boolean> => {
     const data = await loadAppData();
-    if (currentPinInput.trim() !== data.profile.parent_pin) {
+    // Check against the PIN that actually unlocks Guardian mode; the local
+    // profile copy can be stale or empty (other device, other account).
+    const entered = currentPinInput.trim();
+    const validPins = [currentParentPin, data.profile.parent_pin].filter((p): p is string => Boolean(p));
+    if (!validPins.includes(entered)) {
       notice('WRONG CURRENT PIN', 'Current PIN is incorrect. Please try again.', 'error');
       return false;
     }

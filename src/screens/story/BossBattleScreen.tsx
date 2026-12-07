@@ -19,7 +19,7 @@ import { BattleSprite, OUTFIT_BATTLE_SCENES, hasOutfitBattle } from '../../compo
 import { AvatarVariant, genderToSpriteVariant, WalkableSpriteAvatar } from '../../components/story/WalkableSpriteAvatar';
 import type { AvatarConfig } from '../../constants/avatarSkins';
 import { StoryChapter, StoryQuizQuestion, BOSS_REWARD_COINS, BOSS_REWARD_MINS } from '../../types/story';
-import { markBossDefeated, shuffleQuiz } from '../../services/storyService';
+import { loadStoryData, markBossDefeated, shuffleQuiz } from '../../services/storyService';
 import { awardCoinsAndMinutes } from '../../services/storageService';
 
 const MAX_USER_HEARTS = 5;
@@ -168,13 +168,23 @@ export function BossBattleScreen({
   const grantReward = useCallback(async () => {
     if (rewardedRef.current) return;
     rewardedRef.current = true;
+    // Rewards are paid once per boss: replays are practice, so a child can't
+    // farm coins and game time by beating the same boss again.
+    const story = await loadStoryData();
+    const alreadyCleared = story.maps
+      .find((m) => m.id === mapId)
+      ?.chapters.find((c) => c.id === chapter.id)?.bossDefeated;
+    if (alreadyCleared) {
+      setEarned({ coins: 0, mins: 0 });
+      return;
+    }
     await markBossDefeated(mapId, chapter.id);
     await awardCoinsAndMinutes(BOSS_REWARD_COINS, BOSS_REWARD_MINS);
     setEarned({ coins: BOSS_REWARD_COINS, mins: BOSS_REWARD_MINS });
   }, [mapId, chapter.id]);
 
   React.useEffect(() => {
-    if (rt.phase === 'won') void grantReward();
+    if (rt.phase === 'won') void Promise.resolve().then(grantReward);
   }, [rt.phase, grantReward]);
 
   const replay = () => {
@@ -188,6 +198,7 @@ export function BossBattleScreen({
   };
 
   const battleOver = rt.phase !== 'fighting';
+  const replayWin = earned !== null && earned.coins === 0 && earned.mins === 0;
   const wizardHpRatio = rt.wizardHp / Math.max(1, rt.wizardMaxHp);
   const totalQuestions = rt.questions.length;
   const answeredCount =
@@ -435,12 +446,20 @@ export function BossBattleScreen({
       <Modal visible={rt.phase === 'won' && !showRecap} transparent animationType="fade">
         <View style={{ flex: 1, backgroundColor: 'rgba(20,10,4,0.92)', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
           <View style={{ width: '100%', maxWidth: 340, backgroundColor: C.parchment, borderWidth: 4, borderColor: C.umberOutline, padding: 20, alignItems: 'center' }}>
-            <Text style={{ fontFamily: fonts.px, fontSize: 22, fontWeight: '700', color: C.signText, marginBottom: 10 }}>Earned!</Text>
+            <Text style={{ fontFamily: fonts.px, fontSize: 22, fontWeight: '700', color: C.signText, marginBottom: 10 }}>
+              {replayWin ? 'Cleared again!' : 'Earned!'}
+            </Text>
             <Image
               source={outfitScenes?.win ?? MALE_WINS_IMG}
               resizeMode="contain"
               style={{ width: 220, height: 155, marginBottom: 12 }}
             />
+            {replayWin ? (
+              <Text style={{ fontFamily: fonts.px, fontSize: 14, color: C.signText, textAlign: 'center', marginBottom: 16 }}>
+                Reward already claimed for this boss. Great practice!
+              </Text>
+            ) : (
+            <>
             <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
               <Text style={{ fontFamily: fonts.px, fontSize: 16, fontWeight: '700', color: C.signText }}>
                 +{earned?.coins ?? BOSS_REWARD_COINS}
@@ -456,6 +475,8 @@ export function BossBattleScreen({
               </Text>
               <Image source={CONTROLLER_IMG} resizeMode="contain" style={{ width: 18, height: 18, marginLeft: 6 }} />
             </View>
+            </>
+            )}
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', width: '100%' }}>
               <IconBtn imageSource={MAP_IMG} onPress={onQuit} />
               <IconBtn imageSource={WOOD_CLOSE_IMG} onPress={() => setShowRecap(true)} />

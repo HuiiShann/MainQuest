@@ -587,12 +587,17 @@ export function ChooseMapScreen({ onOpenMap }: { onOpenMap: (map: SubjectMap) =>
               value={typedNotes}
               onChangeText={setTypedNotes}
               multiline
+              // A pasted chapter can be thousands of lines: keep the box a fixed
+              // scrollable height so it never pushes the buttons off the sheet.
+              scrollEnabled
+              maxLength={120_000}
               placeholder="Paste textbook chapter content here..."
               placeholderTextColor={C.timberDeep}
               style={{
                 fontFamily: fonts.px,
                 fontSize: 13,
                 minHeight: 80,
+                maxHeight: 200,
                 textAlignVertical: 'top',
                 backgroundColor: '#FFF7E6',
                 borderWidth: 3,

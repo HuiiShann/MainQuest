@@ -233,6 +233,15 @@ export function ChildSwitcher({
  * over/under the limit, an average line, and tap-to-inspect. data length
  * follows the 7/30 toggle.
  */
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** "2026-11-28" -> "28 Nov" (falls back to the raw tail if not a date). */
+function shortDate(iso: string): string {
+  const m = /^\d{4}-(\d{2})-(\d{2})/.exec(iso);
+  if (!m) return iso.slice(-5);
+  return `${Number(m[2])} ${MONTHS[Number(m[1]) - 1] ?? ''}`.trim();
+}
+
 export function LimitChart({
   data,
   limit,
@@ -245,6 +254,7 @@ export function LimitChart({
   const t = useAppTheme();
   const type = makeType(t);
   const [sel, setSel] = useState<number | null>(null);
+  const [plotWidth, setPlotWidth] = useState(0);
   const PLOT = 140;
   const max = Math.max(limit * 1.5, ...data.map((d) => d.minutes), 1);
   const y = (m: number) => Math.round((m / max) * PLOT);
@@ -289,12 +299,29 @@ export function LimitChart({
           style={{ position: 'absolute', left: 0, right: 0, bottom: y(avg), borderTopWidth: 1, borderColor: t.textMuted, opacity: 0.7 }}
         />
       </View>
-      <View style={{ flexDirection: 'row', gap: 2, marginTop: 4 }}>
-        {data.map((d, i) => (
-          <Text key={d.date} numberOfLines={1} style={[type.muted, { flex: 1, fontSize: 10, textAlign: 'center' }]}>
-            {i % step === 0 ? d.date.slice(-5) : ''}
-          </Text>
-        ))}
+      {/* Date labels: a few wide labels centred under their bar (not one squeezed
+          label per bar, which truncated to "1…" on the 30-day view). */}
+      <View style={{ height: 16, marginTop: 4 }} onLayout={(e) => setPlotWidth(e.nativeEvent.layout.width)}>
+        {plotWidth > 0
+          ? data.map((d, i) => {
+              const isLast = i === data.length - 1;
+              if (i % step !== 0 && !isLast) return null;
+              // Skip a regular label that would collide with the last one.
+              if (!isLast && data.length - 1 - i < step / 2 && step > 1) return null;
+              const slot = plotWidth / data.length;
+              const LABEL_W = 44;
+              const left = Math.min(Math.max(slot * i + slot / 2 - LABEL_W / 2, 0), plotWidth - LABEL_W);
+              return (
+                <Text
+                  key={d.date}
+                  numberOfLines={1}
+                  style={[type.muted, { position: 'absolute', left, width: LABEL_W, fontSize: 10, textAlign: 'center' }]}
+                >
+                  {shortDate(d.date)}
+                </Text>
+              );
+            })
+          : null}
       </View>
       <View style={{ flexDirection: 'row', gap: 16, marginTop: 8, flexWrap: 'wrap' }}>
         <Text style={[type.muted, { color: t.warn }]}>- - Limit {limit}m</Text>
