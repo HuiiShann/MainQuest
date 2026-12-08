@@ -24,7 +24,7 @@ export function RewardsSection({ ctx }: { ctx: ParentDashboardCtx }) {
     <>
         <PixelCard
           icon="present"
-          title="REWARD REQUESTS FROM CHILD"
+          title="REWARD REQUEST"
           badge={`${pendingCount} PENDING`}
           badgeColor={pendingCount > 0 ? theme.gold : theme.textMuted}
         >
