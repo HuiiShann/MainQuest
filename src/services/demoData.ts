@@ -84,15 +84,15 @@ function buildQuests(): Quest[] {
   const quests: Quest[] = buildVerifiedHistory();
 
   const today = isoDay(new Date());
-  const tomorrow = isoDay(daysAgo(-1));
-  const yesterday = isoDay(daysAgo(1));
+  // "Today's work, today": every quest is due the day it was made (no future dates).
+  const twoDaysAgo = isoDay(daysAgo(2));
   const pending: (Partial<Quest> & Pick<Quest, "title" | "subject" | "xp_coins" | "reward_mins">)[] = [
     // Titles and rewards below come from the app's original sample quests / AI-forged quests.
     { title: 'Math exercises page 30 odd numbers', subject: 'Math', xp_coins: 10, reward_mins: 5, due_date: today },
-    { title: 'One More Magic', subject: 'Math', xp_coins: 10, reward_mins: 5, due_date: tomorrow },
-    { title: 'AI Quiz Prep — Conquer Quiz 1', subject: 'General', xp_coins: 15, reward_mins: 10, due_date: tomorrow },
+    { title: 'One More Magic', subject: 'Math', xp_coins: 10, reward_mins: 5, due_date: today },
+    { title: 'AI Quiz Prep — Conquer Quiz 1', subject: 'General', xp_coins: 15, reward_mins: 10, due_date: today },
     // Overdue catch-up quest (half coins, no game minutes) so the rule is visible.
-    { title: 'Counting Beyond the Wall', subject: 'Math', xp_coins: 12, reward_mins: 5, due_date: yesterday },
+    { title: 'Counting Beyond the Wall', subject: 'Math', xp_coins: 12, reward_mins: 5, due_date: twoDaysAgo },
   ];
   pending.forEach((p, i) => {
     quests.push({
@@ -123,7 +123,7 @@ function buildQuests(): Quest[] {
     ai_feedback:
       'The photo is blurry and the last rows are cut off. Please retake it in good light with the whole page in view.',
     due_date: isoDay(daysAgo(0)),
-    created_at: daysAgo(1, 15).toISOString(),
+    created_at: daysAgo(0, 7).toISOString(),
   });
 
   return quests;
@@ -275,7 +275,7 @@ export function buildDemoStoryData(): StoryData {
         ['Multiply top and bottom by the same number', 'Divide top and bottom by the same number', 'The value stays the same'],
         '1/2 = 2/4 = 4/8, because each time both numbers are multiplied by 2.',
         '1/2 = 2/4 = 4/8',
-        false,
+        true,
       ),
     ],
     quiz: [

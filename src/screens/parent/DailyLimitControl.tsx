@@ -59,7 +59,7 @@ export function DailyLimitControl({ dailyLimitMins, childId, childEmail, childNi
   return (
     <PixelSlot>
       <Text style={hudLabelText}>
-        {childNickname ? `MAX DAILY GAME TIME · ${childNickname.toUpperCase()}` : 'MAX DAILY GAME TIME'}
+        {childNickname ? `MAX DAILY GAME TIME · ${childNickname}` : 'MAX DAILY GAME TIME'}
       </Text>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 6 }}>
         <View style={{ width: 56 }}>

@@ -63,7 +63,7 @@ export function QuickReauthScreen({
           </PixelSlot>
 
           <Text style={[hudTitleText, { textAlign: 'center', marginBottom: theme.spacing.sm }]}>
-            IS THIS YOUR ACCOUNT? CONTINUE AS {(rememberedUser.childNickname || rememberedUser.name).toUpperCase()}?
+            IS THIS YOUR ACCOUNT? CONTINUE AS {rememberedUser.childNickname || rememberedUser.name}?
           </Text>
 
           <PixelButton

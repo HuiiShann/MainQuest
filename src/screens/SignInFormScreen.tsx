@@ -60,7 +60,6 @@ export function SignInFormScreen({
   const [name, setName] = useState(prefillName);
   const [age, setAge] = useState('');
   const [nickname, setNickname] = useState('');
-  const [numChildren, setNumChildren] = useState('1');
   const [gmail, setGmail] = useState(prefillEmail);
   const [phone, setPhone] = useState('');
   const [otpCode, setOtpCode] = useState('');
@@ -149,11 +148,7 @@ export function SignInFormScreen({
       };
     }
 
-    const parsedChildren = parseInt(numChildren, 10);
-    if (!numChildren.trim() || Number.isNaN(parsedChildren) || parsedChildren < 1) {
-      notify('INVALID COUNT', 'Enter number of children (at least 1).');
-      return null;
-    }
+    // Children are linked later by QR pairing, so no child count is asked here.
     // PIN is NOT set here anymore — the RolePinModal set_pin flow handles it
     // right after sign-in (App.tsx), so the form never collects it.
     return {
@@ -161,7 +156,6 @@ export function SignInFormScreen({
       email: trimmedEmail,
       role: 'parent',
       provider,
-      numChildren: parsedChildren,
       phoneNumber: trimmedPhone || undefined,
       parentPin: undefined,
       profileComplete: true,
@@ -192,7 +186,7 @@ export function SignInFormScreen({
       try {
         const sent = await sendGmailOtp(trimmedEmail);
         if (!sent.ok) {
-          notify('OTP SEND FAILED', sent.error);
+          notify('CODE NOT SENT', sent.error);
           return;
         }
         const existing = await findAccountByEmail(trimmedEmail, role);
@@ -220,9 +214,21 @@ export function SignInFormScreen({
     if (!payload) return;
     setBusy(true);
     try {
+      // Sign-up must not overwrite an account that already exists for this
+      // Gmail + role (it used to rename the guardian and keep their children).
+      const already = await findAccountByEmail(payload.email, role);
+      if (already) {
+        setGmail(payload.email);
+        setMode('existing');
+        notify(
+          'ACCOUNT ALREADY EXISTS',
+          `${payload.email} already has a ${isChild ? 'Hero' : 'Guardian'} account. Please sign in with it instead.`,
+        );
+        return;
+      }
       const sent = await sendGmailOtp(payload.email);
       if (!sent.ok) {
-        notify('OTP SEND FAILED', sent.error);
+        notify('CODE NOT SENT', sent.error);
         return;
       }
       setPendingPayload(payload);
@@ -239,7 +245,7 @@ export function SignInFormScreen({
     const cleanCode = otpCode.trim();
     const targetEmail = (pendingPayload?.email ?? gmail).trim().toLowerCase();
     if (!/^\d{6,8}$/.test(cleanCode)) {
-      notify('INVALID CODE', 'Enter the verification PIN sent to your Gmail.');
+      notify('INVALID CODE', 'Enter the 6-digit code sent to your Gmail.');
       return;
     }
     setBusy(true);
@@ -247,7 +253,7 @@ export function SignInFormScreen({
     try {
       const res = await verifyGmailOtp(targetEmail, cleanCode);
       if (!res.ok) {
-        notify('VERIFICATION FAILED', res.error);
+        notify('CODE EXPIRED OR WRONG', res.error);
         return;
       }
       if (returnMode === 'existing') {
@@ -316,8 +322,8 @@ export function SignInFormScreen({
             <PixelSlot>
               <Text style={hudLabelText}>
                 {isChild
-                  ? 'Sign in with Google or choose New / Existing Hero.'
-                  : 'Sign in with Google or choose New / Existing Guardian.'}
+                  ? 'New here? Sign up. Already have a Hero account? Sign in.'
+                  : 'New here? Sign up. Already have a Guardian account? Sign in.'}
               </Text>
             </PixelSlot>
 
@@ -328,14 +334,8 @@ export function SignInFormScreen({
             ) : null}
 
             <PixelButton
-              label={busy ? 'CONNECTING GOOGLE...' : 'SIGN IN WITH GOOGLE (GMAIL)'}
-              onPress={() => void handleGoogleSignIn()}
-              color={theme.diamond}
-              disabled={busy}
-            />
-            <PixelButton
               icon={isChild ? 'sword' : 'shield'}
-              label={isChild ? 'NEW HERO' : 'NEW GUARDIAN'}
+              label={isChild ? 'NEW HERO · SIGN UP' : 'NEW GUARDIAN · SIGN UP'}
               onPress={() => {
                 setStatusError('');
                 setMode('new');
@@ -344,13 +344,12 @@ export function SignInFormScreen({
             />
             <PixelButton
               icon="check"
-              label={isChild ? 'EXISTING HERO' : 'EXISTING GUARDIAN'}
+              label={isChild ? 'EXISTING HERO · SIGN IN' : 'EXISTING GUARDIAN · SIGN IN'}
               onPress={() => {
                 setStatusError('');
                 setMode('existing');
               }}
-              color={theme.slotSurface}
-              textStyle={{ color: theme.textPrimary }}
+              color={theme.diamond}
             />
             <PixelButton
               label="Back"
@@ -375,13 +374,13 @@ export function SignInFormScreen({
           <PixelCard
             icon="shield"
             title="GMAIL VERIFICATION"
-            badge="EMAIL PIN"
+            badge="EMAIL CODE"
             badgeColor={theme.diamond}
           >
             <PixelSlot>
               <Text style={hudLabelText}>CHECK YOUR GMAIL INBOX</Text>
               <Text style={[captionText, { color: theme.textSecondary, marginTop: 4 }]}>
-                We sent a verification PIN to {targetEmail}. Enter it below to continue.
+                We sent a verification code to {targetEmail}. Enter it below to continue.
               </Text>
             </PixelSlot>
 
@@ -391,7 +390,7 @@ export function SignInFormScreen({
               </Text>
             ) : null}
 
-            <Text style={[hudLabelText, { marginBottom: theme.spacing.xs }]}>VERIFICATION PIN</Text>
+            <Text style={[hudLabelText, { marginBottom: theme.spacing.xs }]}>VERIFICATION CODE</Text>
             {/* Tappable masked display: the TextInput itself is invisible and
                 zero-sized; tapping anywhere on the row focuses it, and each
                 digit lights one slot (1******* -> 12****** ... back to ********). */}
@@ -403,7 +402,7 @@ export function SignInFormScreen({
                   gap: 5,
                   marginBottom: theme.spacing.sm,
                 }}
-                accessibilityLabel="Verification PIN"
+                accessibilityLabel="Verification code"
               >
                 {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => {
                   const digit = otpCode[i];
@@ -446,7 +445,7 @@ export function SignInFormScreen({
               maxLength={8}
               caretHidden
               style={{ position: 'absolute', width: 1, height: 1, opacity: 0 }}
-              accessibilityLabel="Enter verification PIN"
+              accessibilityLabel="Enter verification code"
             />
 
             <PixelButton
@@ -487,26 +486,22 @@ export function SignInFormScreen({
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: theme.spacing.md, flexGrow: 1, justifyContent: 'center' }}>
         <PixelCard
           icon={isChild ? 'pixel_monster' : 'shield'}
-          title={isChild ? 'CHILD SIGN-IN' : 'GUARDIAN SIGN-IN'}
-          badge={
+          title={
             mode === 'existing'
-              ? 'EXISTING USER'
-              : mode === 'google_onboarding'
-                ? 'COMPLETE PROFILE'
-                : isChild
-                  ? 'NEW HERO'
-                  : 'NEW GUARDIAN'
+              ? isChild ? 'HERO SIGN-IN' : 'GUARDIAN SIGN-IN'
+              : isChild ? 'HERO SIGN-UP' : 'GUARDIAN SIGN-UP'
           }
+          badge={mode === 'existing' ? 'SIGN IN' : mode === 'google_onboarding' ? 'COMPLETE PROFILE' : 'SIGN UP'}
           badgeColor={mode === 'existing' ? theme.diamond : isChild ? theme.emerald : theme.enchanted}
         >
           <PixelSlot>
             <Text style={hudLabelText}>
               {mode === 'existing'
-                ? 'Verify your identity via Gmail OTP or Google Sign-In.'
+                ? 'Sign in with Google, or get a code sent to your Gmail.'
                 : mode === 'google_onboarding'
                   ? 'Google verified! Complete your profile details below.'
                   : isChild
-                      ? 'Enter your profile details. We will send a verification PIN to your Gmail.'
+                      ? 'Enter your profile details. We will send a verification code to your Gmail.'
                     : 'Enter your guardian details. We will verify your Gmail — you will set your Guardian PIN next.'}
             </Text>
           </PixelSlot>
@@ -514,13 +509,14 @@ export function SignInFormScreen({
           {mode === 'existing' ? (
             <>
               <PixelButton
+                icon="check"
                 label={busy ? 'CONNECTING GOOGLE...' : 'SIGN IN WITH GOOGLE (GMAIL)'}
                 onPress={() => void handleGoogleSignIn()}
                 color={theme.diamond}
                 disabled={busy}
               />
               <Text style={[hudLabelText, { textAlign: 'center', color: theme.textMuted, marginBottom: theme.spacing.sm }]}>
-                — OR VERIFY VIA GMAIL PIN —
+                — OR VERIFY WITH A GMAIL CODE —
               </Text>
             </>
           ) : null}
@@ -566,20 +562,7 @@ export function SignInFormScreen({
                     style={[bodyText, slotInputStyle(theme)]}
                   />
                 </View>
-              ) : (
-                <View>
-                  <Text style={[hudLabelText, { marginBottom: theme.spacing.xs }]}>NUMBER OF CHILDREN</Text>
-                  <TextInput
-                    value={numChildren}
-                    onChangeText={(v) => setNumChildren(v.replace(/\D/g, ''))}
-                    placeholder="e.g. 1"
-                    placeholderTextColor={theme.textMuted}
-                    keyboardType="number-pad"
-                    maxLength={2}
-                    style={[bodyText, slotInputStyle(theme)]}
-                  />
-                </View>
-              )}
+              ) : null}
             </>
           ) : null}
 
@@ -617,15 +600,15 @@ export function SignInFormScreen({
             icon={isChild ? 'sword' : 'shield'}
             label={
               busy
-                ? 'SENDING PIN...'
+                ? 'SENDING CODE...'
                 : mode === 'google_onboarding'
                   ? isChild
                     ? 'START QUEST'
                     : 'CONTINUE'
-                  : 'SEND GMAIL PIN'
+                  : 'SEND GMAIL CODE'
             }
             onPress={() => void handleSubmitForm()}
-            color={isChild ? theme.success : theme.enchanted}
+            color={mode === 'existing' ? theme.diamond : isChild ? theme.success : theme.enchanted}
             disabled={busy}
           />
           <PixelButton
@@ -635,7 +618,7 @@ export function SignInFormScreen({
               if (mode === 'google_onboarding') onBack();
               else setMode('choose');
             }}
-            color={theme.slotSurface}
+            color={theme.cardSurface}
             textStyle={{ color: theme.textSecondary }}
             style={{ marginBottom: 0 }}
           />

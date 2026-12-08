@@ -711,7 +711,13 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
     // Pull the latest cloud state (Child Mode may have run on another device).
     const data = await syncFromSupabase();
     setChildName(data.profile.child_name);
-    setParentPin(data.profile.parent_pin);
+    // Keep the PIN that just unlocked Guardian mode (the signed-in guardian's
+    // account). The synced profile's PIN can belong to an older login, and
+    // overwriting it made "Change PIN" reject the correct current PIN.
+    const remembered = await loadRememberedUser();
+    setParentPin(
+      remembered?.role === 'parent' && remembered.parentPin ? remembered.parentPin : data.profile.parent_pin,
+    );
     setDailyLimitMins(data.profile.daily_game_limit_mins);
   }, []);
 
@@ -983,6 +989,7 @@ function MainQuestApp({ onThemeChange, activeThemeId }: { onThemeChange: (id: st
             onParentPinChange={(pin) => void persistChangedParentPin(pin)}
             currentParentPin={parentPin}
             selectedChildId={selectedChildId}
+            onSelectChild={setSelectedChildId}
             onPairedChildrenChange={handlePairedChildrenChange}
             onNavigate={(tab) => setParentTab(tab as ParentTab)}
           />

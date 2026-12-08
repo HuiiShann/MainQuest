@@ -14,8 +14,10 @@ import {
   getChildData,
   getOrCreateAccountId,
   fetchGameUsageFromCloud,
+  fetchTopGamesForRange,
   getPairedChildrenForParent,
   loadAppData,
+  loadRememberedUser,
   profileIdForEmail,
   resolvePrimaryChildId,
   reviewRewardRequestForChild,
@@ -42,6 +44,23 @@ export const slotInputStyle = (theme: AppTheme) => ({
   padding: 10,
   marginBottom: 12,
 });
+
+/**
+ * Demo only: today's sample game apps stretched to cover the whole 7d / 30d range,
+ * so "Top games" changes with the toggle exactly like a real account does.
+ */
+function demoRangeLogs<T extends { app_name: string; minutes_used: number }>(
+  todayLogs: T[],
+  days: { playtime_mins: number }[] | undefined,
+  range: number,
+): T[] {
+  const todayTotal = todayLogs.reduce((s, l) => s + l.minutes_used, 0);
+  const rangeTotal = (days ?? []).slice(-range).reduce((s, d) => s + (d.playtime_mins ?? 0), 0);
+  if (todayTotal <= 0 || rangeTotal <= 0) return todayLogs;
+  return todayLogs
+    .map((l) => ({ ...l, minutes_used: Math.round((l.minutes_used / todayTotal) * rangeTotal) }))
+    .sort((a, b) => b.minutes_used - a.minutes_used);
+}
 
 /** All Parent Mode state + actions, shared by the per-tab sections. */
 /** Whole minutes since an ISO timestamp; null when there is none. */
@@ -93,6 +112,8 @@ export function useParentDashboard({
   const [questFilter, setQuestFilter] = useState<ParentQuestFilter>('all');
   const [gameMinutes, setGameMinutes] = useState(0);
   const [gameLogs, setGameLogs] = useState<{ app_name: string; minutes_used: number }[]>([]);
+  /** Top games summed over the selected 7d / 30d range (falls back to today). */
+  const [rangeGameLogs, setRangeGameLogs] = useState<{ app_name: string; minutes_used: number }[]>([]);
   /** Real builds only: Usage Access not yet granted -> show the setup banner. */
   const [needsUsagePermission, setNeedsUsagePermission] = useState(false);
   /** Web / iOS / Expo Go show mock usage — label it so parents don't take it as real. */
@@ -174,7 +195,9 @@ export function useParentDashboard({
       const childLimit = child.dailyLimitMins ?? 60;
       if (isDemoActive()) {
         setGameMinutes(await getTodayGameMinutes(childLimit));
-        setGameLogs(await getTodayGameLogs(childLimit));
+        const demoLogs = await getTodayGameLogs(childLimit);
+        setGameLogs(demoLogs);
+        setRangeGameLogs(demoLogs);
       } else {
         // Real child on another phone: read the usage that phone uploaded today.
         const cloudUsage = await fetchGameUsageFromCloud(
@@ -183,6 +206,12 @@ export function useParentDashboard({
         if (seq !== refreshSeqRef.current) return;
         setGameMinutes(cloudUsage?.totalMinutes ?? 0);
         setGameLogs(cloudUsage?.logs ?? []);
+        const ranged = await fetchTopGamesForRange(
+          pairedLink?.email ? profileIdForEmail(pairedLink.email) : selectedChildId,
+          analyticsRange,
+        );
+        if (seq !== refreshSeqRef.current) return;
+        setRangeGameLogs(ranged.length > 0 ? ranged : cloudUsage?.logs ?? []);
         setUsageFromCloud(true);
         setReportAgeMins(minutesSince(cloudUsage?.updatedAt));
       }
@@ -195,6 +224,9 @@ export function useParentDashboard({
         analyticsRange,
       );
       if (seq !== refreshSeqRef.current) return;
+      if (isDemoActive()) {
+        setRangeGameLogs(demoRangeLogs(await getTodayGameLogs(childLimit), childSummary?.days, analyticsRange));
+      }
       setAnalytics(childSummary);
       return;
     }
@@ -221,6 +253,7 @@ export function useParentDashboard({
     let todayLogs: Awaited<ReturnType<typeof getTodayGameLogs>> = [];
     let cloudAge: number | null = null;
     let fromCloud = false;
+    let rangeLogs: { app_name: string; minutes_used: number }[] = [];
     if (isDemoActive()) {
       todayMins = await getTodayGameMinutes(primaryLimit);
       todayLogs = await getTodayGameLogs(primaryLimit);
@@ -232,6 +265,10 @@ export function useParentDashboard({
       todayLogs = (cloudUsage?.logs ?? []) as typeof todayLogs;
       cloudAge = minutesSince(cloudUsage?.updatedAt);
       fromCloud = true;
+      rangeLogs = await fetchTopGamesForRange(
+        primaryLink.email ? profileIdForEmail(primaryLink.email) : data.profile.id,
+        analyticsRange,
+      );
     } else if (isNativeMonitorAvailable()) {
       todayMins = await getTodayGameMinutes(primaryLimit);
       todayLogs = await getTodayGameLogs(primaryLimit);
@@ -247,6 +284,13 @@ export function useParentDashboard({
     if (seq !== refreshSeqRef.current) return;
     setGameMinutes(todayMins);
     setGameLogs(todayLogs);
+    setRangeGameLogs(
+      isDemoActive()
+        ? demoRangeLogs(todayLogs, summary?.days, analyticsRange)
+        : rangeLogs.length > 0
+          ? rangeLogs
+          : todayLogs,
+    );
     setUsageFromCloud(fromCloud);
     setReportAgeMins(cloudAge);
     setAnalytics(summary);
@@ -473,7 +517,9 @@ export function useParentDashboard({
     // Check against the PIN that actually unlocks Guardian mode; the local
     // profile copy can be stale or empty (other device, other account).
     const entered = currentPinInput.trim();
-    const validPins = [currentParentPin, data.profile.parent_pin].filter((p): p is string => Boolean(p));
+    const remembered = await loadRememberedUser();
+    const rememberedPin = remembered?.role === 'parent' ? remembered.parentPin : undefined;
+    const validPins = [currentParentPin, rememberedPin, data.profile.parent_pin].filter((p): p is string => Boolean(p));
     if (!validPins.includes(entered)) {
       notice('WRONG CURRENT PIN', 'Current PIN is incorrect. Please try again.', 'error');
       return false;
@@ -535,6 +581,7 @@ export function useParentDashboard({
     setGameMinutes,
     gameLogs,
     setGameLogs,
+    rangeGameLogs,
     needsUsagePermission,
     setNeedsUsagePermission,
     isSampleUsage,

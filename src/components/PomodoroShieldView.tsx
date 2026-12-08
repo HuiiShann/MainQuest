@@ -39,14 +39,12 @@ import {
   clearGameTimeEndedNotice,
   hasActivePomodoroSession,
   initTimerManager,
-  startGameTimeSession,
   startPomodoroSession,
-  stopGameTimeSessionEarly,
   switchPomodoroSound,
   useTimerSnapshot,
 } from '../services/timerManager';
 
-type TimerScene = 'hub' | 'setup' | 'active' | 'complete' | 'gametime';
+type TimerScene = 'hub' | 'setup' | 'active' | 'complete';
 type PresetMode = '30m' | '60m' | 'custom';
 const TIMER_SETUP_KEY = 'mainquest_timer_setup_v1';
 
@@ -97,13 +95,11 @@ export function PomodoroShieldView({
 
   const scene: TimerScene = timer.pomodoro
     ? 'active'
-    : timer.gameTime
-      ? 'gametime'
-      : timer.completedPomodoro
-        ? 'complete'
-        : inSetup
-          ? 'setup'
-          : 'hub';
+    : timer.completedPomodoro
+      ? 'complete'
+      : inSetup
+        ? 'setup'
+        : 'hub';
 
   // Setup state
   const [preset, setPreset] = useState<PresetMode>('30m');
@@ -250,7 +246,6 @@ export function PomodoroShieldView({
   const selectedQuestTitle = selectedQuest ? cleanQuestTitle(selectedQuest.title) : null;
   const activePomodoro = timer.pomodoro;
   const completedSummary = timer.completedPomodoro;
-  const activeGame = timer.gameTime;
   const sessionBoundTitle =
     scene === 'active'
       ? activePomodoro?.boundQuestTitle ?? null
@@ -259,10 +254,10 @@ export function PomodoroShieldView({
         : selectedQuestTitle;
 
   // Today's phone game time from the Android usage monitor (mock fallback
-  // on web / Expo Go). Refreshed on hub/gametime entry, balance changes,
+  // on web / Expo Go). Refreshed on hub entry, balance changes,
   // and when returning from Android Usage Access Settings.
   useEffect(() => {
-    if (scene !== 'hub' && scene !== 'gametime') return;
+    if (scene !== 'hub') return;
     let cancelled = false;
     void Promise.resolve().then(async () => {
       if (!cancelled) await refreshPhoneGameUsage();
@@ -366,30 +361,6 @@ export function PomodoroShieldView({
   // In-app abandon confirm on every platform (web Alert is a no-op).
   const promptAbandon = () => {
     setConfirmAbandon(true);
-  };
-
-  const enterGameTime = () => {
-    if (unlockedSeconds <= 0) {
-      if ((bankMins ?? 0) > 0) {
-        notice(
-          "TODAY'S LIMIT REACHED",
-          `You've used today's ${dailyLimitMins ?? 0}m. Your ${bankMins}m saved game time is waiting for tomorrow.`,
-          'error',
-        );
-      } else {
-        notice('NO GAME TIME', 'Complete homework quests first to unlock game minutes!', 'error');
-      }
-      return;
-    }
-    setInSetup(false);
-    void startGameTimeSession(unlockedSeconds);
-  };
-
-  const stopGameTimeEarly = () => {
-    void (async () => {
-      await stopGameTimeSessionEarly();
-      await onRefreshParent();
-    })();
   };
 
   // ==================== SCENE 1: SHIELD HUB ====================
@@ -505,14 +476,6 @@ export function PomodoroShieldView({
               ))}
             </PixelSlot>
           ) : null}
-
-          <PixelButton
-            icon="controller"
-            label={`Use game time (${formatClock(unlockedSeconds)})`}
-            onPress={enterGameTime}
-            color={theme.gold}
-            style={{ marginBottom: 0 }}
-          />
         </PixelCard>
         {noticeElement}
       </View>
@@ -875,7 +838,7 @@ export function PomodoroShieldView({
         <PixelCard
           icon={isFocus ? 'shield' : 'hourglass'}
           title={isFocus ? `FOCUS ROUND ${round}/${totalRounds}` : `BREAK TIME (${round}/${totalRounds})`}
-          badge={isFocus ? 'DND ON' : 'REST EYES'}
+          badge={isFocus ? 'FOCUSING' : 'REST EYES'}
           badgeColor={accent}
         >
           {sessionBoundTitle ? (
@@ -1049,41 +1012,5 @@ export function PomodoroShieldView({
     );
   }
 
-  // ==================== SCENE 5: GAME TIME SPENDING ====================
-  const gameTotalSeconds = activeGame?.startSeconds ?? unlockedSeconds;
-  const gameRemainingSeconds = timer.gameRemainingSeconds;
-  return (
-    <View>
-      <PixelCard icon="controller" title="GAME TIME ACTIVE" badge="PLAYING" badgeColor={theme.gold}>
-        <PixelSlot>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <Text style={[hudLabelText, { color: theme.textMuted }]}>TODAY&apos;S PHONE GAME TIME</Text>
-            <Text style={[hudLabelText, { color: theme.primary }]}>
-              {!showPhoneUsage ? '—' : todayGameMinutes != null ? `${todayGameMinutes} MIN` : '…'}
-            </Text>
-          </View>
-        </PixelSlot>
-        <View style={{ alignItems: 'center', paddingVertical: theme.spacing.lg }}>
-          <PixelHourglassTimer
-            size={glassSize}
-            progress={gameRemainingSeconds / Math.max(1, gameTotalSeconds)}
-            color={theme.gold}
-            time={formatClock(gameRemainingSeconds)}
-            label="GAME TIME"
-            caption="LEFT TO PLAY"
-          />
-          <Text style={[captionText, { color: theme.textSecondary, marginTop: theme.spacing.xs, textAlign: 'center' }]}>
-            Earned minutes drain in real time — even across tabs, app close, or lock screen.
-          </Text>
-        </View>
-        <PixelButton
-          label="Stop playing"
-          onPress={stopGameTimeEarly}
-          color={theme.success}
-          style={{ marginTop: theme.spacing.md, marginBottom: 0 }}
-        />
-      </PixelCard>
-      {noticeElement}
-    </View>
-  );
+  return null;
 }
