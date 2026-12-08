@@ -25,7 +25,8 @@ interface Props {
 
 /**
  * "Today's Quest Log": the same layout as the Parent quest board — subject
- * side tabs plus All / Overdue pills — so both roles read quests the same way.
+ * side tabs plus Today / Overdue pills — so both roles read quests the same way.
+ * Today hides overdue quests so a long overdue backlog never buries today's work.
  */
 export function QuestLog({ activeQuests, verifiedCount, totalQuests, focusQuestId, renderQuest }: Props) {
   const theme = useAppTheme();
@@ -37,24 +38,24 @@ export function QuestLog({ activeQuests, verifiedCount, totalQuests, focusQuestI
   const [lastFocus, setLastFocus] = useState<string | null>(focusQuestId);
 
   // A quest opened from "Next step" (or being edited/verified) must be on
-  // screen: jump back to All when the focus changes.
+  // screen: jump to the pill that holds it when the focus changes.
+  const overdue = (q: Quest) => isOverdue(q.due_date, q.created_at);
   if (focusQuestId !== lastFocus) {
     setLastFocus(focusQuestId);
     if (focusQuestId) {
+      const focused = activeQuests.find((q) => q.id === focusQuestId);
       setSubject('All');
-      setFilter('all');
+      setFilter(focused && overdue(focused) ? 'overdue' : 'all');
     }
   }
 
-  const overdue = (q: Quest) => isOverdue(q.due_date, q.created_at);
   const subjectOf = (q: Quest) => normalizeSubject(q.subject, q.title);
   const inSubject = activeQuests.filter((q) => subject === 'All' || subjectOf(q) === subject);
   const overdueInSubject = inSubject.filter(overdue).length;
-  const filtered = inSubject
-    .filter((q) => (filter === 'overdue' ? overdue(q) : true))
-    .sort((a, b) => Number(overdue(b)) - Number(overdue(a)) || compareQuestPriority(a, b));
+  const matchesFilter = (q: Quest) => (filter === 'overdue' ? overdue(q) : !overdue(q));
+  const filtered = inSubject.filter(matchesFilter).sort(compareQuestPriority);
   const visible = showAll ? filtered : filtered.filter((q, i) => i < PREVIEW_COUNT || q.id === focusQuestId);
-  const tabCount = (s: SubjectTab) => (s === 'All' ? activeQuests.length : activeQuests.filter((q) => subjectOf(q) === s).length);
+  const tabCount = (s: SubjectTab) => activeQuests.filter((q) => matchesFilter(q) && (s === 'All' || subjectOf(q) === s)).length;
 
   return (
     <Panel style={{ marginBottom: 0 }}>
@@ -76,7 +77,7 @@ export function QuestLog({ activeQuests, verifiedCount, totalQuests, focusQuestI
         <View style={{ marginTop: theme.spacing.sm }}>
           <FilterPills<StatusFilter>
             pills={[
-              { id: 'all', label: `All ${inSubject.length}` },
+              { id: 'all', label: `Today ${inSubject.length - overdueInSubject}` },
               { id: 'overdue', label: `Overdue ${overdueInSubject}`, danger: true },
             ]}
             active={filter}
@@ -94,7 +95,16 @@ export function QuestLog({ activeQuests, verifiedCount, totalQuests, focusQuestI
             countFor={tabCount}
           >
             {visible.length === 0 ? (
-              <EmptyState icon="check" text={filter === 'overdue' ? 'Nothing overdue here.' : 'No open quests in this subject.'} />
+              <EmptyState
+                icon="check"
+                text={
+                  filter === 'overdue'
+                    ? 'Nothing overdue here.'
+                    : overdueInSubject > 0
+                      ? 'No quests for today. Check Overdue to catch up.'
+                      : 'No open quests in this subject.'
+                }
+              />
             ) : (
               visible.map((quest) => <React.Fragment key={quest.id}>{renderQuest(quest, subjectOf(quest), { compact: true, hideSubjectChip: subject !== 'All' })}</React.Fragment>)
             )}

@@ -60,7 +60,8 @@ export function ParentQuestBoard({ quests, verifiedCount: _verifiedCount, questF
   const [subject, setSubject] = useState<SubjectTab>('All');
 
   const overdue = (q: Quest) => q.status !== 'verified' && isOverdue(q.due_date, q.created_at);
-  const isHomework = (q: Quest) => q.status !== 'verified';
+  // "Today" = open quests still in time; overdue ones live in their own pill.
+  const isHomework = (q: Quest) => q.status !== 'verified' && !overdue(q);
   const isDoneWithProof = (q: Quest) => q.status === 'verified' && Boolean(q.proof_image_url && q.proof_image_url.trim());
   const matchesFilter = (q: Quest) =>
     questFilter === 'proof' ? isDoneWithProof(q) : questFilter === 'overdue' ? overdue(q) : isHomework(q);
@@ -81,7 +82,7 @@ export function ParentQuestBoard({ quests, verifiedCount: _verifiedCount, questF
     quests.filter((q) => matchesFilter(q) && (s === 'All' || subjectOf(q) === s)).length;
 
   const statusTabs: { id: ParentQuestFilter; label: string; danger?: boolean }[] = [
-    { id: 'all', label: `Homework ${homeworkCount}` },
+    { id: 'all', label: `Today ${homeworkCount}` },
     { id: 'proof', label: `Done ${doneCount}` },
     { id: 'overdue', label: `Overdue ${overdueCount}`, danger: true },
   ];

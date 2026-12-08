@@ -2,6 +2,8 @@
 
 > An anti-gaming-addiction RPG companion app for secondary school students and their guardians — turning daily homework into quests, focus sessions, and earned playtime.
 
+![MainQuest banner](docs/banner.jpg)
+
 ---
 
 ## <img src="assets/readme/scroll.gif" width="22" alt="" /> Project Description
@@ -14,7 +16,8 @@ Motivate students to build consistent, self-directed study habits by turning sch
 - <img src="assets/readme/camera.gif" width="18" alt="" /> **AI Quest Forge & Proof Verification:** Type homework or snap/upload a photo of a task list to generate a main quest with AI checkpoint subtasks, then submit photo proof for AI verification (with offline queuing that auto-verifies when Wi-Fi returns) to earn coins and game minutes.
 - <img src="assets/readme/map.gif" width="18" alt="" /> **Interactive Story Board:** Upload textbook PDFs or snap/select multiple textbook photos to build subject roadmaps with chapters, subchapters, clean study scrolls, and dynamic Boss Quizzes.
 - <img src="assets/readme/monster.gif" width="18" alt="" /> **AI Homework Mentor:** In-app study companion chatbot that guides students with hints and step-by-step explanations instead of giving away answers.
-- <img src="assets/readme/timer.gif" width="18" alt="" /> **Pomodoro Focus & Playtime Shield:** Built-in focus timer with ambient audio and countdown tracking for earned game minutes (keeps counting down across tabs, app close, and lock screen).
+- <img src="assets/readme/timer.gif" width="18" alt="" /> **Focus Shield & Earned Game Time:** Pomodoro focus timer with rounds, breaks, ambient audio and phase notifications (keeps running across tabs, app close, and lock screen). On Android, real game usage is taken off the earned minutes automatically — "You can play today" shows what is left, and games lock when time runs out, outside the guardian's play hours, or before the daily check-in.
+- <img src="assets/readme/scroll.gif" width="18" alt="" /> **Today's Work, Today:** Quests are due the day they are created. A quest finished after 23:59 counts as overdue and earns 50% coins and no game minutes.
 - <img src="assets/readme/present.gif" width="18" alt="" /> **Daily Check-In, Logs & Reward Store:** Monthly check-in calendar with milestone treasure chests, Adventure Log of verified quests and cleared boss stages, and a reward store to request or redeem rewards.
 - <img src="assets/readme/fire.gif" width="18" alt="" /> **Customizable Pixel Hero:** Male/female pixel avatars with unlockable outfits and switchable themes (Deep Blue & Light Pink).
 
@@ -24,14 +27,14 @@ Give guardians stress-free visibility into each child's homework progress and da
 - <img src="assets/readme/camera.gif" width="18" alt="" /> **Multi-Child Monitoring (Gmail-Linked Sync):** Pair one or multiple children via QR code — each child's Gmail links to their own isolated profile in Supabase so quests, coins, streaks, limits, and reward requests stay cleanly separated and sync automatically.
 - <img src="assets/readme/scroll.gif" width="18" alt="" /> **Quest Review & Proof Inspection:** Filter quests by **Homework**, **Done** (with verified proof photos), and **Overdue**, inspect uploaded homework proof snapshots and AI feedback, and track upload/completion dates.
 - <img src="assets/readme/fire.gif" width="18" alt="" /> **Summary & Discipline Analytics:** 7-day and 30-day trends covering quest completion rates, daily gaming vs. limit charts, overtime days, and a discipline score.
-- <img src="assets/readme/coin.gif" width="18" alt="" /> **Custom Rewards & Per-Child Daily Limits:** Create custom playtime or real-world reward rules, approve/reject child reward requests, and configure individual daily game limits behind a 4-digit Guardian PIN.
+- <img src="assets/readme/coin.gif" width="18" alt="" /> **Reward Shop & Per-Child Limits:** Approve/reject the child's reward requests, build a reward shop of playtime or real-world rewards, see recent redemptions, and set each child's daily game limit and play hours behind a 4-digit Guardian PIN (reset with a Gmail code if forgotten).
 - <img src="assets/readme/controller.gif" width="18" alt="" /> **Android Game-Time Tracking & Research Guides:** Real-time Android game usage monitoring via `UsageStatsManager`, paired with curated guardian research guides.
 
 ---
 
 ## <img src="assets/readme/fire.gif" width="22" alt="" /> Live Demo & Downloads
 
-MainQuest (`com.mainquest.app`) connects to live Supabase Auth & Database for new-user onboarding, and includes an in-app **Try Demo** option on the role screen for instant exploration with pre-populated sample data.
+MainQuest (`com.mainquest.app`) connects to live Supabase Auth & Database for new-user onboarding, and includes an in-app **Try Demo** option on the role screen for instant exploration with pre-populated sample data (no sign-in needed; choose **Demo Hero** or **Demo Guardian** — the demo Guardian PIN is **1234**, and nothing in the demo touches real accounts).
 
 | Build | Purpose | Android APK | Expo Go Update | QR Code |
 | :--- | :--- | :--- | :--- | :--- |
@@ -85,8 +88,8 @@ MainQuest (`com.mainquest.app`) connects to live Supabase Auth & Database for ne
    - Open the app download link from the **Live Demo & Downloads** section above on both **Phone 1 (Child's Android phone)** and **Phone 2 (Guardian's Android phone)** to download the MainQuest `.apk` file.
    - When your phone warns that the APK is an untrusted file, tap **"Download anyway"**, then tap the downloaded `.apk` to install MainQuest on each phone *(enable "Install unknown apps" if prompted)*.
 2. **Sign In & Grant Permissions:**
-   - **Phone 1 (Child View):** Launch MainQuest, select **Child**, and sign in using the child's Gmail account. Grant **Camera** permission (for homework & QR scanning) and **Usage Access** permission when prompted so the app can track and update real gaming time.
-   - **Phone 2 (Guardian View):** Launch MainQuest, select **Guardian**, sign in, and set or enter your 4-digit Guardian PIN.
+   - **Phone 1 (Child View):** Launch MainQuest, select **Child** → **New Hero · Sign up** (first time) or **Existing Hero · Sign in**, and verify the child's Gmail with Google or the 6-digit code sent to it. Grant **Camera** permission (for homework & QR scanning) and **Usage Access** permission when prompted so the app can track and update real gaming time.
+   - **Phone 2 (Guardian View):** Launch MainQuest, select **Guardian** → **New Guardian · Sign up** or **Existing Guardian · Sign in**, verify your Gmail the same way, then set or enter your 4-digit Guardian PIN.
 3. **Pair the Child and Guardian Phones via QR Code:**
    - On **Phone 1 (Child)**, open **Settings → Pairing QR** to display the child's QR code.
    - On **Phone 2 (Guardian)**, tap **Scan Child QR** on the dashboard (or open **Settings → Paired Children → QR icon**) and scan Phone 1's QR code with the camera.

@@ -43,3 +43,6 @@ yarn-error.*
 
 # Pristine avatar originals (pre background-removal) — never commit
 .avatar_backup/
+
+# Local testing notes
+TESTING_CHECKLIST.md
